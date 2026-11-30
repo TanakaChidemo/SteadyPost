@@ -12,8 +12,19 @@ const { errorHandler, notFoundHandler } = require("./middleware/errorHandler");
 
 const app = express();
 
+// Trust first proxy hop (e.g., Cloud Run / reverse proxy) so express-rate-limit
+// uses the client's real IP from X-Forwarded-For instead of the load balancer IP.
+app.set("trust proxy", 1);
+
 app.use(helmet());
-app.use(cors());
+app.use(
+  cors({
+    origin: process.env.CORS_ORIGIN
+      ? process.env.CORS_ORIGIN.split(",").map((o) => o.trim())
+      : true,
+    credentials: true,
+  })
+);
 app.use(express.json({ limit: "5mb" }));
 app.use(express.urlencoded({ extended: true }));
 app.use(morgan(process.env.NODE_ENV === "production" ? "combined" : "dev"));
