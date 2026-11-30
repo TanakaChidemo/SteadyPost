@@ -42,8 +42,10 @@ export default function HomePage() {
   function requireSignIn(e) {
     if (user) return;
     e.preventDefault();
-    setAfterSignIn(e.currentTarget.getAttribute("href"));
-    setAuthModalOpen(true);
+    const href = e.currentTarget.getAttribute("href");
+    setAfterSignIn(href);
+    // Google sign-in leaves the page, so the modal keeps the destination too.
+    setAuthModalOpen(true, href);
   }
 
   return (
