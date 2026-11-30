@@ -28,6 +28,8 @@ export const useAppStore = create((set, get) => ({
   socialAccounts: [],
   toasts: [],
   isAuthModalOpen: false,
+  // Page to open after Google sign-in, when a link that needs an account opened the sign-in box.
+  authReturnTo: null,
   isAiModalOpen: false,
   isLoading: false,
 
@@ -170,6 +172,7 @@ export const useAppStore = create((set, get) => ({
     set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) }));
   },
 
-  setAuthModalOpen: (open) => set({ isAuthModalOpen: open }),
+  setAuthModalOpen: (open, returnTo = null) =>
+    set({ isAuthModalOpen: open, authReturnTo: open ? returnTo : null }),
   setAiModalOpen: (open) => set({ isAiModalOpen: open }),
 }));
