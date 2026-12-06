@@ -10,7 +10,7 @@ const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000/api/v1";
 
 export function AuthModal() {
-  const { isAuthModalOpen, setAuthModalOpen, setUser, addToast } = useAppStore();
+  const { isAuthModalOpen, authReturnTo, setAuthModalOpen, setUser, addToast } = useAppStore();
   const [isRegister, setIsRegister] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -41,8 +41,8 @@ export function AuthModal() {
   }
 
   function handleGoogleLogin() {
-    // Come back to this page (e.g. an invite) once Google has signed you in.
-    rememberSignInReturn();
+    // Come back to the link that asked for sign-in, or else this page (e.g. an invite).
+    rememberSignInReturn(authReturnTo ?? undefined);
     window.location.href = `${API_BASE_URL}/auth/oauth/google`;
   }
 

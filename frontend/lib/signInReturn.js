@@ -19,9 +19,9 @@ function storage() {
   }
 }
 
-/** Remembers the current page before leaving for Google. */
-export function rememberSignInReturn() {
-  const path = safeReturnPath(`${window.location.pathname}${window.location.search}`);
+/** Remembers `target` (default: the current page) before leaving for Google. */
+export function rememberSignInReturn(target) {
+  const path = safeReturnPath(target ?? `${window.location.pathname}${window.location.search}`);
   try {
     if (path) storage()?.setItem(KEY, path);
     else storage()?.removeItem(KEY);

@@ -19,3 +19,33 @@ describe("safeReturnPath", () => {
     }
   });
 });
+
+describe("rememberSignInReturn / takeSignInReturn", () => {
+  function fakeWindow(pathname) {
+    const store = new Map();
+    globalThis.window = {
+      location: { pathname, search: "" },
+      sessionStorage: {
+        getItem: (k) => (store.has(k) ? store.get(k) : null),
+        setItem: (k, v) => store.set(k, v),
+        removeItem: (k) => store.delete(k),
+      },
+    };
+  }
+
+  it("returns to the link that asked for sign-in, not the page it was on", async () => {
+    const { rememberSignInReturn, takeSignInReturn } = await import("./signInReturn.js");
+    fakeWindow("/");
+    rememberSignInReturn("/dashboard/content");
+    assert.equal(takeSignInReturn(), "/dashboard/content");
+    delete globalThis.window;
+  });
+
+  it("falls back to the current page when no link is given", async () => {
+    const { rememberSignInReturn, takeSignInReturn } = await import("./signInReturn.js");
+    fakeWindow("/invitations/accept");
+    rememberSignInReturn();
+    assert.equal(takeSignInReturn(), "/invitations/accept");
+    delete globalThis.window;
+  });
+});
