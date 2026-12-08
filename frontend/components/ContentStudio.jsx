@@ -283,19 +283,6 @@ export function ContentStudio() {
     setGbpAlertType(options?.alertType || "COVID_19");
   }
 
-  // The account the Live Feed Preview labels itself with — prefer a selected
-  // account for the previewed platform, otherwise any connected one.
-  const previewAccount =
-    socialAccounts.find(
-      (a) =>
-        normalizePlatformId(a.platform) === normalizePlatformId(previewPlatform) &&
-        selectedAccountIds.includes(a.id)
-    ) ||
-    socialAccounts.find(
-      (a) => normalizePlatformId(a.platform) === normalizePlatformId(previewPlatform)
-    ) ||
-    null;
-
   useEffect(() => {
     if (authReady && user) {
       loadDrafts();
@@ -878,6 +865,15 @@ export function ContentStudio() {
   const effectivePreviewPlatform = previewTabs.includes(normalizePlatformId(previewPlatform))
     ? normalizePlatformId(previewPlatform)
     : previewTabs[0];
+
+  // The account the Live Feed Preview labels itself with: a selected account
+  // on the tab being shown, otherwise any connected one on that platform.
+  const previewAccount =
+    socialAccounts.find(
+      (a) => normalizePlatformId(a.platform) === effectivePreviewPlatform && selectedAccountIds.includes(a.id)
+    ) ||
+    socialAccounts.find((a) => normalizePlatformId(a.platform) === effectivePreviewPlatform) ||
+    null;
 
   const approvedCount = pipelinePosts.filter((p) => p.status === "approved").length;
   const pendingCount = pipelinePosts.filter((p) => p.status === "pending_approval").length;
