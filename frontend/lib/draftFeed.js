@@ -6,6 +6,16 @@
 /** Feed platforms in the order the platform switcher shows them. */
 export const FEED_PLATFORMS = ["instagram", "facebook", "twitter", "linkedin", "gbp"];
 
+/** How a Google Business call-to-action type reads on the post's button. */
+export const GBP_CTA_LABELS = {
+  LEARN_MORE: "Learn More",
+  ORDER: "Order Online",
+  BOOK: "Book",
+  SHOP: "Shop",
+  SIGN_UP: "Sign Up",
+  CALL: "Call Now",
+};
+
 export const PLATFORM_LABELS = {
   instagram: "Instagram",
   facebook: "Facebook",

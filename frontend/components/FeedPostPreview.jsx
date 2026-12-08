@@ -2,18 +2,9 @@
 
 import React from "react";
 import { GoogleIcon, LayersIcon, LinkedInIcon, TwitterIcon } from "./Icons";
-import { initials, isVideoUrl, safeMediaIndex } from "../lib/draftFeed";
+import { GBP_CTA_LABELS, initials, isVideoUrl, safeMediaIndex } from "../lib/draftFeed";
 
 export { isVideoUrl };
-
-const GBP_CTA_LABELS = {
-  LEARN_MORE: "Learn More",
-  ORDER: "Order Online",
-  BOOK: "Book",
-  SHOP: "Shop",
-  SIGN_UP: "Sign Up",
-  CALL: "Call Now",
-};
 
 function PostMedia({ url, alt, heightClass, mediaCount, mediaIndex }) {
   return (

@@ -19,12 +19,13 @@ import {
   ClockIcon,
   RefreshIcon,
   BarChartIcon,
-  LayersIcon,
   SpinnerIcon,
 } from "./Icons";
 import { AIModal } from "./AIModal";
 import { can } from "../lib/roles";
 import { SetupWalkthroughModal } from "./SetupWalkthroughModal";
+import { FeedPostPreview } from "./FeedPostPreview";
+import { isVideoUrl, normalizePlatformId } from "../lib/draftFeed";
 
 const PLATFORMS = [
   { id: "instagram", label: "Instagram", icon: InstagramIcon, maxChars: 2200, color: "text-pink-400 border-pink-500/40 bg-pink-500/10" },
@@ -33,15 +34,6 @@ const PLATFORMS = [
   { id: "linkedin", label: "LinkedIn", icon: LinkedInIcon, maxChars: 3000, color: "text-blue-400 border-blue-500/40 bg-blue-500/10" },
   { id: "gbp", label: "GBP", icon: GoogleIcon, maxChars: 1500, color: "text-amber-400 border-amber-500/40 bg-amber-500/10" },
 ];
-
-const GBP_CTA_LABELS = {
-  LEARN_MORE: "Learn More",
-  ORDER: "Order Online",
-  BOOK: "Book",
-  SHOP: "Shop",
-  SIGN_UP: "Sign Up",
-  CALL: "Call Now",
-};
 
 const PIPELINE_STATUS_STYLES = {
   draft: "bg-slate-800 text-slate-300 border-slate-700",
@@ -54,13 +46,6 @@ const PIPELINE_STATUS_STYLES = {
   published: "bg-emerald-500/10 text-emerald-300 border-emerald-500/30",
   failed: "bg-rose-500/10 text-rose-300 border-rose-500/30",
 };
-
-function normalizePlatformId(platform) {
-  const key = String(platform || "").toLowerCase().trim();
-  if (key === "google_business" || key === "google") return "gbp";
-  if (key === "x") return "twitter";
-  return key;
-}
 
 function parseYmdDate(dateStr) {
   if (!dateStr) return null;
@@ -114,10 +99,6 @@ const REVISABLE = ["draft", "changes_requested", "rejected"];
 function toDateTimeLocal(iso) {
   const d = new Date(iso);
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-}
-
-function isVideoUrl(url) {
-  return url.startsWith("data:video");
 }
 
 export function ContentStudio() {
@@ -892,7 +873,6 @@ export function ContentStudio() {
     }
   }
 
-  const activeMediaUrl = mediaUrls[previewMediaIndex] ?? mediaUrls[0];
   const previewTabs =
     selectedPlatforms.length > 0 ? selectedPlatforms : PLATFORMS.map((p) => p.id);
   const effectivePreviewPlatform = previewTabs.includes(normalizePlatformId(previewPlatform))
@@ -1538,293 +1518,24 @@ export function ContentStudio() {
 
             {/* Feed Card Simulation */}
             <div className="rounded-md bg-slate-950 border border-slate-800 p-4">
-              {/* Instagram Preview */}
-              {effectivePreviewPlatform === "instagram" && (
-                <div className="space-y-3 font-sans">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-yellow-400 via-pink-500 to-purple-600 p-0.5">
-                        <div className="w-full h-full rounded-full bg-slate-950 flex items-center justify-center text-[10px] font-bold text-white">
-                          TP
-                        </div>
-                      </div>
-                      <span className="text-xs font-bold text-white">
-                        {previewAccount?.displayName || "Connect an Instagram account"}
-                      </span>
-                    </div>
-                    <span className="text-slate-500">•••</span>
-                  </div>
-
-                  {activeMediaUrl ? (
-                    <div className="relative rounded-md overflow-hidden border border-slate-800 max-h-64 bg-slate-900">
-                      {isVideoUrl(activeMediaUrl) ? (
-                        <video src={activeMediaUrl} controls className="w-full h-full object-cover" />
-                      ) : (
-                        <img src={activeMediaUrl} alt="Instagram post" className="w-full h-full object-cover" />
-                      )}
-                      {mediaUrls.length > 1 && (
-                        <span className="absolute top-2 right-2 flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-950/80 text-[10px] text-white">
-                          <LayersIcon className="w-3 h-3" />
-                          {previewMediaIndex + 1}/{mediaUrls.length}
-                        </span>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="h-44 rounded-md bg-slate-900 border border-slate-800 flex items-center justify-center text-xs text-slate-500">
-                      Upload media for Instagram post
-                    </div>
-                  )}
-
-                  {mediaUrls.length > 1 && (
-                    <div className="flex items-center gap-1.5">
-                      {mediaUrls.map((_, i) => (
-                        <button
-                          key={i}
-                          onClick={() => setPreviewMediaIndex(i)}
-                          className={`w-1.5 h-1.5 rounded-full ${i === previewMediaIndex ? "bg-indigo-400" : "bg-slate-700"}`}
-                          title={`Show media ${i + 1}`}
-                        />
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-3 text-sm text-slate-300">
-                      <span>❤️</span>
-                      <span>💬</span>
-                      <span>✈️</span>
-                    </div>
-                    <p className="text-xs text-slate-200 line-clamp-3">
-                      <strong className="text-white mr-1.5">
-                        {previewAccount?.displayName || "your_account"}
-                      </strong>
-                      {body || "Your Instagram caption and hashtags..."}
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {/* Facebook Preview */}
-              {effectivePreviewPlatform === "facebook" && (
-                <div className="space-y-3 font-sans">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-full bg-blue-600 flex items-center justify-center text-white text-xs font-bold">
-                      TP
-                    </div>
-                    <div>
-                      <div className="text-xs font-bold text-white">
-                        {previewAccount?.displayName || "Connect a Facebook Page"}
-                      </div>
-                      <span className="text-[10px] text-slate-500">Public · Just now</span>
-                    </div>
-                  </div>
-
-                  <p className="text-xs text-slate-200 whitespace-pre-wrap leading-relaxed">
-                    {body || "Your Facebook post copy..."}
-                  </p>
-
-                  {activeMediaUrl && (
-                    <div className="relative rounded-md overflow-hidden border border-slate-800 max-h-56 bg-slate-900">
-                      {isVideoUrl(activeMediaUrl) ? (
-                        <video src={activeMediaUrl} controls className="w-full h-full object-cover" />
-                      ) : (
-                        <img src={activeMediaUrl} alt="Facebook media" className="w-full h-full object-cover" />
-                      )}
-                      {mediaUrls.length > 1 && (
-                        <span className="absolute top-2 right-2 flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-950/80 text-[10px] text-white">
-                          <LayersIcon className="w-3 h-3" />
-                          {previewMediaIndex + 1}/{mediaUrls.length}
-                        </span>
-                      )}
-                    </div>
-                  )}
-
-                  {mediaUrls.length > 1 && (
-                    <div className="flex items-center gap-1.5">
-                      {mediaUrls.map((_, i) => (
-                        <button
-                          key={i}
-                          onClick={() => setPreviewMediaIndex(i)}
-                          className={`w-1.5 h-1.5 rounded-full ${i === previewMediaIndex ? "bg-indigo-400" : "bg-slate-700"}`}
-                          title={`Show media ${i + 1}`}
-                        />
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="flex items-center justify-between text-[11px] text-slate-500 pt-2 border-t border-slate-800">
-                    <span>👍 86 · 💬 14 shares</span>
-                  </div>
-                </div>
-              )}
-
-              {/* Twitter / X Preview */}
-              {effectivePreviewPlatform === "twitter" && (
-                <div className="space-y-3 font-sans">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-9 h-9 rounded-full bg-sky-500/20 border border-sky-500/40 flex items-center justify-center text-sky-300">
-                        <TwitterIcon className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <div className="text-xs font-bold text-white">
-                          {previewAccount?.displayName || "Connect a Twitter / X Account"}
-                        </div>
-                        <span className="text-[10px] text-slate-500">Just now</span>
-                      </div>
-                    </div>
-                    <span
-                      className={`text-[10px] font-mono ${
-                        body.length > 280 ? "text-rose-400" : "text-slate-400"
-                      }`}
-                    >
-                      {body.length}/280
-                    </span>
-                  </div>
-
-                  <p className="text-xs text-slate-200 whitespace-pre-wrap leading-relaxed">
-                    {body || "Your X / Twitter post copy..."}
-                  </p>
-
-                  {activeMediaUrl && (
-                    <div className="rounded-md overflow-hidden border border-slate-800 max-h-52 bg-slate-900">
-                      {isVideoUrl(activeMediaUrl) ? (
-                        <video src={activeMediaUrl} controls className="w-full h-full object-cover" />
-                      ) : (
-                        <img src={activeMediaUrl} alt="Twitter media" className="w-full h-full object-cover" />
-                      )}
-                    </div>
-                  )}
-
-                  <div className="flex items-center gap-6 text-[11px] text-slate-500 pt-2 border-t border-slate-800">
-                    <span>💬 12</span>
-                    <span>🔁 24</span>
-                    <span>❤️ 94</span>
-                  </div>
-                </div>
-              )}
-
-              {/* LinkedIn Preview */}
-              {effectivePreviewPlatform === "linkedin" && (
-                <div className="space-y-3 font-sans">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded bg-blue-500/20 border border-blue-500/40 flex items-center justify-center text-blue-300">
-                      <LinkedInIcon className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <div className="text-xs font-bold text-white">
-                        {previewAccount?.displayName || "Connect a LinkedIn Page"}
-                      </div>
-                      <span className="text-[10px] text-slate-500">Company Update · Just now</span>
-                    </div>
-                  </div>
-
-                  <p className="text-xs text-slate-200 whitespace-pre-wrap leading-relaxed">
-                    {body || "Your LinkedIn post copy..."}
-                  </p>
-
-                  {activeMediaUrl && (
-                    <div className="rounded-md overflow-hidden border border-slate-800 max-h-56 bg-slate-900">
-                      {isVideoUrl(activeMediaUrl) ? (
-                        <video src={activeMediaUrl} controls className="w-full h-full object-cover" />
-                      ) : (
-                        <img src={activeMediaUrl} alt="LinkedIn media" className="w-full h-full object-cover" />
-                      )}
-                    </div>
-                  )}
-
-                  <div className="flex items-center justify-between text-[11px] text-slate-500 pt-2 border-t border-slate-800">
-                    <span>👍 💡 48 reactions</span>
-                    <span>8 comments · 5 reposts</span>
-                  </div>
-                </div>
-              )}
-
-              {/* Google Business Profile Local Post (#13) Preview */}
-              {effectivePreviewPlatform === "gbp" && (
-                <div className="space-y-3 font-sans">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-9 h-9 rounded-full bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-300">
-                        <GoogleIcon className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <div className="text-xs font-bold text-white">
-                          {previewAccount?.displayName || "Google Business Location (#13)"}
-                        </div>
-                        <span className="text-[10px] text-slate-500">Google Search &amp; Maps · Local Post</span>
-                      </div>
-                    </div>
-                    <span className="px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-[10px] font-bold text-amber-300">
-                      {gbpTopicType}
-                    </span>
-                  </div>
-
-                  {/* ALERT header if ALERT */}
-                  {gbpTopicType === "ALERT" && (
-                    <div className="p-2 rounded bg-amber-500/15 border border-amber-500/30 text-[11px] text-amber-300 font-semibold flex items-center gap-2">
-                      <span>⚠️ COVID-19 / Public Safety Advisory</span>
-                    </div>
-                  )}
-
-                  {/* EVENT header if EVENT */}
-                  {gbpTopicType === "EVENT" && (
-                    <div className="p-2.5 rounded bg-slate-950 border border-slate-800 space-y-1">
-                      <div className="text-xs font-bold text-white">
-                        📅 {gbpEventTitle || "Local Business Event"}
-                      </div>
-                      {(gbpStartDate || gbpEndDate) && (
-                        <div className="text-[10px] text-amber-300 font-medium">
-                          {gbpStartDate && `Starts: ${gbpStartDate}`} {gbpEndDate && `· Ends: ${gbpEndDate}`}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* OFFER banner if OFFER */}
-                  {gbpTopicType === "OFFER" && (
-                    <div className="p-2.5 rounded bg-amber-500/10 border border-amber-500/30 flex items-center justify-between text-xs">
-                      <div>
-                        <div className="font-bold text-amber-300">Special Promotion</div>
-                        {gbpCouponCode && (
-                          <div className="text-[10px] text-slate-300 font-mono mt-0.5">
-                            Promo Code: <strong className="text-white">{gbpCouponCode}</strong>
-                          </div>
-                        )}
-                      </div>
-                      {gbpRedeemUrl && (
-                        <span className="text-[10px] text-blue-400 font-medium underline">
-                          Redeem online
-                        </span>
-                      )}
-                    </div>
-                  )}
-
-                  {activeMediaUrl && !isVideoUrl(activeMediaUrl) && (
-                    <div className="rounded-md overflow-hidden border border-slate-800 max-h-52 bg-slate-900">
-                      <img src={activeMediaUrl} alt="GBP Local Post photo" className="w-full h-full object-cover" />
-                    </div>
-                  )}
-
-                  <p className="text-xs text-slate-200 whitespace-pre-wrap leading-relaxed">
-                    {body || "Your Google Business Profile local update, offer, or announcement..."}
-                  </p>
-
-                  {gbpTopicType === "OFFER" && gbpTerms && (
-                    <p className="text-[10px] text-slate-500 italic">
-                      *{gbpTerms}
-                    </p>
-                  )}
-
-                  {gbpCtaAction && (
-                    <div className="pt-1">
-                      <span className="inline-flex items-center px-3 py-1.5 rounded bg-blue-600/20 border border-blue-500/40 text-blue-300 text-xs font-semibold">
-                        {GBP_CTA_LABELS[gbpCtaAction] || gbpCtaAction}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              )}
+              <FeedPostPreview
+                platform={effectivePreviewPlatform}
+                accountName={previewAccount?.displayName}
+                body={body}
+                mediaUrls={mediaUrls}
+                mediaIndex={previewMediaIndex}
+                onSelectMedia={setPreviewMediaIndex}
+                gbp={{
+                  topicType: gbpTopicType,
+                  eventTitle: gbpEventTitle,
+                  startDate: gbpStartDate,
+                  endDate: gbpEndDate,
+                  couponCode: gbpCouponCode,
+                  redeemUrl: gbpRedeemUrl,
+                  terms: gbpTerms,
+                  ctaAction: gbpCtaAction,
+                }}
+              />
             </div>
           </div>
 
