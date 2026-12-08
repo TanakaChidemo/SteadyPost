@@ -134,7 +134,7 @@ gcloud run deploy steadypost-ai-service `
   --set-env-vars $aiEnvString
 Assert-LastExitCode "Cloud Run deploy for ai-service"
 
-$AiServiceUrl = (gcloud run services describe steadypost-ai-service --region $Region --format="value(status.url)").Trim()
+$AiServiceUrl = "https://steadypost-ai-service-$ProjectNumber.$Region.run.app"
 Write-Host "    ai-service live at: $AiServiceUrl" -ForegroundColor Green
 
 # -----------------------------------------------------------------------------
@@ -205,7 +205,7 @@ try {
   Remove-Item $TempBackendEnvFile -ErrorAction SilentlyContinue
 }
 
-$BackendUrl = (gcloud run services describe steadypost-backend --region $Region --format="value(status.url)").Trim()
+$BackendUrl = "https://steadypost-backend-$ProjectNumber.$Region.run.app"
 Write-Host "    backend live at: $BackendUrl" -ForegroundColor Green
 
 # -----------------------------------------------------------------------------
@@ -257,7 +257,8 @@ gcloud run deploy steadypost-frontend `
   --set-env-vars "NODE_ENV=production"
 Assert-LastExitCode "Cloud Run deploy for frontend"
 
-$FrontendUrl = (gcloud run services describe steadypost-frontend --region $Region --format="value(status.url)").Trim()
+$FrontendUrl = "https://steadypost-frontend-$ProjectNumber.$Region.run.app"
+$FrontendLegacyUrl = (gcloud run services describe steadypost-frontend --region $Region --format="value(status.url)").Trim()
 Write-Host "    frontend live at: $FrontendUrl" -ForegroundColor Green
 
 # -----------------------------------------------------------------------------
@@ -265,10 +266,15 @@ Write-Host "    frontend live at: $FrontendUrl" -ForegroundColor Green
 # -----------------------------------------------------------------------------
 Write-Host "==> [4/4] Updating backend with FRONTEND_URL and GOOGLE_REDIRECT_URI..." -ForegroundColor Cyan
 $GoogleRedirectUri = "$BackendUrl/api/v1/auth/oauth/google/callback"
+$CorsOriginList = @($FrontendUrl)
+if ($FrontendLegacyUrl -and ($FrontendLegacyUrl -ne $FrontendUrl)) {
+  $CorsOriginList += $FrontendLegacyUrl
+}
+$CorsOrigins = $CorsOriginList -join ","
 
 gcloud run services update steadypost-backend `
   --region $Region `
-  --update-env-vars "FRONTEND_URL=$FrontendUrl,CORS_ORIGIN=$FrontendUrl,GOOGLE_REDIRECT_URI=$GoogleRedirectUri"
+  --update-env-vars "^@^FRONTEND_URL=$FrontendUrl@CORS_ORIGIN=$CorsOrigins@GOOGLE_REDIRECT_URI=$GoogleRedirectUri"
 Assert-LastExitCode "Cloud Run update for backend redirect URLs"
 
 Write-Host ""
