@@ -1,0 +1,71 @@
+version: "3.9"
+
+# -----------------------------------------------------------------------------
+# SteadyPost — Production Docker Compose Orchestration
+# Builds and runs the `production` target of each service's Dockerfile.
+# -----------------------------------------------------------------------------
+
+services:
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: production
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:4000/api/v1}
+        NEXT_PUBLIC_META_APP_ID: ${NEXT_PUBLIC_META_APP_ID:-}
+        NEXT_PUBLIC_META_LOGIN_CONFIG_ID: ${NEXT_PUBLIC_META_LOGIN_CONFIG_ID:-}
+    container_name: steadypost_frontend_prod
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+    depends_on:
+      - backend
+    networks:
+      - steadypost_network
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: production
+    container_name: steadypost_backend_prod
+    restart: unless-stopped
+    ports:
+      - "${BACKEND_PORT:-4000}:4000"
+    env_file:
+      - ./backend/.env
+    environment:
+      - NODE_ENV=production
+      - PORT=4000
+      - AI_SERVICE_URL=${AI_SERVICE_URL:-http://ai-service:5001}
+    volumes:
+      - ./docs:/docs:ro
+    depends_on:
+      - ai-service
+    networks:
+      - steadypost_network
+
+  ai-service:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+      target: production
+    container_name: steadypost_ai_service_prod
+    restart: unless-stopped
+    ports:
+      - "${AI_SERVICE_PORT:-5001}:5001"
+    env_file:
+      - ./ai-service/.env
+    environment:
+      - FLASK_ENV=production
+      - PORT=5001
+    networks:
+      - steadypost_network
+
+networks:
+  steadypost_network:
+    driver: bridge

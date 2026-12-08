@@ -32,4 +32,8 @@ Thumbs.db
 .vscode/
 .idea/
 
+# Temporary Cloud Build files generated during deploy-gcp.ps1
+cloudbuild.*.tmp.yaml
+*.tmp.yaml
+
 # Docker volumes are managed by Compose, nothing local to ignore here

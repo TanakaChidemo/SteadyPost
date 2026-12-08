@@ -1,33 +1,77 @@
-# Deployment
+# Deployment Runbook (GCP Cloud Run & Production Docker)
 
-There is no staging/production deployment target yet, so there is nothing
-to run a deploy runbook against. Persistence is already MongoDB
-(`MONGODB_URI`) — see [`ARCHITECTURE.md`](ARCHITECTURE.md) — not an
-in-memory store. Publish jobs are still in-process, and uploaded media is
-still a `data:` URL with no object storage.
+SteadyPost deploys as three containerized services (`steadypost-ai-service`, `steadypost-backend`, and `steadypost-frontend`) targeting **Google Cloud Run**, with **MongoDB Atlas** for persistence and optional **Redis (BullMQ)** for distributed scheduled publishing.
 
-For local use, see [`RUNNING.md`](RUNNING.md) — `docker compose up --build`
-after setting `MONGODB_URI` is the whole story.
+---
 
-## If this ever needs a real deployment
+## 1. Prerequisites
 
-A production deployment would still need to cover:
+1. **MongoDB Atlas**:
+   - Ensure your cluster's **Network Access** allows connections from Cloud Run (`0.0.0.0/0` with a strong database user password, or VPC Serverless Connector).
+   - Put your connection string in `backend/.env` (`MONGODB_URI=...`) along with strong `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` values.
+2. **LLM Provider Key**:
+   - Set at least one key (`GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, or `OPENAI_API_KEY`) in `ai-service/.env`.
+3. **Google Cloud SDK (`gcloud`)**:
+   - Install the [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) and authenticate:
+     ```powershell
+     gcloud auth login
+     ```
+   - Ensure billing is enabled on your target GCP project.
 
-- A managed MongoDB (Atlas or equivalent) and a plan for schema changes
-  as the Mongoose models evolve.
-- Secrets management: `MONGODB_URI`, `JWT_ACCESS_SECRET`,
-  `JWT_REFRESH_SECRET`, `GOOGLE_CLIENT_SECRET`, `META_APP_SECRET`,
-  `GROQ_API_KEY`/`OPENAI_API_KEY` — injected via a secrets store, never
-  committed.
-- A durable publish queue if jobs must survive backend restarts (today
-  they run via `setImmediate` in the API process).
-- Object storage for uploaded media (today only a base64 `data:` URL in
-  the request/browser).
-- A container registry + a `docker-compose.prod.yml` (or equivalent) that
-  builds each service's `production` Dockerfile target.
-- A reverse proxy (Nginx/Caddy) for TLS in front of the frontend/backend.
-- Basic monitoring: uptime checks on `/health` for each service, and log
-  shipping.
+---
 
-None of this is wired up yet — it's flagged here so it isn't a surprise
-later, not because it's needed for the current demo.
+## 2. One-Command Deployment from Windows (PowerShell)
+
+The root script [`deploy-gcp.ps1`](../deploy-gcp.ps1) automates enabling the required GCP APIs, creating the Artifact Registry repository, building all three images in the cloud via **Cloud Build** (no local Docker daemon required), deploying them to **Cloud Run** in dependency order, and wiring the live URLs together:
+
+```powershell
+.\deploy-gcp.ps1 -ProjectId "your-gcp-project-id" -Region "us-central1"
+```
+
+### What the script does automatically:
+1. Enables `run.googleapis.com`, `artifactregistry.googleapis.com`, and `cloudbuild.googleapis.com`.
+2. Creates the `steadypost` Docker repository in Artifact Registry if it doesn't exist.
+3. Builds and deploys **`steadypost-ai-service`** using your local `ai-service/.env` keys and captures its Cloud Run URL.
+4. Builds and deploys **`steadypost-backend`** with `AI_SERVICE_URL` pointing to the live AI service and variables loaded from `backend/.env`.
+5. Builds **`steadypost-frontend`** with `--build-arg NEXT_PUBLIC_API_BASE_URL=<backend-url>/api/v1` baked into the Next.js production bundle, and deploys it to Cloud Run.
+6. Updates **`steadypost-backend`** with `FRONTEND_URL`, `CORS_ORIGIN`, and `GOOGLE_REDIRECT_URI` pointing to the live Cloud Run URLs.
+
+---
+
+## 3. Post-Deployment OAuth Checklist (Optional)
+
+If you use live Google Sign-In or live Meta Graph publishing (rather than Demo Login / Sandbox Simulator mode):
+
+1. **Google OAuth 2.0 Client** ([GCP Credentials Console](https://console.cloud.google.com/apis/credentials)):
+   - Add `<BACKEND_CLOUD_RUN_URL>/api/v1/auth/oauth/google/callback` to **Authorized redirect URIs**.
+   - Add `<FRONTEND_CLOUD_RUN_URL>` to **Authorized JavaScript origins**.
+2. **Meta App Dashboard**:
+   - Add `<FRONTEND_CLOUD_RUN_URL>` to **Allowed Domains for the JavaScript SDK** under Facebook Login for Business settings.
+
+---
+
+## 4. Upgrading to Durable Scheduled Queues (Optional)
+
+By default, when `REDIS_URL` is omitted, `backend` uses `InMemoryJobQueue`. If Cloud Run scales the `backend` container to zero after idle periods, far-future `scheduledAt` timers held in memory will reset.
+
+To make scheduled post queues durable across container restarts without changing code:
+1. Create a free serverless Redis instance (e.g. [Upstash Redis](https://upstash.com/) in `us-central1`).
+2. Add `REDIS_URL=rediss://...` to `backend/.env` (or update the Cloud Run service):
+   ```powershell
+   gcloud run services update steadypost-backend --region us-central1 --update-env-vars "REDIS_URL=rediss://..."
+   ```
+
+---
+
+## 5. Automated CI/CD via GitHub Actions
+
+[`.github/workflows/deploy-gcp.yml`](../.github/workflows/deploy-gcp.yml) automatically builds and deploys all three services to Cloud Run on pushes to `main` (or via manual **Run workflow** dispatch) once you add these Repository Secrets in GitHub (`Settings -> Secrets and variables -> Actions`):
+
+- `GCP_PROJECT_ID`: Your Google Cloud project ID
+- `GCP_SA_KEY`: JSON key for a GCP Service Account with roles:
+  - `Cloud Run Admin`
+  - `Artifact Registry Writer`
+  - `Service Account User`
+- `MONGODB_URI`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`
+- `GROQ_API_KEY` (and/or `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `OPENAI_API_KEY`)
+- Optional: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `META_APP_ID`, `META_APP_SECRET`, `META_LOGIN_CONFIG_ID`, `REDIS_URL`

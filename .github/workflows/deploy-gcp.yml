@@ -1,0 +1,152 @@
+name: Deploy to GCP Cloud Run
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+env:
+  GCP_REGION: ${{ vars.GCP_REGION || 'us-central1' }}
+  GAR_REPO: steadypost
+
+jobs:
+  deploy:
+    name: Build & Deploy to Cloud Run
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+
+    steps:
+      - name: Check GCP secrets configuration
+        id: check-secrets
+        env:
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+        run: |
+          if [ -n "$GCP_PROJECT_ID" ] && [ -n "$GCP_SA_KEY" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Skipping GCP Cloud Run deployment because GCP_PROJECT_ID or GCP_SA_KEY secrets are not configured."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.check-secrets.outputs.configured == 'true'
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        if: steps.check-secrets.outputs.configured == 'true'
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up Cloud SDK
+        if: steps.check-secrets.outputs.configured == 'true'
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        if: steps.check-secrets.outputs.configured == 'true'
+        run: gcloud auth configure-docker ${{ env.GCP_REGION }}-docker.pkg.dev --quiet
+
+      # 1. AI Service
+      - name: Build & Push AI Service
+        if: steps.check-secrets.outputs.configured == 'true'
+        run: |
+          IMAGE="${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.GAR_REPO }}/ai-service:${{ github.sha }}"
+          docker build --target production -t "$IMAGE" ./ai-service
+          docker push "$IMAGE"
+          echo "AI_IMAGE=$IMAGE" >> $GITHUB_ENV
+
+      - name: Deploy AI Service to Cloud Run
+        if: steps.check-secrets.outputs.configured == 'true'
+        id: deploy-ai
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: steadypost-ai-service
+          region: ${{ env.GCP_REGION }}
+          image: ${{ env.AI_IMAGE }}
+          flags: "--allow-unauthenticated --port=5001"
+          env_vars: |
+            FLASK_ENV=production
+            GROQ_API_KEY=${{ secrets.GROQ_API_KEY }}
+            GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}
+            OPENROUTER_API_KEY=${{ secrets.OPENROUTER_API_KEY }}
+            OPENAI_API_KEY=${{ secrets.OPENAI_API_KEY }}
+
+      # 2. Backend Service
+      - name: Build & Push Backend
+        if: steps.check-secrets.outputs.configured == 'true'
+        run: |
+          IMAGE="${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.GAR_REPO }}/backend:${{ github.sha }}"
+          docker build --target production -t "$IMAGE" ./backend
+          docker push "$IMAGE"
+          echo "BACKEND_IMAGE=$IMAGE" >> $GITHUB_ENV
+
+      - name: Deploy Backend to Cloud Run
+        if: steps.check-secrets.outputs.configured == 'true'
+        id: deploy-backend
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: steadypost-backend
+          region: ${{ env.GCP_REGION }}
+          image: ${{ env.BACKEND_IMAGE }}
+          flags: "--allow-unauthenticated --port=4000"
+          env_vars: |
+            NODE_ENV=production
+            AI_SERVICE_URL=${{ steps.deploy-ai.outputs.url }}
+            MONGODB_URI=${{ secrets.MONGODB_URI }}
+            JWT_ACCESS_SECRET=${{ secrets.JWT_ACCESS_SECRET }}
+            JWT_REFRESH_SECRET=${{ secrets.JWT_REFRESH_SECRET }}
+            GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }}
+            GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }}
+            META_APP_ID=${{ secrets.META_APP_ID }}
+            META_APP_SECRET=${{ secrets.META_APP_SECRET }}
+            META_LOGIN_CONFIG_ID=${{ secrets.META_LOGIN_CONFIG_ID }}
+            REDIS_URL=${{ secrets.REDIS_URL }}
+
+      # 3. Frontend Service
+      - name: Resolve Deterministic Cloud Run URLs
+        if: steps.check-secrets.outputs.configured == 'true'
+        run: |
+          PROJECT_NUMBER=$(gcloud projects describe "${{ env.GCP_PROJECT_ID }}" --format="value(projectNumber)")
+          echo "BACKEND_URL=https://steadypost-backend-${PROJECT_NUMBER}.${{ env.GCP_REGION }}.run.app" >> $GITHUB_ENV
+          echo "FRONTEND_URL=https://steadypost-frontend-${PROJECT_NUMBER}.${{ env.GCP_REGION }}.run.app" >> $GITHUB_ENV
+
+      - name: Build & Push Frontend
+        if: steps.check-secrets.outputs.configured == 'true'
+        run: |
+          IMAGE="${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.GAR_REPO }}/frontend:${{ github.sha }}"
+          docker build --target production \
+            --build-arg NEXT_PUBLIC_API_BASE_URL="${{ env.BACKEND_URL }}/api/v1" \
+            --build-arg NEXT_PUBLIC_META_APP_ID="${{ secrets.META_APP_ID }}" \
+            --build-arg NEXT_PUBLIC_META_LOGIN_CONFIG_ID="${{ secrets.META_LOGIN_CONFIG_ID }}" \
+            -t "$IMAGE" ./frontend
+          docker push "$IMAGE"
+          echo "FRONTEND_IMAGE=$IMAGE" >> $GITHUB_ENV
+
+      - name: Deploy Frontend to Cloud Run
+        if: steps.check-secrets.outputs.configured == 'true'
+        id: deploy-frontend
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: steadypost-frontend
+          region: ${{ env.GCP_REGION }}
+          image: ${{ env.FRONTEND_IMAGE }}
+          flags: "--allow-unauthenticated --port=3000"
+          env_vars: |
+            NODE_ENV=production
+
+      # 4. Link Frontend & OAuth Callback URLs on Backend
+      - name: Update Backend Redirect & CORS URLs
+        if: steps.check-secrets.outputs.configured == 'true'
+        run: |
+          CORS_ORIGINS="${{ env.FRONTEND_URL }}"
+          LEGACY_FRONTEND_URL="${{ steps.deploy-frontend.outputs.url }}"
+          if [ -n "$LEGACY_FRONTEND_URL" ] && [ "$LEGACY_FRONTEND_URL" != "$CORS_ORIGINS" ]; then
+            CORS_ORIGINS="${CORS_ORIGINS},${LEGACY_FRONTEND_URL}"
+          fi
+          gcloud run services update steadypost-backend \
+            --region "${{ env.GCP_REGION }}" \
+            --update-env-vars "^@^FRONTEND_URL=${{ env.FRONTEND_URL }}@CORS_ORIGIN=${CORS_ORIGINS}@GOOGLE_REDIRECT_URI=${{ env.BACKEND_URL }}/api/v1/auth/oauth/google/callback"
