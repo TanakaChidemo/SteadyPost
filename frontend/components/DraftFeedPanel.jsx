@@ -2,17 +2,31 @@
 
 import React, { useState } from "react";
 import { FeedPostPreview } from "./FeedPostPreview";
+import { draftContent, draftId, feedFor, feedPlatforms, gbpPreview, platformLabel } from "../lib/draftFeed";
 
-const PREVIEWABLE_PLATFORMS = ["instagram", "facebook"];
-
-// Old drafts may not record any platform; the editor treats those as targeting
-// both, so the feed does too.
-function draftPlatforms(draft) {
-  return draft.platforms?.length > 0 ? draft.platforms : PREVIEWABLE_PLATFORMS;
+function GuardrailBadge({ guardrails }) {
+  if (!guardrails) return null;
+  return (
+    <span
+      className={`px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0 ${
+        guardrails.passed
+          ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+          : "bg-rose-500/15 text-rose-300 border border-rose-500/30"
+      }`}
+      title={
+        guardrails.passed
+          ? `Guardrails passed (${guardrails.score}/100)`
+          : `${guardrails.violations?.length || 1} guardrail violation(s) flagged`
+      }
+    >
+      {guardrails.passed ? "✓ Safe" : "⚠️ Flagged"}
+    </span>
+  );
 }
 
 function DraftFeedCard({ draft, platform, accountName, isActive, onOpen }) {
   const [mediaIndex, setMediaIndex] = useState(0);
+  const { title, body, mediaUrls } = draftContent(draft);
 
   return (
     <div
@@ -21,58 +35,69 @@ function DraftFeedCard({ draft, platform, accountName, isActive, onOpen }) {
       }`}
     >
       <div className="flex items-center justify-between gap-3 pb-2.5 border-b border-slate-800">
-        <span className="text-xs font-semibold text-slate-300 truncate">{draft.title}</span>
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs font-semibold text-slate-300 truncate">{title}</span>
+            <GuardrailBadge guardrails={draft.aiMetadata?.guardrails} />
+          </div>
+          {draft.authorName && <div className="text-[10px] text-slate-500 truncate mt-0.5">{draft.authorName}</div>}
+        </div>
         {isActive ? (
           <span className="shrink-0 text-[11px] font-semibold text-indigo-300">Editing</span>
         ) : (
-          <button
-            onClick={() => onOpen(draft)}
-            className="shrink-0 text-[11px] font-semibold text-indigo-400 hover:text-indigo-300"
-          >
-            Open in editor
-          </button>
+          onOpen && (
+            <button
+              type="button"
+              onClick={() => onOpen(draft)}
+              className="shrink-0 text-[11px] font-semibold text-indigo-400 hover:text-indigo-300"
+            >
+              Open in editor
+            </button>
+          )
         )}
       </div>
 
       <FeedPostPreview
         platform={platform}
         accountName={accountName}
-        body={draft.body}
-        mediaUrls={draft.mediaUrls || []}
+        body={body}
+        mediaUrls={mediaUrls}
         mediaIndex={mediaIndex}
         onSelectMedia={setMediaIndex}
+        gbp={platform === "gbp" ? gbpPreview(draft.aiMetadata?.gbpOptions) : null}
       />
     </div>
   );
 }
 
-export function DraftFeedPanel({ drafts, socialAccounts, activeDraftId, onOpenDraft }) {
-  const [selectedPlatform, setSelectedPlatform] = useState(PREVIEWABLE_PLATFORMS[0]);
+export function DraftFeedPanel({ drafts = [], socialAccounts = [], activeDraftId, onOpenDraft }) {
+  const [selectedPlatform, setSelectedPlatform] = useState(null);
 
-  const availablePlatforms = PREVIEWABLE_PLATFORMS.filter((p) =>
-    drafts.some((d) => draftPlatforms(d).includes(p))
-  );
+  const availablePlatforms = feedPlatforms(drafts, socialAccounts);
   const platform = availablePlatforms.includes(selectedPlatform) ? selectedPlatform : availablePlatforms[0];
-  const feed = platform ? drafts.filter((d) => draftPlatforms(d).includes(platform)) : [];
-  const accountName = socialAccounts.find((a) => a.platform === platform)?.displayName;
+  const feed = platform ? feedFor(platform, drafts, socialAccounts) : [];
 
   return (
     <div className="p-4 rounded-lg bg-slate-900/80 border border-slate-800 space-y-3">
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Draft Feed View</span>
-        <div className="flex items-center gap-1 p-0.5 rounded bg-slate-950 border border-slate-800">
-          {availablePlatforms.map((plt) => (
-            <button
-              key={plt}
-              onClick={() => setSelectedPlatform(plt)}
-              className={`px-2.5 py-1 rounded text-[11px] font-semibold capitalize transition ${
-                platform === plt ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              {plt}
-            </button>
-          ))}
-        </div>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider shrink-0">Draft Feed View</span>
+        {availablePlatforms.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1 p-0.5 rounded bg-slate-950 border border-slate-800">
+            {availablePlatforms.map((plt) => (
+              <button
+                key={plt}
+                type="button"
+                onClick={() => setSelectedPlatform(plt)}
+                aria-pressed={platform === plt}
+                className={`px-2.5 py-1 rounded text-[11px] font-semibold transition ${
+                  platform === plt ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                {platformLabel(plt)}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {feed.length === 0 ? (
@@ -81,13 +106,13 @@ export function DraftFeedPanel({ drafts, socialAccounts, activeDraftId, onOpenDr
         </div>
       ) : (
         <div className="space-y-3 max-h-[32rem] overflow-y-auto">
-          {feed.map((draft) => (
+          {feed.map(({ draft, account }) => (
             <DraftFeedCard
-              key={draft._id}
+              key={draftId(draft)}
               draft={draft}
               platform={platform}
-              accountName={accountName}
-              isActive={draft._id === activeDraftId}
+              accountName={account?.displayName}
+              isActive={activeDraftId != null && draftId(draft) === activeDraftId}
               onOpen={onOpenDraft}
             />
           ))}
