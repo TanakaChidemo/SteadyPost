@@ -2,7 +2,7 @@
 
 import React from "react";
 import { GoogleIcon, LayersIcon, LinkedInIcon, TwitterIcon } from "./Icons";
-import { GBP_CTA_LABELS, initials, isVideoUrl, safeMediaIndex } from "../lib/draftFeed";
+import { GBP_CTA_LABELS, initials, isVideoUrl, platformLabel, safeMediaIndex } from "../lib/draftFeed";
 
 export { isVideoUrl };
 
@@ -289,4 +289,63 @@ export function FeedPostPreview({
   }
 
   return null;
+}
+
+const DESTINATION_NOUNS = {
+  instagram: ["Instagram account", "Instagram accounts"],
+  facebook: ["Facebook Page", "Facebook Pages"],
+  twitter: ["X account", "X accounts"],
+  linkedin: ["LinkedIn Page", "LinkedIn Pages"],
+  gbp: ["Google Business location", "Google Business locations"],
+};
+
+function destinationNoun(platform, count) {
+  const [one, many] = DESTINATION_NOUNS[platform] || [`${platformLabel(platform)} account`, `${platformLabel(platform)} accounts`];
+  return count === 1 ? one : many;
+}
+
+// Under a feed preview: every account on the platform that gets this same
+// post. Shown only when there is more than one. With onSelect, each name
+// switches the preview to that account; without it, the names are a list.
+export function PreviewDestinations({ platform, accounts = [], activeId, onSelect }) {
+  if (accounts.length < 2) return null;
+  return (
+    <div className="space-y-1.5">
+      <p className="text-[11px] text-slate-400">
+        Same post goes to {accounts.length} {destinationNoun(platform, accounts.length)}:
+      </p>
+      <div className="flex flex-wrap gap-1.5">
+        {accounts.map((account) => {
+          const active = account.id === activeId;
+          const className = `inline-flex items-center gap-1.5 px-2 py-1 rounded border text-[11px] font-medium ${
+            active
+              ? "border-indigo-500/60 bg-indigo-500/15 text-indigo-200"
+              : "border-slate-800 bg-slate-950 text-slate-400"
+          }`;
+          const label = (
+            <>
+              {active && <span className="w-1.5 h-1.5 rounded-full bg-indigo-400" aria-hidden="true" />}
+              {account.displayName}
+            </>
+          );
+          return onSelect ? (
+            <button
+              key={account.id}
+              type="button"
+              onClick={() => onSelect(account.id)}
+              aria-pressed={active}
+              title={`Preview as ${account.displayName}`}
+              className={`${className} ${active ? "" : "hover:text-slate-200 hover:border-slate-700"}`}
+            >
+              {label}
+            </button>
+          ) : (
+            <span key={account.id} className={className}>
+              {label}
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
 }

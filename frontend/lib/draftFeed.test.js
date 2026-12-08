@@ -4,6 +4,8 @@ import {
   draftContent,
   draftId,
   draftTargets,
+  previewAccountFor,
+  selectedOnPlatform,
   feedFor,
   feedPlatforms,
   gbpPreview,
@@ -87,24 +89,39 @@ describe("draftTargets", () => {
   it("uses the draft's connected target accounts", () => {
     const draft = { channel: "facebook", targetAccountIds: ["acc_fb2", "acc_x", "acc_gone"] };
     assert.deepEqual(draftTargets(draft, ACCOUNTS), [
-      { platform: "facebook", account: ACCOUNTS[2] },
-      { platform: "twitter", account: ACCOUNTS[3] },
+      { platform: "facebook", account: ACCOUNTS[2], accounts: [ACCOUNTS[2]] },
+      { platform: "twitter", account: ACCOUNTS[3], accounts: [ACCOUNTS[3]] },
     ]);
   });
 
   it("falls back to socialAccountId when no target is connected", () => {
     const draft = { channel: "facebook", targetAccountIds: ["acc_gone"], socialAccountId: "acc_fb2" };
-    assert.deepEqual(draftTargets(draft, ACCOUNTS), [{ platform: "facebook", account: ACCOUNTS[2] }]);
+    assert.deepEqual(draftTargets(draft, ACCOUNTS), [
+      { platform: "facebook", account: ACCOUNTS[2], accounts: [ACCOUNTS[2]] },
+    ]);
   });
 
-  it("falls back to the first connected account on the channel", () => {
+  it("falls back to the connected accounts on the channel", () => {
     const draft = { channel: "google_business", targetAccountIds: [] };
-    assert.deepEqual(draftTargets(draft, ACCOUNTS), [{ platform: "gbp", account: ACCOUNTS[4] }]);
+    assert.deepEqual(draftTargets(draft, ACCOUNTS), [
+      { platform: "gbp", account: ACCOUNTS[4], accounts: [ACCOUNTS[4]] },
+    ]);
+    assert.deepEqual(
+      draftTargets({ channel: "facebook" }, ACCOUNTS)[0].accounts.map((a) => a.id),
+      ["acc_fb1", "acc_fb2"]
+    );
+  });
+
+  it("lists every account a draft goes to on a platform", () => {
+    const [target] = draftTargets({ channel: "facebook", targetAccountIds: ["acc_fb2", "acc_fb1"] }, ACCOUNTS);
+    assert.equal(target.account, ACCOUNTS[2]);
+    assert.deepEqual(target.accounts, [ACCOUNTS[2], ACCOUNTS[1]]);
   });
 
   it("still shows a draft under its channel when nothing is connected", () => {
-    assert.deepEqual(draftTargets({ channel: "linkedin" }, ACCOUNTS), [{ platform: "linkedin", account: null }]);
-    assert.deepEqual(draftTargets({ channel: "linkedin" }), [{ platform: "linkedin", account: null }]);
+    const none = [{ platform: "linkedin", account: null, accounts: [] }];
+    assert.deepEqual(draftTargets({ channel: "linkedin" }, ACCOUNTS), none);
+    assert.deepEqual(draftTargets({ channel: "linkedin" }), none);
   });
 
   it("does not put a draft under platforms it doesn't target", () => {
@@ -175,5 +192,34 @@ describe("gbpPreview", () => {
         ctaAction: "BOOK",
       }
     );
+  });
+});
+
+describe("selectedOnPlatform / previewAccountFor", () => {
+  const selected = ["acc_ig", "acc_fb1", "acc_fb2"];
+
+  it("lists the selected accounts on a platform, aliases included", () => {
+    assert.deepEqual(
+      selectedOnPlatform(ACCOUNTS, selected, "facebook").map((a) => a.id),
+      ["acc_fb1", "acc_fb2"]
+    );
+    assert.deepEqual(selectedOnPlatform(ACCOUNTS, ["acc_x"], "twitter"), [ACCOUNTS[3]]);
+    assert.deepEqual(selectedOnPlatform(ACCOUNTS, selected, "linkedin"), []);
+    assert.deepEqual(selectedOnPlatform(undefined, undefined, "facebook"), []);
+  });
+
+  it("shows the picked account while it is selected on that platform", () => {
+    assert.equal(previewAccountFor(ACCOUNTS, selected, "facebook", "acc_fb2"), ACCOUNTS[2]);
+  });
+
+  it("falls back to the first selected account when the pick doesn't apply", () => {
+    assert.equal(previewAccountFor(ACCOUNTS, selected, "facebook", "acc_ig"), ACCOUNTS[1]);
+    assert.equal(previewAccountFor(ACCOUNTS, ["acc_fb1"], "facebook", "acc_fb2"), ACCOUNTS[1]);
+    assert.equal(previewAccountFor(ACCOUNTS, selected, "facebook"), ACCOUNTS[1]);
+  });
+
+  it("falls back to any connected account, then none", () => {
+    assert.equal(previewAccountFor(ACCOUNTS, [], "gbp"), ACCOUNTS[4]);
+    assert.equal(previewAccountFor(ACCOUNTS, selected, "linkedin"), null);
   });
 });

@@ -24,8 +24,8 @@ import {
 import { AIModal } from "./AIModal";
 import { can } from "../lib/roles";
 import { SetupWalkthroughModal } from "./SetupWalkthroughModal";
-import { FeedPostPreview } from "./FeedPostPreview";
-import { isVideoUrl, normalizePlatformId } from "../lib/draftFeed";
+import { FeedPostPreview, PreviewDestinations } from "./FeedPostPreview";
+import { isVideoUrl, normalizePlatformId, previewAccountFor, selectedOnPlatform } from "../lib/draftFeed";
 
 const PLATFORMS = [
   { id: "instagram", label: "Instagram", icon: InstagramIcon, maxChars: 2200, color: "text-pink-400 border-pink-500/40 bg-pink-500/10" },
@@ -137,6 +137,8 @@ export function ContentStudio() {
   const [mediaUrls, setMediaUrls] = useState([]);
   const [uploading, setUploading] = useState(false);
   const [previewPlatform, setPreviewPlatform] = useState("instagram");
+  // The destination the Live Feed Preview shows, when its platform has several.
+  const [previewAccountId, setPreviewAccountId] = useState(null);
   const [previewMediaIndex, setPreviewMediaIndex] = useState(0);
   const [loading, setLoading] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -866,14 +868,15 @@ export function ContentStudio() {
     ? normalizePlatformId(previewPlatform)
     : previewTabs[0];
 
-  // The account the Live Feed Preview labels itself with: a selected account
-  // on the tab being shown, otherwise any connected one on that platform.
-  const previewAccount =
-    socialAccounts.find(
-      (a) => normalizePlatformId(a.platform) === effectivePreviewPlatform && selectedAccountIds.includes(a.id)
-    ) ||
-    socialAccounts.find((a) => normalizePlatformId(a.platform) === effectivePreviewPlatform) ||
-    null;
+  // The selected destinations on the tab being shown, and the one the Live
+  // Feed Preview labels itself with (see previewAccountFor).
+  const previewDestinations = selectedOnPlatform(socialAccounts, selectedAccountIds, effectivePreviewPlatform);
+  const previewAccount = previewAccountFor(
+    socialAccounts,
+    selectedAccountIds,
+    effectivePreviewPlatform,
+    previewAccountId
+  );
 
   const approvedCount = pipelinePosts.filter((p) => p.status === "approved").length;
   const pendingCount = pipelinePosts.filter((p) => p.status === "pending_approval").length;
@@ -1494,6 +1497,12 @@ export function ContentStudio() {
               <div className="flex flex-wrap items-center gap-1 p-0.5 rounded bg-slate-950 border border-slate-800">
                 {previewTabs.map((plt) => {
                   const meta = PLATFORMS.find((p) => p.id === plt);
+                  // How many selected destinations get the post on this
+                  // platform; no count when nothing is selected.
+                  const count =
+                    selectedPlatforms.length > 0
+                      ? selectedOnPlatform(socialAccounts, selectedAccountIds, plt).length
+                      : 0;
                   return (
                     <button
                       key={plt}
@@ -1506,6 +1515,7 @@ export function ContentStudio() {
                       }`}
                     >
                       {meta?.label || plt}
+                      {count > 0 && ` (${count})`}
                     </button>
                   );
                 })}
@@ -1533,6 +1543,13 @@ export function ContentStudio() {
                 }}
               />
             </div>
+
+            <PreviewDestinations
+              platform={effectivePreviewPlatform}
+              accounts={previewDestinations}
+              activeId={previewAccount?.id}
+              onSelect={setPreviewAccountId}
+            />
           </div>
 
           {/* Drafts Repository List */}

@@ -75,21 +75,21 @@ export function draftAccounts(draft, socialAccounts = []) {
 }
 
 /**
- * One entry per feed platform the draft targets, each with the draft's first
- * account on that platform. A draft whose channel has no connected account
- * still shows under its channel, with no account.
+ * One entry per feed platform the draft targets: every account it goes to on
+ * that platform, and the first of them, which the preview shows. A draft whose
+ * channel has no connected account still shows under its channel, with none.
  */
 export function draftTargets(draft, socialAccounts = []) {
   const targets = new Map();
   for (const account of draftAccounts(draft, socialAccounts)) {
     const platform = normalizePlatformId(account.platform);
-    if (FEED_PLATFORMS.includes(platform) && !targets.has(platform)) {
-      targets.set(platform, { platform, account });
-    }
+    if (!FEED_PLATFORMS.includes(platform)) continue;
+    if (!targets.has(platform)) targets.set(platform, { platform, account, accounts: [] });
+    targets.get(platform).accounts.push(account);
   }
   const channel = normalizePlatformId(draft?.channel);
   if (targets.size === 0 && FEED_PLATFORMS.includes(channel)) {
-    targets.set(channel, { platform: channel, account: null });
+    targets.set(channel, { platform: channel, account: null, accounts: [] });
   }
   return [...targets.values()];
 }
@@ -100,12 +100,37 @@ export function feedPlatforms(drafts = [], socialAccounts = []) {
   return FEED_PLATFORMS.filter((p) => used.has(p));
 }
 
-/** The drafts in one platform's feed, each with the account it would post as there. */
+/**
+ * The drafts in one platform's feed, each with the account the preview shows
+ * and every account the draft goes to there.
+ */
 export function feedFor(platform, drafts = [], socialAccounts = []) {
   return drafts.flatMap((draft) => {
     const target = draftTargets(draft, socialAccounts).find((t) => t.platform === platform);
-    return target ? [{ draft, account: target.account }] : [];
+    return target ? [{ draft, account: target.account, accounts: target.accounts }] : [];
   });
+}
+
+/** The selected accounts on one platform, in the order they were connected. */
+export function selectedOnPlatform(socialAccounts = [], selectedIds = [], platform) {
+  const id = normalizePlatformId(platform);
+  return socialAccounts.filter((a) => normalizePlatformId(a.platform) === id && selectedIds.includes(a.id));
+}
+
+/**
+ * The account the Live Feed Preview shows for a platform: the one picked in
+ * the destination list if it is still selected there, else the first selected
+ * account on the platform, else any connected one on it.
+ */
+export function previewAccountFor(socialAccounts = [], selectedIds = [], platform, pickedId = null) {
+  const selected = selectedOnPlatform(socialAccounts, selectedIds, platform);
+  const id = normalizePlatformId(platform);
+  return (
+    selected.find((a) => a.id === pickedId) ||
+    selected[0] ||
+    socialAccounts.find((a) => normalizePlatformId(a.platform) === id) ||
+    null
+  );
 }
 
 /** Up to two initials for an avatar, from an account's display name. */

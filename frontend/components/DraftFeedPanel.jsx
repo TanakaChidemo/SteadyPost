@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { FeedPostPreview } from "./FeedPostPreview";
+import { FeedPostPreview, PreviewDestinations } from "./FeedPostPreview";
 import { draftContent, draftId, feedFor, feedPlatforms, gbpPreview, platformLabel } from "../lib/draftFeed";
 
 function GuardrailBadge({ guardrails }) {
@@ -24,7 +24,7 @@ function GuardrailBadge({ guardrails }) {
   );
 }
 
-function DraftFeedCard({ draft, platform, accountName, isActive, onOpen }) {
+function DraftFeedCard({ draft, platform, account, accounts, isActive, onOpen }) {
   const [mediaIndex, setMediaIndex] = useState(0);
   const { title, body, mediaUrls } = draftContent(draft);
 
@@ -59,13 +59,15 @@ function DraftFeedCard({ draft, platform, accountName, isActive, onOpen }) {
 
       <FeedPostPreview
         platform={platform}
-        accountName={accountName}
+        accountName={account?.displayName}
         body={body}
         mediaUrls={mediaUrls}
         mediaIndex={mediaIndex}
         onSelectMedia={setMediaIndex}
         gbp={platform === "gbp" ? gbpPreview(draft.aiMetadata?.gbpOptions) : null}
       />
+
+      <PreviewDestinations platform={platform} accounts={accounts} activeId={account?.id} />
     </div>
   );
 }
@@ -106,12 +108,13 @@ export function DraftFeedPanel({ drafts = [], socialAccounts = [], activeDraftId
         </div>
       ) : (
         <div className="space-y-3 max-h-[32rem] overflow-y-auto">
-          {feed.map(({ draft, account }) => (
+          {feed.map(({ draft, account, accounts }) => (
             <DraftFeedCard
               key={draftId(draft)}
               draft={draft}
               platform={platform}
-              accountName={account?.displayName}
+              account={account}
+              accounts={accounts}
               isActive={activeDraftId != null && draftId(draft) === activeDraftId}
               onOpen={onOpenDraft}
             />
