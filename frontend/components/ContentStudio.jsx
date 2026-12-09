@@ -27,7 +27,6 @@ import { SetupWalkthroughModal } from "./SetupWalkthroughModal";
 import { FeedPostPreview, PreviewDestinations } from "./FeedPostPreview";
 import { DraftFeedPanel } from "./DraftFeedPanel";
 import { PublishedPostPanel } from "./PublishedPostPanel";
-import { metricsView } from "../lib/postMetrics";
 import { isVideoUrl, normalizePlatformId, previewAccountFor, selectedOnPlatform } from "../lib/draftFeed";
 
 const PLATFORMS = [
@@ -115,7 +114,6 @@ export function ContentStudio() {
     activeDraft,
     setActiveDraft,
     addToast,
-    setAiModalOpen,
     socialAccounts,
   } = useAppStore();
 
@@ -180,8 +178,6 @@ export function ContentStudio() {
   const [loadingPosts, setLoadingPosts] = useState(false);
   const [pipelineFilter, setPipelineFilter] = useState("all");
   const [postActionId, setPostActionId] = useState(null);
-  const [metricsByPost, setMetricsByPost] = useState({});
-  const [refreshingMetricsId, setRefreshingMetricsId] = useState(null);
 
   // Editor: the note sent with a post, and the post being revised after the
   // owner sent it back (changes requested or rejected).
@@ -501,7 +497,7 @@ export function ContentStudio() {
       setIsWalkthroughOpen(true);
       return addToast(
         "error",
-        "Google Business Profile listing is unverified. Verification takes several business days. Opening Setup Walkthrough (#08, F27)..."
+        "Google Business Profile listing is unverified. Verification takes several business days. Opening the Setup Walkthrough..."
       );
     }
 
@@ -788,51 +784,6 @@ export function ContentStudio() {
     return socialAccounts.find((a) => a.id === post.socialAccountId)?.displayName || normalizePlatformId(post.channel);
   }
 
-  async function handleToggleMetrics(postId) {
-    if (metricsByPost[postId]) {
-      setMetricsByPost((prev) => {
-        const next = { ...prev };
-        delete next[postId];
-        return next;
-      });
-      return;
-    }
-    setRefreshingMetricsId(postId);
-    try {
-      const data = await api.posts.getMetrics(postId);
-      setMetricsByPost((prev) => ({ ...prev, [postId]: data }));
-    } catch (err) {
-      addToast("error", err.response?.data?.error || err.message || "Could not load metrics");
-    } finally {
-      setRefreshingMetricsId(null);
-    }
-  }
-
-  async function handleRefreshMetrics(postId) {
-    setRefreshingMetricsId(postId);
-    try {
-      const data = await api.posts.refreshMetrics(postId);
-      setMetricsByPost((prev) => ({
-        ...prev,
-        [postId]: {
-          ...(prev[postId] || {}),
-          postId,
-          latestMetrics: data.latestMetrics,
-          metricsError: data.metricsError || null,
-        },
-      }));
-      if (data.metricsError) {
-        addToast("error", `Metrics unavailable: ${data.metricsError.reason}`);
-      } else {
-        addToast("success", "Collected fresh engagement metrics!");
-      }
-    } catch (err) {
-      addToast("error", err.response?.data?.error || err.message || "Could not refresh metrics");
-    } finally {
-      setRefreshingMetricsId(null);
-    }
-  }
-
   function handleCreateNew({ keepLivePost = false } = {}) {
     setActiveDraft(null);
     setRevisingPost(null);
@@ -950,49 +901,8 @@ export function ContentStudio() {
             </button>
           )}
 
-          {canWrite && (
-            <button
-              onClick={() => setAiModalOpen(true)}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-gradient-to-r from-purple-900/40 to-indigo-900/40 border border-purple-500/40 text-purple-200 hover:border-purple-400 text-xs font-semibold transition"
-            >
-              <SparklesIcon className="w-4 h-4 text-purple-400" />
-              <span>Write with AI</span>
-            </button>
-          )}
-
-          {canPublish ? (
-          <button
-            onClick={handlePublishNow}
-            disabled={loading || publishing}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-md gradient-brand text-white text-xs font-semibold hover:opacity-95 transition disabled:opacity-60 disabled:cursor-not-allowed"
-          >
-            {publishing ? (
-              <>
-                <SpinnerIcon className="w-4 h-4 animate-spin" />
-                <span>{publishStage || "Publishing…"}</span>
-              </>
-            ) : scheduleMode === "scheduled" ? (
-              <>
-                <ClockIcon className="w-4 h-4" />
-                <span>Schedule Post</span>
-              </>
-            ) : (
-              <>
-                <SendIcon className="w-4 h-4" />
-                <span>Publish Now</span>
-              </>
-            )}
-          </button>
-          ) : sendsForApproval ? (
-            <button
-              onClick={handleSubmitForApproval}
-              disabled={loading || submitting}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-md gradient-brand text-white text-xs font-semibold hover:opacity-95 transition disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              {submitting ? <SpinnerIcon className="w-4 h-4 animate-spin" /> : <SendIcon className="w-4 h-4" />}
-              <span>{submitting ? "Sending…" : revisingPost ? "Resubmit for Approval" : "Submit for Approval"}</span>
-            </button>
-          ) : (
+          {/* Write with AI is in the top bar; publishing is at the bottom of the composer. */}
+          {!canPublish && !sendsForApproval && (
             <span className="px-3 py-2 rounded-md bg-slate-900 border border-slate-800 text-xs text-slate-400">
               View only: viewers can see posts but not change them
             </span>
@@ -1026,7 +936,7 @@ export function ContentStudio() {
                 {canManageAccounts ? (
                   <>
                     <Link href="/dashboard/accounts?walkthrough=1" className="text-indigo-400 hover:text-indigo-300">
-                      Open Setup Walkthrough (#08, F27)
+                      Open Setup Walkthrough
                     </Link>
                     .
                   </>
@@ -1280,7 +1190,7 @@ export function ContentStudio() {
               {scheduleMode === "scheduled" && (
                 <div>
                   <label className="block text-[11px] text-slate-400 mb-1">
-                    Scheduled Date &amp; Time (queued via BullMQ / job queue)
+                    Scheduled date &amp; time
                   </label>
                   <input
                     type="datetime-local"
@@ -1296,7 +1206,7 @@ export function ContentStudio() {
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-300">
                       <GoogleIcon className="w-3.5 h-3.5" />
-                      <span>Google Business Profile Local Post (#13) Options</span>
+                      <span>Google Business Profile post options</span>
                     </div>
                     <span className="text-[10px] text-slate-400">Search &amp; Maps</span>
                   </div>
@@ -1314,7 +1224,7 @@ export function ContentStudio() {
                         onClick={() => setIsWalkthroughOpen(true)}
                         className="px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-100 border border-amber-500/40 text-[11px] font-semibold transition shrink-0"
                       >
-                        Setup Walkthrough (#08, F27) →
+                        Setup Walkthrough →
                       </button>
                     </div>
                   )}
@@ -1705,10 +1615,10 @@ export function ContentStudio() {
           <div>
             <h2 className="text-sm font-bold text-white flex items-center gap-2">
               <BarChartIcon className="w-4 h-4 text-indigo-400" />
-              <span>Publishing Pipeline &amp; Engagement Metrics (#10)</span>
+              <span>Publishing Pipeline</span>
             </h2>
             <p className="text-[11px] text-slate-400 mt-0.5">
-              Track approvals, scheduled queue jobs, retries, and collected metrics across every connected channel.
+              Approvals, scheduled posts and published posts across your channels.
             </p>
           </div>
 
@@ -1780,8 +1690,6 @@ export function ContentStudio() {
               const statusStyle =
                 PIPELINE_STATUS_STYLES[post.status] || PIPELINE_STATUS_STYLES.draft;
               const isBusy = postActionId === post.id;
-              const metricsData = metricsByPost[post.id];
-              const metricsShown = metricsData && metricsView(metricsData.latestMetrics, metricsData.metricsError);
 
               return (
                 <div
@@ -1850,17 +1758,6 @@ export function ContentStudio() {
                           className="px-2.5 py-1 rounded bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/40 text-emerald-300 font-semibold transition"
                         >
                           View live post
-                        </button>
-                      )}
-                      {post.status === "published" && (
-                        <button
-                          type="button"
-                          onClick={() => handleToggleMetrics(post.id)}
-                          disabled={refreshingMetricsId === post.id}
-                          className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-indigo-300 font-semibold transition flex items-center gap-1"
-                        >
-                          <BarChartIcon className="w-3 h-3" />
-                          <span>{metricsData ? "Hide Metrics" : "Metrics"}</span>
                         </button>
                       )}
                     </div>
@@ -1949,38 +1846,6 @@ export function ContentStudio() {
                     </div>
                   )}
 
-                  {metricsData && (
-                    <div className="p-3 rounded bg-slate-900/70 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      {metricsShown.kind === "unavailable" ? (
-                        <span className="text-[11px] text-amber-200">
-                          <strong className="font-semibold">Metrics unavailable:</strong> {metricsShown.reason}
-                        </span>
-                      ) : metricsShown.kind === "real" || metricsShown.kind === "simulated" ? (
-                        <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-300 font-mono">
-                          <span>👁️ Reach: <strong className="text-white">{metricsShown.metrics.reach}</strong></span>
-                          <span>❤️ Likes: <strong className="text-white">{metricsShown.metrics.likes}</strong></span>
-                          <span>💬 Comments: <strong className="text-white">{metricsShown.metrics.comments}</strong></span>
-                          <span>🔁 Shares: <strong className="text-white">{metricsShown.metrics.shares}</strong></span>
-                          <span>🔗 Clicks: <strong className="text-white">{metricsShown.metrics.clicks}</strong></span>
-                          {metricsShown.kind === "simulated" && (
-                            <span className="font-sans text-slate-500">Sandbox numbers, not from the platform</span>
-                          )}
-                        </div>
-                      ) : (
-                        <span className="text-[11px] text-slate-400">
-                          No metrics snapshot captured yet — click Collect Metrics to query the channel adapter.
-                        </span>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => handleRefreshMetrics(post.id)}
-                        disabled={refreshingMetricsId === post.id}
-                        className="px-2.5 py-1 rounded bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-indigo-300 font-semibold transition self-start sm:self-auto"
-                      >
-                        {refreshingMetricsId === post.id ? "Collecting…" : "Collect Fresh Metrics"}
-                      </button>
-                    </div>
-                  )}
                 </div>
               );
             })}

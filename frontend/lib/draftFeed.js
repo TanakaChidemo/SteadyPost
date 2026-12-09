@@ -1,4 +1,4 @@
-// Pure helpers behind the Draft Feed View and the shared feed post preview.
+// Pure helpers behind the Saved Drafts Feed and the shared feed post preview.
 // Drafts are Post documents (status "draft"): text and media sit under
 // `content`, and the accounts a draft is meant for are `targetAccountIds`,
 // then `socialAccountId`, then any account on its `channel`.
