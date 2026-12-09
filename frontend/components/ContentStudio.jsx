@@ -945,7 +945,7 @@ export function ContentStudio() {
             </button>
           )}
 
-          {/* Write with AI is in the top bar; publishing is at the bottom of the composer. */}
+          {/* Write with AI is in the top bar; publishing is under the post copy. */}
           {!canPublish && !sendsForApproval && (
             <span className="px-3 py-2 rounded-md bg-slate-900 border border-slate-800 text-xs text-slate-400">
               View only: viewers can see posts but not change them
@@ -1063,6 +1063,78 @@ export function ContentStudio() {
                 placeholder='Write your post here or click "Write with AI" to generate captions, hashtags, and variations...'
                 className="w-full px-4 py-3 rounded-md bg-slate-950 border border-slate-800 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 leading-relaxed font-sans"
               />
+
+              {/* Editor: a note to the owner, sent with the post */}
+              {sendsForApproval && (
+                <div className="pt-3 space-y-1.5">
+                  <label htmlFor="approval-note" className="block text-xs font-medium text-slate-400">
+                    Note to the owner (optional)
+                  </label>
+                  <textarea
+                    id="approval-note"
+                    rows={2}
+                    maxLength={1000}
+                    value={approvalNote}
+                    onChange={(e) => setApprovalNote(e.target.value)}
+                    placeholder="e.g. Could this go out Friday morning? I used the new menu photo."
+                    className="w-full px-3 py-2 rounded-md bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500"
+                  />
+                  <p className="text-[10px] text-slate-500">
+                    The owner approves it, rejects it, or sends it back with a comment. Nothing is published until they approve.
+                  </p>
+                </div>
+              )}
+
+              {/* Editor actions, right under the post copy */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-3">
+                <div className="flex items-center gap-2">
+                  {!revisingPost && (
+                    <button
+                      type="button"
+                      onClick={handleSaveDraft}
+                      disabled={loading || publishing}
+                      className="px-4 py-2 rounded-md bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition disabled:opacity-60 disabled:cursor-not-allowed"
+                    >
+                      {loading ? "Saving…" : "Save as Draft"}
+                    </button>
+                  )}
+                  {sendsForApproval && (
+                    <button
+                      type="button"
+                      onClick={handleSubmitForApproval}
+                      disabled={loading || submitting}
+                      className="px-4 py-2 rounded-md gradient-brand text-white text-xs font-semibold hover:opacity-95 transition disabled:opacity-60 disabled:cursor-not-allowed"
+                    >
+                      {submitting ? "Sending…" : revisingPost ? "Resubmit for Approval" : "Submit for Approval"}
+                    </button>
+                  )}
+                  {canPublish && !revisingPost && (
+                    <button
+                      type="button"
+                      onClick={handlePublishNow}
+                      disabled={loading || publishing}
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-md gradient-brand text-white text-xs font-semibold hover:opacity-95 transition disabled:opacity-60 disabled:cursor-not-allowed"
+                    >
+                      {publishing ? (
+                        <>
+                          <SpinnerIcon className="w-4 h-4 animate-spin" />
+                          <span>{publishStage || "Publishing…"}</span>
+                        </>
+                      ) : scheduleMode === "scheduled" ? (
+                        <>
+                          <ClockIcon className="w-4 h-4" />
+                          <span>Schedule Post</span>
+                        </>
+                      ) : (
+                        <>
+                          <SendIcon className="w-4 h-4" />
+                          <span>Publish Now</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
+              </div>
 
               {/* Guardrails Check Trigger & Audit Panel */}
               <div className="pt-2">
@@ -1424,82 +1496,14 @@ export function ContentStudio() {
               )}
             </div>
 
-            {/* Editor: a note to the owner, sent with the post */}
-            {sendsForApproval && (
-              <div className="pt-2 border-t border-slate-800 space-y-1.5">
-                <label htmlFor="approval-note" className="block text-xs font-medium text-slate-400">
-                  Note to the owner (optional)
-                </label>
-                <textarea
-                  id="approval-note"
-                  rows={2}
-                  maxLength={1000}
-                  value={approvalNote}
-                  onChange={(e) => setApprovalNote(e.target.value)}
-                  placeholder="e.g. Could this go out Friday morning? I used the new menu photo."
-                  className="w-full px-3 py-2 rounded-md bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500"
-                />
-                <p className="text-[10px] text-slate-500">
-                  The owner approves it, rejects it, or sends it back with a comment. Nothing is published until they approve.
-                </p>
-              </div>
-            )}
-
-            {/* Bottom Editor Actions */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
-              <div className="flex items-center gap-2">
-                {!revisingPost && (
-                  <button
-                    type="button"
-                    onClick={handleSaveDraft}
-                    disabled={loading || publishing}
-                    className="px-4 py-2 rounded-md bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition disabled:opacity-60 disabled:cursor-not-allowed"
-                  >
-                    {loading ? "Saving…" : "Save as Draft"}
-                  </button>
-                )}
-                {sendsForApproval && (
-                  <button
-                    type="button"
-                    onClick={handleSubmitForApproval}
-                    disabled={loading || submitting}
-                    className="px-4 py-2 rounded-md gradient-brand text-white text-xs font-semibold hover:opacity-95 transition disabled:opacity-60 disabled:cursor-not-allowed"
-                  >
-                    {submitting ? "Sending…" : revisingPost ? "Resubmit for Approval" : "Submit for Approval"}
-                  </button>
-                )}
-                {canPublish && !revisingPost && (
-                  <button
-                    type="button"
-                    onClick={handlePublishNow}
-                    disabled={loading || publishing}
-                    className="flex items-center gap-1.5 px-4 py-2 rounded-md gradient-brand text-white text-xs font-semibold hover:opacity-95 transition disabled:opacity-60 disabled:cursor-not-allowed"
-                  >
-                    {publishing ? (
-                      <>
-                        <SpinnerIcon className="w-4 h-4 animate-spin" />
-                        <span>{publishStage || "Publishing…"}</span>
-                      </>
-                    ) : scheduleMode === "scheduled" ? (
-                      <>
-                        <ClockIcon className="w-4 h-4" />
-                        <span>Schedule Post</span>
-                      </>
-                    ) : (
-                      <>
-                        <SendIcon className="w-4 h-4" />
-                        <span>Publish Now</span>
-                      </>
-                    )}
-                  </button>
-                )}
-              </div>
-            </div>
           </div>
         </fieldset>
 
         {/* Right Column: Draft Live Feed View, or the published post (5 cols) */}
-        <div ref={rightColumnRef} className="lg:col-span-5 space-y-4 scroll-mt-24">
+        <div
+          ref={rightColumnRef}
+          className="lg:col-span-5 space-y-4 scroll-mt-24 lg:sticky lg:top-20 lg:self-start lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-1"
+        >
           {livePostId ? (
             <PublishedPostPanel
               postId={livePostId}
