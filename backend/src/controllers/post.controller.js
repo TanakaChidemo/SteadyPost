@@ -15,6 +15,7 @@ const userModel = require("../models/user.model");
 const { validateAccountWorkspaceOwnership } = require("../utils/workspaceValidation");
 const { isGbpAccount, isGbpListingVerified, getGbpUnverifiedError, validateGbpOptions } = require("../utils/gbpValidation");
 const { isSimulatedPublish, isFacebookPermalink } = require("../utils/livePost");
+const { recordMetrics } = require("../services/metricsRecorder");
 
 const ALLOWED_CHANNELS = ["twitter", "linkedin", "instagram", "facebook", "gbp", "google_business"];
 const MAX_IDEA_LENGTH = 5000;
@@ -545,6 +546,7 @@ async function getPostMetrics(req, res) {
     status: post.status,
     externalPostId: post.externalPostId || null,
     latestMetrics,
+    metricsError: post.metricsError || null,
     history,
   });
 }
@@ -606,6 +608,7 @@ async function getLivePost(req, res) {
       mediaUrls: post.content?.mediaUrls || [],
     },
     latestMetrics,
+    metricsError: post.metricsError || null,
   });
 }
 
@@ -640,20 +643,15 @@ async function refreshPostMetrics(req, res) {
     });
   }
 
-  const snapshot = await postMetricsModel.create({
-    postId: post.id,
-    reach: collected?.reach || 0,
-    likes: collected?.likes || 0,
-    comments: collected?.comments || 0,
-    shares: collected?.shares || 0,
-    clicks: collected?.clicks || 0,
-    captureTime: new Date(),
-  });
+  const { snapshot, metricsError } = await recordMetrics(post.id, collected);
+  // When the platform won't share metrics, keep the last snapshot and say why.
+  const latestMetrics = snapshot || (await postMetricsModel.getLatestByPostId(post.id));
 
   return res.json({
     postId: post.id,
-    latestMetrics: snapshot,
+    latestMetrics,
     snapshot,
+    metricsError,
   });
 }
 
