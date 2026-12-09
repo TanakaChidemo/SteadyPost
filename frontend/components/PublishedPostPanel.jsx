@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../lib/apiClient";
 import { normalizePlatformId, platformLabel } from "../lib/draftFeed";
-import { facebookEmbedSrc, livePostLink, livePostMode } from "../lib/livePost";
+import { canEmbed, facebookEmbedSrc, livePostLink, livePostMode } from "../lib/livePost";
 import { FeedPostPreview } from "./FeedPostPreview";
 
 // How long to wait for Facebook's embed to load before showing our own card.
@@ -29,6 +29,7 @@ function Metrics({ metrics }) {
 export function PublishedPostPanel({ postId, socialAccounts = [], canRefreshMetrics = false, onClose }) {
   const [live, setLive] = useState(null);
   const [error, setError] = useState(null);
+  const [preferEmbed, setPreferEmbed] = useState(false);
   const [embedLoaded, setEmbedLoaded] = useState(false);
   const [embedFailed, setEmbedFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -37,6 +38,7 @@ export function PublishedPostPanel({ postId, socialAccounts = [], canRefreshMetr
     let cancelled = false;
     setLive(null);
     setError(null);
+    setPreferEmbed(false);
     setEmbedLoaded(false);
     setEmbedFailed(false);
     api.posts
@@ -48,7 +50,7 @@ export function PublishedPostPanel({ postId, socialAccounts = [], canRefreshMetr
     };
   }, [postId]);
 
-  const mode = livePostMode(live, { embedFailed });
+  const mode = livePostMode(live, { preferEmbed, embedFailed });
 
   useEffect(() => {
     if (mode !== "embed" || embedLoaded) return undefined;
@@ -74,11 +76,11 @@ export function PublishedPostPanel({ postId, socialAccounts = [], canRefreshMetr
 
   return (
     <div className="p-4 rounded-lg bg-slate-900/80 border border-slate-800 space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider whitespace-nowrap">
           Published post{live ? ` · ${platformLabel(platform)}` : ""}
         </span>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 whitespace-nowrap">
           {link && (
             <a
               href={link.href}
@@ -133,11 +135,10 @@ export function PublishedPostPanel({ postId, socialAccounts = [], canRefreshMetr
 
       {(mode === "card" || mode === "simulated") && (
         <div className="rounded-md bg-slate-950 border border-slate-800 p-4 space-y-2">
-          {mode === "card" && (
+          {mode === "card" && embedFailed && (
             <p className="text-[11px] text-slate-500">
-              {embedFailed
-                ? "Facebook's embed didn't load (it may be blocked by a browser extension). Showing the post's content instead."
-                : "Showing the post's content as published."}
+              Facebook&apos;s embed didn&apos;t load (it may be blocked by a browser extension). Showing the
+              post&apos;s content instead.
             </p>
           )}
           <FeedPostPreview
@@ -146,6 +147,27 @@ export function PublishedPostPanel({ postId, socialAccounts = [], canRefreshMetr
             body={live.content?.body}
             mediaUrls={live.content?.mediaUrls}
           />
+        </div>
+      )}
+
+      {canEmbed(live) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <span className="text-slate-500">
+            {mode === "embed"
+              ? "Shown by Facebook. Says \"no longer available\"? Facebook hides posts from apps in Development mode."
+              : "This is the post's content as published."}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setEmbedLoaded(false);
+              setEmbedFailed(false);
+              setPreferEmbed(mode !== "embed");
+            }}
+            className="font-semibold text-indigo-400 hover:text-indigo-300"
+          >
+            {mode === "embed" ? "Show post content" : "Show Facebook's embed"}
+          </button>
         </div>
       )}
 
