@@ -66,7 +66,8 @@ export function draftContent(draft) {
  */
 export function draftAccounts(draft, socialAccounts = []) {
   const byId = (id) => socialAccounts.find((a) => a.id === id);
-  const targets = (draft?.targetAccountIds || []).map(byId).filter(Boolean);
+  // An id listed twice still means one destination.
+  const targets = [...new Set(draft?.targetAccountIds || [])].map(byId).filter(Boolean);
   if (targets.length > 0) return targets;
   const single = draft?.socialAccountId && byId(draft.socialAccountId);
   if (single) return [single];

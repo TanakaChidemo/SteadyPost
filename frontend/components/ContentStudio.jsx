@@ -25,6 +25,7 @@ import { AIModal } from "./AIModal";
 import { can } from "../lib/roles";
 import { SetupWalkthroughModal } from "./SetupWalkthroughModal";
 import { FeedPostPreview, PreviewDestinations } from "./FeedPostPreview";
+import { DraftFeedPanel } from "./DraftFeedPanel";
 import { isVideoUrl, normalizePlatformId, previewAccountFor, selectedOnPlatform } from "../lib/draftFeed";
 
 const PLATFORMS = [
@@ -324,6 +325,7 @@ export function ContentStudio() {
       restoreGbpOptions(activeDraft.aiMetadata?.gbpOptions);
       const firstAccount = socialAccounts.find((a) => a.id === accountIds[0]);
       setPreviewPlatform(normalizePlatformId(firstAccount?.platform || activeDraft.channel));
+      setPreviewAccountId(accountIds[0] ?? null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeDraft, socialAccounts]);
@@ -378,6 +380,7 @@ export function ContentStudio() {
     } else {
       setSelectedAccountIds([...selectedAccountIds, accountId]);
       if (normalizedAccPlatform) setPreviewPlatform(normalizedAccPlatform);
+      setPreviewAccountId(accountId);
     }
   }
 
@@ -697,6 +700,7 @@ export function ContentStudio() {
     setPreviewMediaIndex(0);
     if (post.socialAccountId) setSelectedAccountIds([post.socialAccountId]);
     setPreviewPlatform(normalizePlatformId(post.channel));
+    setPreviewAccountId(post.socialAccountId || null);
     restoreSchedule(post.scheduledAt);
     restoreGbpOptions(post.aiMetadata?.gbpOptions);
     setApprovalNote("");
@@ -811,6 +815,7 @@ export function ContentStudio() {
     setTitle(`Campaign #${drafts.length + 1}`);
     setBody("");
     setSelectedAccountIds(socialAccounts.map((a) => a.id));
+    setPreviewAccountId(null);
     setMediaUrls([]);
     setPreviewMediaIndex(0);
     restoreSchedule(null);
@@ -1508,6 +1513,7 @@ export function ContentStudio() {
                       key={plt}
                       type="button"
                       onClick={() => setPreviewPlatform(plt)}
+                      aria-pressed={effectivePreviewPlatform === plt}
                       className={`px-2 py-1 rounded text-[11px] font-semibold transition ${
                         effectivePreviewPlatform === plt
                           ? "bg-indigo-600 text-white"
@@ -1617,6 +1623,17 @@ export function ContentStudio() {
               ))}
             </div>
           </div>
+
+          {/* Saved drafts as they would appear in each platform's feed */}
+          <DraftFeedPanel
+            drafts={drafts}
+            socialAccounts={socialAccounts}
+            activeDraftId={activeDraft?.id}
+            onOpenDraft={(d) => {
+              setRevisingPost(null);
+              setActiveDraft(d);
+            }}
+          />
         </div>
       </div>
 

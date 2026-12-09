@@ -2,7 +2,7 @@
 
 import React from "react";
 import { GoogleIcon, LayersIcon, LinkedInIcon, TwitterIcon } from "./Icons";
-import { GBP_CTA_LABELS, initials, isVideoUrl, platformLabel, safeMediaIndex } from "../lib/draftFeed";
+import { GBP_CTA_LABELS, initials, isVideoUrl, normalizePlatformId, platformLabel, safeMediaIndex } from "../lib/draftFeed";
 
 export { isVideoUrl };
 
@@ -56,7 +56,7 @@ function Avatar({ accountName, className }) {
 // drafts) so the two always look the same. `gbp` is the post's Google Business
 // options, as gbpPreview() in lib/draftFeed gives them.
 export function FeedPostPreview({
-  platform,
+  platform: rawPlatform,
   accountName,
   body = "",
   mediaUrls = [],
@@ -64,20 +64,15 @@ export function FeedPostPreview({
   onSelectMedia,
   gbp = null,
 }) {
+  const platform = normalizePlatformId(rawPlatform);
   const media = Array.isArray(mediaUrls) ? mediaUrls : [];
   const index = safeMediaIndex(mediaIndex, media.length);
   const activeMediaUrl = media[index];
   const text = body || "";
 
-  const mediaBlock = (alt, heightClass, { showCount = true } = {}) =>
+  const mediaBlock = (alt, heightClass) =>
     activeMediaUrl && (
-      <PostMedia
-        url={activeMediaUrl}
-        alt={alt}
-        heightClass={heightClass}
-        mediaCount={showCount ? media.length : 1}
-        mediaIndex={index}
-      />
+      <PostMedia url={activeMediaUrl} alt={alt} heightClass={heightClass} mediaCount={media.length} mediaIndex={index} />
     );
   const dots = <MediaDots mediaCount={media.length} mediaIndex={index} onSelectMedia={onSelectMedia} />;
 
@@ -245,7 +240,9 @@ export function FeedPostPreview({
             <div className="text-xs font-bold text-white">📅 {gbp?.eventTitle || "Local Business Event"}</div>
             {(gbp?.startDate || gbp?.endDate) && (
               <div className="text-[10px] text-amber-300 font-medium">
-                {gbp.startDate && `Starts: ${gbp.startDate}`} {gbp.endDate && `· Ends: ${gbp.endDate}`}
+                {[gbp.startDate && `Starts: ${gbp.startDate}`, gbp.endDate && `Ends: ${gbp.endDate}`]
+                  .filter(Boolean)
+                  .join(" · ")}
               </div>
             )}
           </div>
@@ -299,7 +296,8 @@ const DESTINATION_NOUNS = {
   gbp: ["Google Business location", "Google Business locations"],
 };
 
-function destinationNoun(platform, count) {
+function destinationNoun(rawPlatform, count) {
+  const platform = normalizePlatformId(rawPlatform);
   const [one, many] = DESTINATION_NOUNS[platform] || [`${platformLabel(platform)} account`, `${platformLabel(platform)} accounts`];
   return count === 1 ? one : many;
 }

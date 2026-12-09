@@ -26,6 +26,9 @@ function GuardrailBadge({ guardrails }) {
 
 function DraftFeedCard({ draft, platform, account, accounts, isActive, onOpen }) {
   const [mediaIndex, setMediaIndex] = useState(0);
+  // The destination picked under the card; the draft's first one until then.
+  const [pickedAccountId, setPickedAccountId] = useState(null);
+  const shownAccount = accounts.find((a) => a.id === pickedAccountId) || account;
   const { title, body, mediaUrls } = draftContent(draft);
 
   return (
@@ -59,7 +62,7 @@ function DraftFeedCard({ draft, platform, account, accounts, isActive, onOpen })
 
       <FeedPostPreview
         platform={platform}
-        accountName={account?.displayName}
+        accountName={shownAccount?.displayName}
         body={body}
         mediaUrls={mediaUrls}
         mediaIndex={mediaIndex}
@@ -67,7 +70,12 @@ function DraftFeedCard({ draft, platform, account, accounts, isActive, onOpen })
         gbp={platform === "gbp" ? gbpPreview(draft.aiMetadata?.gbpOptions) : null}
       />
 
-      <PreviewDestinations platform={platform} accounts={accounts} activeId={account?.id} />
+      <PreviewDestinations
+        platform={platform}
+        accounts={accounts}
+        activeId={shownAccount?.id}
+        onSelect={setPickedAccountId}
+      />
     </div>
   );
 }
@@ -114,7 +122,7 @@ export function DraftFeedPanel({ drafts = [], socialAccounts = [], activeDraftId
               draft={draft}
               platform={platform}
               account={account}
-              accounts={accounts}
+              accounts={accounts || []}
               isActive={activeDraftId != null && draftId(draft) === activeDraftId}
               onOpen={onOpenDraft}
             />

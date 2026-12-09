@@ -112,6 +112,11 @@ describe("draftTargets", () => {
     );
   });
 
+  it("counts an account listed twice once", () => {
+    const [target] = draftTargets({ channel: "facebook", targetAccountIds: ["acc_fb1", "acc_fb1", "acc_fb2"] }, ACCOUNTS);
+    assert.deepEqual(target.accounts.map((a) => a.id), ["acc_fb1", "acc_fb2"]);
+  });
+
   it("lists every account a draft goes to on a platform", () => {
     const [target] = draftTargets({ channel: "facebook", targetAccountIds: ["acc_fb2", "acc_fb1"] }, ACCOUNTS);
     assert.equal(target.account, ACCOUNTS[2]);
