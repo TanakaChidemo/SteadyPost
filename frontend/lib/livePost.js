@@ -17,17 +17,24 @@ export function facebookEmbedSrc(permalinkUrl, width = 500) {
   return `https://www.facebook.com/plugins/post.php?${params}`;
 }
 
+/** Whether Facebook's own embedded post can be offered for this post. */
+export function canEmbed(live) {
+  return Boolean(live && !live.simulated && live.embeddable && facebookEmbedSrc(live.permalinkUrl));
+}
+
 /**
  * How to show the post:
  * - "simulated": a sandbox publish, so there is no real post to show
- * - "embed": Facebook's own embedded post
- * - "card": our own card with the post's text, media and metrics (no embed
- *   available, or the embed was blocked or didn't load)
+ * - "card": our own card with the post's real text, media and metrics. The
+ *   default: while the Meta app is in Development mode, Facebook's embed
+ *   shows its posts as unavailable to anyone without a role on the app.
+ * - "embed": Facebook's own embedded post, when asked for and possible, until
+ *   it fails to load
  */
-export function livePostMode(live, { embedFailed = false } = {}) {
+export function livePostMode(live, { preferEmbed = false, embedFailed = false } = {}) {
   if (!live) return null;
   if (live.simulated) return "simulated";
-  if (live.embeddable && !embedFailed && facebookEmbedSrc(live.permalinkUrl)) return "embed";
+  if (preferEmbed && !embedFailed && canEmbed(live)) return "embed";
   return "card";
 }
 

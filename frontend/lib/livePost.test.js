@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { facebookEmbedSrc, isFacebookUrl, livePostLink, livePostMode } from "./livePost.js";
+import { canEmbed, facebookEmbedSrc, isFacebookUrl, livePostLink, livePostMode } from "./livePost.js";
 
 const PERMALINK = "https://www.facebook.com/123456/posts/789";
 const LIVE = { channel: "facebook", simulated: false, embeddable: true, permalinkUrl: PERMALINK };
@@ -35,20 +35,35 @@ describe("facebookEmbedSrc", () => {
   });
 });
 
+describe("canEmbed", () => {
+  it("is true only for real, embeddable posts with a Facebook permalink", () => {
+    assert.equal(canEmbed(LIVE), true);
+    assert.equal(canEmbed({ ...LIVE, simulated: true }), false);
+    assert.equal(canEmbed({ ...LIVE, embeddable: false }), false);
+    assert.equal(canEmbed({ ...LIVE, permalinkUrl: "https://example.com/x" }), false);
+    assert.equal(canEmbed(null), false);
+  });
+});
+
 describe("livePostMode", () => {
-  it("embeds a real, embeddable Facebook post", () => {
-    assert.equal(livePostMode(LIVE), "embed");
+  it("shows our card by default", () => {
+    assert.equal(livePostMode(LIVE), "card");
+  });
+
+  it("embeds a real, embeddable Facebook post when asked", () => {
+    assert.equal(livePostMode(LIVE, { preferEmbed: true }), "embed");
   });
 
   it("shows simulated publishes as simulated, whatever else is set", () => {
     assert.equal(livePostMode({ ...LIVE, simulated: true }), "simulated");
+    assert.equal(livePostMode({ ...LIVE, simulated: true }, { preferEmbed: true }), "simulated");
   });
 
   it("falls back to the card when the embed failed or isn't possible", () => {
-    assert.equal(livePostMode(LIVE, { embedFailed: true }), "card");
-    assert.equal(livePostMode({ ...LIVE, embeddable: false }), "card");
-    assert.equal(livePostMode({ ...LIVE, permalinkUrl: null }), "card");
-    assert.equal(livePostMode({ ...LIVE, permalinkUrl: "https://example.com/x" }), "card");
+    assert.equal(livePostMode(LIVE, { preferEmbed: true, embedFailed: true }), "card");
+    assert.equal(livePostMode({ ...LIVE, embeddable: false }, { preferEmbed: true }), "card");
+    assert.equal(livePostMode({ ...LIVE, permalinkUrl: null }, { preferEmbed: true }), "card");
+    assert.equal(livePostMode({ ...LIVE, permalinkUrl: "https://example.com/x" }, { preferEmbed: true }), "card");
   });
 
   it("is null before the post has loaded", () => {

@@ -144,6 +144,11 @@ export function ContentStudio() {
   // A published post shown in place of the Live Feed Preview (#29).
   const [livePostId, setLivePostId] = useState(null);
   const rightColumnRef = useRef(null);
+
+  function showLivePost(postId) {
+    setLivePostId(postId);
+    rightColumnRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
   const [previewMediaIndex, setPreviewMediaIndex] = useState(0);
   const [loading, setLoading] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -513,6 +518,7 @@ export function ContentStudio() {
 
     setPublishing(true);
     setPublishStage(scheduledIso ? "Scheduling…" : "Submitting…");
+    let firstPublishedId = null;
     try {
       // One publish path: every post is a business post published through
       // /posts/:id/publish-now, so it has approval history and metrics (F10).
@@ -543,6 +549,7 @@ export function ContentStudio() {
         setPublishStage("Publishing…");
         const results = await Promise.all(
           immediateItems.map(async (item) => ({
+            postId: item.postId,
             account: socialAccounts.find((a) => a.id === item.socialAccountId) || {
               displayName: item.platform,
             },
@@ -550,9 +557,10 @@ export function ContentStudio() {
           }))
         );
 
-        const succeeded = results
-          .filter((r) => r.result.status === "published")
-          .map((r) => r.account.displayName);
+        const published = results.filter((r) => r.result.status === "published");
+        const succeeded = published.map((r) => r.account.displayName);
+        // Show the first published post in place of the preview (#29).
+        firstPublishedId = published[0]?.postId || null;
         const failed = results.filter((r) => r.result.status !== "published");
 
         if (succeeded.length > 0) {
@@ -569,6 +577,7 @@ export function ContentStudio() {
       }
 
       handleCreateNew();
+      if (firstPublishedId) showLivePost(firstPublishedId);
       loadDrafts();
       loadPosts();
     } catch (err) {
@@ -589,6 +598,7 @@ export function ContentStudio() {
         const result = await api.publish.waitForResult(res.postId || post.id);
         if (result.status === "published") {
           addToast("success", `Published ${post.channel} post successfully!`);
+          showLivePost(res.postId || post.id);
         } else {
           addToast("error", result.errorMessage || "Publishing did not complete");
         }
@@ -1234,17 +1244,19 @@ export function ContentStudio() {
                   <button
                     type="button"
                     onClick={() => setScheduleMode("immediate")}
+                    aria-pressed={scheduleMode === "immediate"}
                     className={`px-2.5 py-1 rounded text-[11px] font-semibold transition ${
                       scheduleMode === "immediate"
                         ? "bg-indigo-600 text-white"
                         : "text-slate-400 hover:text-slate-200"
                     }`}
                   >
-                    Publish Immediately
+                    Right away
                   </button>
                   <button
                     type="button"
                     onClick={() => setScheduleMode("scheduled")}
+                    aria-pressed={scheduleMode === "scheduled"}
                     className={`px-2.5 py-1 rounded text-[11px] font-semibold transition ${
                       scheduleMode === "scheduled"
                         ? "bg-indigo-600 text-white"
@@ -1493,13 +1505,38 @@ export function ContentStudio() {
                     {submitting ? "Sending…" : revisingPost ? "Resubmit for Approval" : "Submit for Approval"}
                   </button>
                 )}
+                {canPublish && !revisingPost && (
+                  <button
+                    type="button"
+                    onClick={handlePublishNow}
+                    disabled={loading || publishing}
+                    className="flex items-center gap-1.5 px-4 py-2 rounded-md gradient-brand text-white text-xs font-semibold hover:opacity-95 transition disabled:opacity-60 disabled:cursor-not-allowed"
+                  >
+                    {publishing ? (
+                      <>
+                        <SpinnerIcon className="w-4 h-4 animate-spin" />
+                        <span>{publishStage || "Publishing…"}</span>
+                      </>
+                    ) : scheduleMode === "scheduled" ? (
+                      <>
+                        <ClockIcon className="w-4 h-4" />
+                        <span>Schedule Post</span>
+                      </>
+                    ) : (
+                      <>
+                        <SendIcon className="w-4 h-4" />
+                        <span>Publish Now</span>
+                      </>
+                    )}
+                  </button>
+                )}
               </div>
             </div>
           </div>
         </fieldset>
 
         {/* Right Column: Live Feed Previews (5 cols) */}
-        <div ref={rightColumnRef} className="lg:col-span-5 space-y-4 scroll-mt-4">
+        <div ref={rightColumnRef} className="lg:col-span-5 space-y-4 scroll-mt-24">
           {livePostId ? (
             <PublishedPostPanel
               postId={livePostId}
@@ -1799,10 +1836,7 @@ export function ContentStudio() {
                       {post.status === "published" && (
                         <button
                           type="button"
-                          onClick={() => {
-                            setLivePostId(post.id);
-                            rightColumnRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-                          }}
+                          onClick={() => showLivePost(post.id)}
                           aria-pressed={livePostId === post.id}
                           className="px-2.5 py-1 rounded bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/40 text-emerald-300 font-semibold transition"
                         >
