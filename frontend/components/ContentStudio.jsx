@@ -185,6 +185,9 @@ export function ContentStudio() {
   const [pipelinePosts, setPipelinePosts] = useState([]);
   const [loadingPosts, setLoadingPosts] = useState(false);
   const [pipelineFilter, setPipelineFilter] = useState("all");
+  const [campaigns, setCampaigns] = useState([]);
+  const [campaignFilter, setCampaignFilter] = useState("all");
+  const [pendingDraftId, setPendingDraftId] = useState(null);
   const [postActionId, setPostActionId] = useState(null);
   const [metricsByPost, setMetricsByPost] = useState({});
   const [refreshingMetricsId, setRefreshingMetricsId] = useState(null);
@@ -316,9 +319,19 @@ export function ContentStudio() {
     null;
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const cid = params.get("campaignId");
+    const did = params.get("draftId");
+    if (cid) setCampaignFilter(cid);
+    if (did) setPendingDraftId(did);
+  }, []);
+
+  useEffect(() => {
     if (authReady && user) {
       loadDrafts();
       loadPosts();
+      api.campaigns.list().then(setCampaigns).catch(() => {});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authReady, token, user, currentWorkspace]);
@@ -363,6 +376,14 @@ export function ContentStudio() {
       // Drafts are the business's draft posts, shared with the team (F10).
       const items = await api.posts.list({ status: "draft" });
       setDrafts(items);
+      if (pendingDraftId) {
+        const matched = items.find((d) => d.id === pendingDraftId);
+        if (matched) {
+          setRevisingPost(null);
+          setActiveDraft(matched);
+          setPendingDraftId(null);
+        }
+      }
       // Deliberately not auto-selecting a saved draft here — the compose box
       // should start blank on load. Users open a saved draft explicitly by
       // clicking it in the "Saved Drafts" list below.
@@ -899,12 +920,19 @@ export function ContentStudio() {
     ? normalizePlatformId(previewPlatform)
     : previewTabs[0];
 
+  const campaignNameById = Object.fromEntries(campaigns.map((c) => [c.id, c.name]));
+  const visibleDrafts =
+    campaignFilter === "all"
+      ? drafts
+      : drafts.filter((d) => d.campaignId === campaignFilter);
+
   const approvedCount = pipelinePosts.filter((p) => p.status === "approved").length;
   const pendingCount = pipelinePosts.filter((p) => p.status === "pending_approval").length;
-  const filteredPipelinePosts =
-    pipelineFilter === "all"
-      ? pipelinePosts
-      : pipelinePosts.filter((p) => p.status === pipelineFilter);
+  const filteredPipelinePosts = pipelinePosts.filter((p) => {
+    const statusOk = pipelineFilter === "all" || p.status === pipelineFilter;
+    const campaignOk = campaignFilter === "all" || p.campaignId === campaignFilter;
+    return statusOk && campaignOk;
+  });
 
   if (!authReady) {
     return <div className="py-12 text-center text-xs text-slate-500 animate-pulse">Loading studio...</div>;
@@ -1830,16 +1858,33 @@ export function ContentStudio() {
 
           {/* Drafts Repository List */}
           <div className="p-4 rounded-lg bg-slate-900/80 border border-slate-800 space-y-3">
-            <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-              Saved Drafts ({drafts.length})
-            </span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                Saved Drafts ({visibleDrafts.length})
+              </span>
+              {campaigns.length > 0 && (
+                <select
+                  value={campaignFilter}
+                  onChange={(e) => setCampaignFilter(e.target.value)}
+                  className="px-2 py-1 rounded bg-slate-950 border border-slate-800 text-[11px] text-slate-300 focus:outline-none focus:border-indigo-500 max-w-[170px]"
+                  title="Filter by campaign"
+                >
+                  <option value="all">All campaigns</option>
+                  {campaigns.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
             <div className="space-y-2 max-h-60 overflow-y-auto">
-              {drafts.length === 0 && (
+              {visibleDrafts.length === 0 && (
                 <p className="text-[11px] text-slate-500">
                   No drafts yet. Drafts saved by anyone on the team show up here.
                 </p>
               )}
-              {drafts.map((d) => (
+              {visibleDrafts.map((d) => (
                 <div
                   key={d.id}
                   onClick={() => {
@@ -1855,6 +1900,11 @@ export function ContentStudio() {
                   <div className="truncate pr-2">
                     <div className="flex items-center gap-1.5">
                       <span className="font-semibold truncate">{d.content?.title || "Untitled post"}</span>
+                      {d.campaignId && campaignNameById[d.campaignId] && (
+                        <span className="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 text-[9px] font-semibold shrink-0 max-w-[110px] truncate">
+                          {campaignNameById[d.campaignId]}
+                        </span>
+                      )}
                       {d.aiMetadata?.guardrails && (
                         <span
                           className={`px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0 ${

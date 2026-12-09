@@ -269,4 +269,19 @@ export const api = {
     checkPlatform: (platform, data = {}) =>
       apiClient.post(`/channel-setup/check/${encodeURIComponent(platform)}`, data).then((r) => r.data),
   },
+  campaigns: {
+    list: ({ status } = {}) =>
+      apiClient.get("/campaigns", { params: status ? { status } : undefined }).then((r) => r.data.items || []),
+    getById: (id) => apiClient.get(`/campaigns/${id}`).then((r) => r.data),
+    plan: (data) => apiClient.post("/campaigns/plan", data, { timeout: 30000 }).then((r) => r.data),
+    create: (data) => apiClient.post("/campaigns", data).then((r) => r.data),
+    update: (id, data) => apiClient.put(`/campaigns/${id}`, data).then((r) => r.data),
+    delete: (id, { deleteDrafts = false } = {}) =>
+      apiClient
+        .delete(`/campaigns/${id}`, { params: deleteDrafts ? { deleteDrafts: "true" } : undefined })
+        .then((r) => r.data),
+    addPosts: (id, data) => apiClient.post(`/campaigns/${id}/posts`, data).then((r) => r.data),
+    submitAll: (id, data = {}) => apiClient.post(`/campaigns/${id}/submit-all`, data).then((r) => r.data),
+    approveAll: (id, data = {}) => apiClient.post(`/campaigns/${id}/approve-all`, data).then((r) => r.data),
+  },
 };

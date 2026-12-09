@@ -1,5 +1,6 @@
 const { z } = require("zod");
 const postModel = require("../models/post.model");
+const campaignModel = require("../models/campaign.model");
 const { can } = require("../auth/permissions");
 const approvalEventModel = require("../models/approvalEvent.model");
 const predictionRecordModel = require("../models/predictionRecord.model");
@@ -490,6 +491,13 @@ async function publishApproved(req, res) {
     });
   }
 
+  if (campaignId && queuedItems.length > 0) {
+    const campaign = await campaignModel.findByIdForWorkspace(campaignId, req.workspaceId);
+    if (campaign && campaign.status === "planning") {
+      await campaignModel.updateById(campaign.id, { status: "active" });
+    }
+  }
+
   return res.status(202).json({
     message: `Queued ${queuedItems.length} approved post(s) for publishing`,
     queuedCount: queuedItems.length,
@@ -803,6 +811,8 @@ const batchCreateSchema = z.object({
           .max(MAX_IDEA_LENGTH, `Post body cannot exceed ${MAX_IDEA_LENGTH} characters`),
         channel: z.enum(ALLOWED_CHANNELS),
         campaignId: z.string().optional().nullable(),
+        scheduledAt: z.string().datetime().optional().nullable(),
+        origin: z.enum(["manual", "campaign", "opportunity"]).optional(),
         mediaUrls: z.array(z.string()).optional(),
         hashtags: z.array(z.string()).optional(),
         aiMetadata: z.record(z.any()).optional(),
@@ -843,7 +853,8 @@ async function batchCreate(req, res) {
           hashtags: item.hashtags || [],
         },
         status: "draft",
-        origin: "manual",
+        scheduledAt: item.scheduledAt ? new Date(item.scheduledAt) : null,
+        origin: item.origin || (item.campaignId ? "campaign" : "manual"),
         aiMetadata: {
           ...(item.aiMetadata || {}),
           guardrails,

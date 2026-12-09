@@ -52,6 +52,16 @@ class BaseLlmAdapter {
   }
 
   /**
+   * Generate a multi-post, multi-channel campaign plan from a stated goal (F02, #14).
+   * Returning null signals the caller to use deterministic local campaign planning.
+   * @param {Object} _params - { goal, name, channels, startDate, endDate, postsPerWeek, totalPosts, tone, businessProfile, notes }
+   * @returns {Promise<Object|null>}
+   */
+  async generateCampaignPlan(_params) {
+    return null;
+  }
+
+  /**
    * Evaluate draft copy against target brand tones.
    * Returning null signals the caller to use deterministic local scoring.
    * @param {Object} _params - { content, targetTones, strictness }

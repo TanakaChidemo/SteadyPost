@@ -6,6 +6,7 @@ const workspaceModel = require("../src/models/workspace.model");
 const membershipModel = require("../src/models/membership.model");
 const userModel = require("../src/models/user.model");
 const postModel = require("../src/models/post.model");
+const campaignModel = require("../src/models/campaign.model");
 const ContentDraft = require("../src/models/contentDraft.model");
 const socialAccountModel = require("../src/models/socialAccount.model");
 const { ROLES, ACTIONS, can } = require("../src/auth/permissions");
@@ -29,6 +30,15 @@ describe("Permission matrix", () => {
       channel: "facebook",
       status,
       content: { title: "Matrix post", body: "Fresh bread" },
+    });
+
+  const newCampaign = () =>
+    campaignModel.create({
+      workspaceId: workspace.id,
+      name: "Matrix Campaign",
+      goal: "Promote sourdough loaves",
+      status: "planning",
+      createdBy: people.owner.user.id,
     });
 
   // [permission, label, (who) => request]. Requests that change a post get a fresh one.
@@ -91,6 +101,10 @@ describe("Permission matrix", () => {
       },
     ],
     ["post.delete", "delete a post", async () => ["delete", `/posts/${(await newPost()).id}`]],
+    ["campaign.read", "list campaigns", () => ["get", "/campaigns"]],
+    ["campaign.write", "create a campaign", () => ["post", "/campaigns", { name: "Spring Launch", goal: "Promote fresh pastries" }]],
+    ["campaign.write", "edit a campaign", async () => ["put", `/campaigns/${(await newCampaign()).id}`, { status: "active" }]],
+    ["campaign.delete", "delete a campaign", async () => ["delete", `/campaigns/${(await newCampaign()).id}`]],
   ];
 
   beforeAll(async () => {
@@ -112,6 +126,7 @@ describe("Permission matrix", () => {
   afterAll(async () => {
     const db = mongoose.connection;
     await postModel.Post.deleteMany({ workspaceId: workspace.id });
+    await campaignModel.Campaign.deleteMany({ workspaceId: workspace.id });
     await db.collection("approvalevents").deleteMany({ workspaceId: workspace.id });
     await membershipModel.Membership.deleteMany({ workspaceId: workspace.id });
     await db.collection("businessprofiles").deleteMany({ workspaceId: workspace.id });

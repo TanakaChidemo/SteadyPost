@@ -33,6 +33,10 @@ const PERMISSIONS = {
   "post.review": OWNER, // approve, request changes, reject
   "post.publish": OWNER,
   "post.delete": OWNER,
+
+  "campaign.read": ALL,
+  "campaign.write": WRITERS, // plan, create, edit campaigns and campaign drafts
+  "campaign.delete": OWNER,
 };
 
 const ACTIONS = Object.keys(PERMISSIONS);

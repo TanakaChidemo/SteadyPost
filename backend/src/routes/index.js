@@ -13,6 +13,7 @@ const websiteRoutes = require("./website.routes");
 const guardrailsRoutes = require("./guardrails.routes");
 const approvalsRoutes = require("./approvals.routes");
 const channelSetupRoutes = require("./channelSetup.routes");
+const campaignRoutes = require("./campaign.routes");
 
 const router = express.Router();
 
@@ -20,6 +21,7 @@ router.use("/auth", authRoutes);
 router.use("/workspaces", workspaceRoutes);
 router.use("/business-profile", businessProfileRoutes);
 router.use("/posts", postRoutes);
+router.use("/campaigns", campaignRoutes);
 router.use("/opportunities", opportunityRoutes);
 router.use("/content", contentRoutes);
 router.use("/ai", aiRoutes);

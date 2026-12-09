@@ -74,6 +74,15 @@ class AiServiceLlmAdapter extends BaseLlmAdapter {
     });
   }
 
+  async generateCampaignPlan(params) {
+    const timeoutMs = parseInt(process.env.AI_CAMPAIGN_TIMEOUT_MS, 10) || 25000;
+    return this._postJson("/generate/campaign-plan", params, {
+      timeoutMs,
+      logLevel: "warn",
+      reason: "AI service unavailable, using local campaign planner fallback",
+    });
+  }
+
   async evaluateTone({ content = "", targetTones = ["professional"], strictness = "moderate" } = {}) {
     return this._postJson(
       "/guardrails/tone",
