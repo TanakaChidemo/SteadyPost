@@ -119,7 +119,7 @@ export function selectedOnPlatform(socialAccounts = [], selectedIds = [], platfo
 }
 
 /**
- * The account the Live Feed Preview shows for a platform: the one picked in
+ * The account the Draft Live Feed View shows for a platform: the one picked in
  * the destination list if it is still selected there, else the first selected
  * account on the platform, else any connected one on it.
  */

@@ -3,13 +3,16 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../lib/apiClient";
 import { normalizePlatformId, platformLabel } from "../lib/draftFeed";
-import { canEmbed, facebookEmbedSrc, livePostLink, livePostMode } from "../lib/livePost";
+import { canEmbed, facebookEmbedSrc, livePostLink, livePostMode, publishPhase } from "../lib/livePost";
 import { FeedPostPreview } from "./FeedPostPreview";
 import { metricsView } from "../lib/postMetrics";
 
 // How long to wait for Facebook's embed to load before showing our own card.
 // Privacy extensions often block the frame without any error we can see.
 const EMBED_TIMEOUT_MS = 8000;
+// While a post is still publishing, how often and for how long to check on it.
+const PUBLISH_POLL_MS = 1000;
+const PUBLISH_WAIT_MS = 60000;
 
 function Metrics({ latestMetrics, metricsError }) {
   const view = metricsView(latestMetrics, metricsError);
@@ -46,6 +49,9 @@ function Metrics({ latestMetrics, metricsError }) {
 export function PublishedPostPanel({ postId, socialAccounts = [], canRefreshMetrics = false, onClose }) {
   const [live, setLive] = useState(null);
   const [error, setError] = useState(null);
+  // "waiting" while the post is still publishing; the panel opens as soon as
+  // Publish Now is clicked, before the platform has confirmed the post.
+  const [waiting, setWaiting] = useState(true);
   const [preferEmbed, setPreferEmbed] = useState(false);
   const [embedLoaded, setEmbedLoaded] = useState(false);
   const [embedFailed, setEmbedFailed] = useState(false);
@@ -53,17 +59,47 @@ export function PublishedPostPanel({ postId, socialAccounts = [], canRefreshMetr
 
   useEffect(() => {
     let cancelled = false;
+    let timer = null;
+    const started = Date.now();
     setLive(null);
     setError(null);
+    setWaiting(true);
     setPreferEmbed(false);
     setEmbedLoaded(false);
     setEmbedFailed(false);
-    api.posts
-      .live(postId)
-      .then((data) => !cancelled && setLive(data))
-      .catch((err) => !cancelled && setError(err.response?.data?.error || err.message || "Could not load the post"));
+
+    const fail = (message) => {
+      if (cancelled) return;
+      setWaiting(false);
+      setError(message);
+    };
+
+    async function check() {
+      try {
+        const status = await api.publish.getStatus(postId);
+        if (cancelled) return;
+        const phase = publishPhase(status?.status);
+        if (phase === "failed") return fail(status.errorMessage || "Publishing failed.");
+        if (phase === "waiting") {
+          if (Date.now() - started > PUBLISH_WAIT_MS) {
+            return fail("Still publishing after a minute. Check the Publishing Pipeline below.");
+          }
+          timer = setTimeout(check, PUBLISH_POLL_MS);
+          return;
+        }
+        const data = await api.posts.live(postId);
+        if (cancelled) return;
+        setWaiting(false);
+        setLive(data);
+      } catch (err) {
+        fail(err.response?.data?.error || err.message || "Could not load the post");
+      }
+    }
+
+    check();
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [postId]);
 
@@ -113,7 +149,7 @@ export function PublishedPostPanel({ postId, socialAccounts = [], canRefreshMetr
             onClick={onClose}
             className="text-[11px] font-semibold text-slate-400 hover:text-slate-200"
           >
-            Back to preview
+            Back to draft view
           </button>
         </div>
       </div>
@@ -124,7 +160,7 @@ export function PublishedPostPanel({ postId, socialAccounts = [], canRefreshMetr
 
       {!live && !error && (
         <div className="rounded-md bg-slate-950 border border-slate-800 py-10 text-center text-xs text-slate-500 animate-pulse">
-          Loading the published post…
+          {waiting ? "Publishing… the post will appear here as soon as it's live." : "Loading the published post…"}
         </div>
       )}
 
