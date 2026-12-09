@@ -56,6 +56,15 @@ const postSchema = new mongoose.Schema(
     permalinkUrl: { type: String, default: null },
     // True when the publish went through a sandbox simulator, so no real post exists (#29).
     publishSimulated: { type: Boolean, default: false },
+    // Why the platform's metrics couldn't be read the last time we tried, so
+    // the app shows that instead of numbers. Cleared by the next snapshot.
+    metricsError: {
+      type: new mongoose.Schema(
+        { reason: { type: String, default: "" }, at: { type: Date, default: Date.now } },
+        { _id: false }
+      ),
+      default: null,
+    },
     errorMessage: { type: String, default: null },
     aiMetadata: { type: mongoose.Schema.Types.Mixed, default: {} },
     versions: { type: [versionSchema], default: [] },

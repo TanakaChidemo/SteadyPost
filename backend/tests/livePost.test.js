@@ -119,6 +119,62 @@ describe("MetaAdapter.getPermalink (#29)", () => {
   });
 });
 
+describe("MetaAdapter.getMetrics when Facebook refuses (#29)", () => {
+  const liveAccount = { accessToken: "token", externalAccountId: "page_1", isMock: false };
+  let originalFetch;
+  let originalAppId;
+
+  beforeEach(() => {
+    originalFetch = global.fetch;
+    originalAppId = process.env.META_APP_ID;
+    process.env.META_APP_ID = "test_app";
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    if (originalAppId === undefined) delete process.env.META_APP_ID;
+    else process.env.META_APP_ID = originalAppId;
+  });
+
+  function refuse(error) {
+    global.fetch = jest.fn(async () => ({ ok: false, json: async () => ({ error }) }));
+  }
+
+  it("reports a missing permission instead of inventing numbers", async () => {
+    refuse({
+      code: 10,
+      message: "(#10) This endpoint requires the 'pages_read_user_content' permission",
+    });
+    const metrics = await new MetaAdapter("facebook").getMetrics({
+      externalPostId: "123_456",
+      account: liveAccount,
+      platform: "facebook",
+    });
+    expect(metrics.unavailable).toBe(true);
+    expect(metrics.reason).toMatch(/pages_read_user_content/);
+    expect(metrics.likes).toBeUndefined();
+  });
+
+  it("asks for a reconnect when the token expired", async () => {
+    refuse({ code: 190, message: "Error validating access token: Session has expired" });
+    const metrics = await new MetaAdapter("facebook").getMetrics({
+      externalPostId: "123_456",
+      account: liveAccount,
+      platform: "facebook",
+    });
+    expect(metrics).toMatchObject({ unavailable: true });
+    expect(metrics.reason).toMatch(/Reconnect/);
+  });
+
+  it("still returns labelled sandbox numbers for simulated accounts", async () => {
+    global.fetch = jest.fn();
+    const metrics = await new MetaAdapter("facebook").getMetrics({ externalPostId: "1", account: { isMock: true } });
+    expect(metrics.simulated).toBe(true);
+    expect(metrics.likes).toBeGreaterThan(0);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+});
+
 describe("Published post view (#29)", () => {
   let user, workspace, token, otherWorkspace, otherToken, otherUser;
   const created = [];
@@ -273,6 +329,55 @@ describe("Published post view (#29)", () => {
     const res = await request(app).get(`/api/v1/posts/${post.id}/live`).set("Authorization", `Bearer ${token}`);
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ simulated: true, embeddable: false, permalinkUrl: null });
+  });
+
+  it("records why metrics are unavailable, keeps the last snapshot, and clears it on success", async () => {
+    class RefusingAdapter extends TestFacebookAdapter {
+      async getMetrics() {
+        return { unavailable: true, reason: "Needs pages_read_user_content" };
+      }
+    }
+    adapterRegistry.register("facebook", new RefusingAdapter());
+    const post = await makePost();
+    await publish(post);
+
+    let live = await request(app).get(`/api/v1/posts/${post.id}/live`).set("Authorization", `Bearer ${token}`);
+    expect(live.body.latestMetrics).toBeNull();
+    expect(live.body.metricsError.reason).toBe("Needs pages_read_user_content");
+
+    adapterRegistry.register("facebook", new TestFacebookAdapter());
+    const ok = await request(app)
+      .post(`/api/v1/posts/${post.id}/metrics/refresh`)
+      .set("Authorization", `Bearer ${token}`);
+    expect(ok.status).toBe(200);
+    expect(ok.body.metricsError).toBeNull();
+    expect(ok.body.latestMetrics).toMatchObject({ likes: 2, simulated: false });
+
+    adapterRegistry.register("facebook", new RefusingAdapter());
+    const refused = await request(app)
+      .post(`/api/v1/posts/${post.id}/metrics/refresh`)
+      .set("Authorization", `Bearer ${token}`);
+    expect(refused.status).toBe(200);
+    expect(refused.body.snapshot).toBeNull();
+    expect(refused.body.metricsError.reason).toBe("Needs pages_read_user_content");
+    expect(refused.body.latestMetrics).toMatchObject({ likes: 2 });
+
+    live = await request(app).get(`/api/v1/posts/${post.id}/live`).set("Authorization", `Bearer ${token}`);
+    expect(live.body.metricsError.reason).toBe("Needs pages_read_user_content");
+  });
+
+  it("labels sandbox metrics as simulated", async () => {
+    class SandboxMetricsAdapter extends TestFacebookAdapter {
+      async getMetrics() {
+        return { reach: 5, likes: 1, comments: 0, shares: 0, clicks: 0, simulated: true };
+      }
+    }
+    adapterRegistry.register("facebook", new SandboxMetricsAdapter());
+    const post = await makePost();
+    await publish(post);
+    const res = await request(app).get(`/api/v1/posts/${post.id}/metrics`).set("Authorization", `Bearer ${token}`);
+    expect(res.body.latestMetrics.simulated).toBe(true);
+    expect(res.body.metricsError).toBeNull();
   });
 
   it("refuses posts that aren't published", async () => {

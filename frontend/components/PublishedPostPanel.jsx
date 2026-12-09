@@ -5,21 +5,38 @@ import { api } from "../lib/apiClient";
 import { normalizePlatformId, platformLabel } from "../lib/draftFeed";
 import { canEmbed, facebookEmbedSrc, livePostLink, livePostMode } from "../lib/livePost";
 import { FeedPostPreview } from "./FeedPostPreview";
+import { metricsView } from "../lib/postMetrics";
 
 // How long to wait for Facebook's embed to load before showing our own card.
 // Privacy extensions often block the frame without any error we can see.
 const EMBED_TIMEOUT_MS = 8000;
 
-function Metrics({ metrics }) {
-  if (!metrics) {
+function Metrics({ latestMetrics, metricsError }) {
+  const view = metricsView(latestMetrics, metricsError);
+  if (view.kind === "none") {
     return <span className="text-[11px] text-slate-500">No metrics collected yet.</span>;
   }
+  if (view.kind === "unavailable") {
+    return (
+      <div className="p-2 rounded bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 space-y-0.5">
+        <div className="font-semibold">Metrics unavailable</div>
+        <div className="text-amber-200/80">{view.reason}</div>
+      </div>
+    );
+  }
+  const { metrics } = view;
   return (
-    <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-300 font-mono">
-      <span>👁️ Reach <strong className="text-white">{metrics.reach ?? 0}</strong></span>
-      <span>❤️ Likes <strong className="text-white">{metrics.likes ?? 0}</strong></span>
-      <span>💬 Comments <strong className="text-white">{metrics.comments ?? 0}</strong></span>
-      <span>🔁 Shares <strong className="text-white">{metrics.shares ?? 0}</strong></span>
+    <div className="space-y-1">
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-300 font-mono">
+        <span>👁️ Reach <strong className="text-white">{metrics.reach ?? 0}</strong></span>
+        <span>❤️ Likes <strong className="text-white">{metrics.likes ?? 0}</strong></span>
+        <span>💬 Comments <strong className="text-white">{metrics.comments ?? 0}</strong></span>
+        <span>🔁 Shares <strong className="text-white">{metrics.shares ?? 0}</strong></span>
+      </div>
+      <span className="block text-[10px] text-slate-500">
+        {view.kind === "simulated" ? "Sandbox numbers, not from the platform · " : ""}
+        Collected {new Date(metrics.captureTime).toLocaleString()}
+      </span>
     </div>
   );
 }
@@ -62,7 +79,7 @@ export function PublishedPostPanel({ postId, socialAccounts = [], canRefreshMetr
     setRefreshing(true);
     try {
       const data = await api.posts.refreshMetrics(postId);
-      setLive((prev) => ({ ...prev, latestMetrics: data.latestMetrics }));
+      setLive((prev) => ({ ...prev, latestMetrics: data.latestMetrics, metricsError: data.metricsError }));
     } catch (err) {
       setError(err.response?.data?.error || err.message || "Could not refresh metrics");
     } finally {
@@ -173,13 +190,8 @@ export function PublishedPostPanel({ postId, socialAccounts = [], canRefreshMetr
 
       {live && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
-          <div className="space-y-1">
-            <Metrics metrics={live.latestMetrics} />
-            {live.latestMetrics?.captureTime && (
-              <span className="block text-[10px] text-slate-500">
-                Collected {new Date(live.latestMetrics.captureTime).toLocaleString()}
-              </span>
-            )}
+          <div className="min-w-0">
+            <Metrics latestMetrics={live.latestMetrics} metricsError={live.metricsError} />
           </div>
           {canRefreshMetrics && (
             <button

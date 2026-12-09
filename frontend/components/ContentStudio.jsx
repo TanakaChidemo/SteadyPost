@@ -27,6 +27,7 @@ import { SetupWalkthroughModal } from "./SetupWalkthroughModal";
 import { FeedPostPreview, PreviewDestinations } from "./FeedPostPreview";
 import { DraftFeedPanel } from "./DraftFeedPanel";
 import { PublishedPostPanel } from "./PublishedPostPanel";
+import { metricsView } from "../lib/postMetrics";
 import { isVideoUrl, normalizePlatformId, previewAccountFor, selectedOnPlatform } from "../lib/draftFeed";
 
 const PLATFORMS = [
@@ -853,9 +854,14 @@ export function ContentStudio() {
           ...(prev[postId] || {}),
           postId,
           latestMetrics: data.latestMetrics,
+          metricsError: data.metricsError || null,
         },
       }));
-      addToast("success", "Collected fresh engagement metrics!");
+      if (data.metricsError) {
+        addToast("error", `Metrics unavailable: ${data.metricsError.reason}`);
+      } else {
+        addToast("success", "Collected fresh engagement metrics!");
+      }
     } catch (err) {
       addToast("error", err.response?.data?.error || err.message || "Could not refresh metrics");
     } finally {
@@ -1840,7 +1846,7 @@ export function ContentStudio() {
                 PIPELINE_STATUS_STYLES[post.status] || PIPELINE_STATUS_STYLES.draft;
               const isBusy = postActionId === post.id;
               const metricsData = metricsByPost[post.id];
-              const latestMetrics = metricsData?.latestMetrics;
+              const metricsShown = metricsData && metricsView(metricsData.latestMetrics, metricsData.metricsError);
 
               return (
                 <div
@@ -2010,13 +2016,20 @@ export function ContentStudio() {
 
                   {metricsData && (
                     <div className="p-3 rounded bg-slate-900/70 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      {latestMetrics ? (
+                      {metricsShown.kind === "unavailable" ? (
+                        <span className="text-[11px] text-amber-200">
+                          <strong className="font-semibold">Metrics unavailable:</strong> {metricsShown.reason}
+                        </span>
+                      ) : metricsShown.kind === "real" || metricsShown.kind === "simulated" ? (
                         <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-300 font-mono">
-                          <span>👁️ Reach: <strong className="text-white">{latestMetrics.reach}</strong></span>
-                          <span>❤️ Likes: <strong className="text-white">{latestMetrics.likes}</strong></span>
-                          <span>💬 Comments: <strong className="text-white">{latestMetrics.comments}</strong></span>
-                          <span>🔁 Shares: <strong className="text-white">{latestMetrics.shares}</strong></span>
-                          <span>🔗 Clicks: <strong className="text-white">{latestMetrics.clicks}</strong></span>
+                          <span>👁️ Reach: <strong className="text-white">{metricsShown.metrics.reach}</strong></span>
+                          <span>❤️ Likes: <strong className="text-white">{metricsShown.metrics.likes}</strong></span>
+                          <span>💬 Comments: <strong className="text-white">{metricsShown.metrics.comments}</strong></span>
+                          <span>🔁 Shares: <strong className="text-white">{metricsShown.metrics.shares}</strong></span>
+                          <span>🔗 Clicks: <strong className="text-white">{metricsShown.metrics.clicks}</strong></span>
+                          {metricsShown.kind === "simulated" && (
+                            <span className="font-sans text-slate-500">Sandbox numbers, not from the platform</span>
+                          )}
                         </div>
                       ) : (
                         <span className="text-[11px] text-slate-400">
