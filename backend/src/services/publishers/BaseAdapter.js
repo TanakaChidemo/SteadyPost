@@ -67,6 +67,19 @@ class BaseAdapter {
   }
 
   /**
+   * The public web address of a previously published post, for linking to it
+   * and embedding it. Platforms that can't provide one return null.
+   * @param {Object} params
+   * @param {string} params.externalPostId - External platform post ID
+   * @param {Object} [params.account] - SocialAccount record with credentials
+   * @param {string} [params.platform] - Sub-platform (e.g. facebook / instagram)
+   * @returns {Promise<string|null>}
+   */
+  async getPermalink(_params) {
+    return null;
+  }
+
+  /**
    * Validate credentials/token for an account.
    * @param {Object} account
    * @returns {Promise<boolean>}

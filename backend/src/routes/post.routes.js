@@ -15,6 +15,7 @@ router.post("/batch-create", requirePermission("post.write"), controller.batchCr
 router.post("/publish-approved", requirePermission("post.publish"), controller.publishApproved);
 router.get("/:id", controller.getById);
 router.get("/:id/metrics", controller.getPostMetrics);
+router.get("/:id/live", controller.getLivePost);
 router.post("/:id/metrics/refresh", requirePermission("post.write"), controller.refreshPostMetrics);
 router.put("/:id", requirePermission("post.write"), controller.update);
 router.post("/:id/repurpose", requirePermission("post.write"), controller.repurposePost);

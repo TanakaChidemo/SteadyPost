@@ -203,6 +203,31 @@ class MetaAdapter extends BaseAdapter {
     };
   }
 
+  /**
+   * A published Facebook post's permalink. Feed posts have `permalink_url`;
+   * a single photo is published as a photo object, whose address is `link`.
+   */
+  async getPermalink({ externalPostId, account, platform }) {
+    const targetPlatform = platform || this.platform;
+    if (targetPlatform !== "facebook" || !externalPostId || !this.isLiveAccount(account)) {
+      return null;
+    }
+
+    for (const field of ["permalink_url", "link"]) {
+      const url = `${GRAPH_API_BASE}/${encodeURIComponent(externalPostId)}?fields=${field}&access_token=${encodeURIComponent(account.accessToken)}`;
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+        if (res.ok && typeof data[field] === "string" && data[field]) {
+          return data[field];
+        }
+      } catch (err) {
+        this.logger.warn({ err: err.message, externalPostId, field }, "Facebook permalink lookup failed");
+      }
+    }
+    return null;
+  }
+
   async getMetrics({ externalPostId, account, platform }) {
     const targetPlatform = platform || this.platform;
     const isLive = this.isLiveAccount(account);

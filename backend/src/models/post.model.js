@@ -52,6 +52,10 @@ const postSchema = new mongoose.Schema(
       default: "manual",
     },
     externalPostId: { type: String, default: null },
+    // The published post's public web address on the platform, when it has one (#29).
+    permalinkUrl: { type: String, default: null },
+    // True when the publish went through a sandbox simulator, so no real post exists (#29).
+    publishSimulated: { type: Boolean, default: false },
     errorMessage: { type: String, default: null },
     aiMetadata: { type: mongoose.Schema.Types.Mixed, default: {} },
     versions: { type: [versionSchema], default: [] },

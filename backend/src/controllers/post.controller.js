@@ -15,6 +15,7 @@ const approvalService = require("../services/approval.service");
 const userModel = require("../models/user.model");
 const { validateAccountWorkspaceOwnership } = require("../utils/workspaceValidation");
 const { isGbpAccount, isGbpListingVerified, getGbpUnverifiedError, validateGbpOptions } = require("../utils/gbpValidation");
+const { isSimulatedPublish, isFacebookPermalink } = require("../utils/livePost");
 
 const ALLOWED_CHANNELS = ["twitter", "linkedin", "instagram", "facebook", "gbp", "google_business"];
 const MAX_IDEA_LENGTH = 5000;
@@ -556,6 +557,66 @@ async function getPostMetrics(req, res) {
   });
 }
 
+/**
+ * A published post as it appears on its platform (#29): its public address,
+ * whether it was only simulated, and its latest metrics. A real post published
+ * before #29 has no saved address, so it is looked up here once and saved.
+ */
+async function getLivePost(req, res) {
+  let post = await postModel.findById(req.params.id);
+  if (!post || post.workspaceId !== req.workspaceId) {
+    return res.status(404).json({ error: "Post not found" });
+  }
+  if (post.status !== "published") {
+    return res.status(400).json({ error: "Only published posts have a live view" });
+  }
+
+  const simulated = isSimulatedPublish(post);
+  let permalinkUrl = post.permalinkUrl || null;
+
+  if (!simulated && !permalinkUrl && post.externalPostId) {
+    try {
+      const account = await resolveAccountCredentials({
+        socialAccountId: post.socialAccountId || null,
+        workspaceId: req.workspaceId,
+        platform: post.channel,
+      });
+      const adapter = getAdapter(post.channel);
+      permalinkUrl = (await adapter.getPermalink?.({
+        externalPostId: post.externalPostId,
+        account,
+        platform: post.channel,
+      })) || null;
+      if (permalinkUrl) {
+        post = (await postModel.updateById(post.id, { permalinkUrl })) || post;
+      }
+    } catch (err) {
+      req.log?.warn?.({ err: err.message, postId: post.id }, "Live post permalink lookup failed");
+    }
+  }
+
+  const latestMetrics = await postMetricsModel.getLatestByPostId(post.id);
+  const channel = String(post.channel || "").toLowerCase();
+
+  return res.json({
+    postId: post.id,
+    channel: post.channel,
+    socialAccountId: post.socialAccountId || null,
+    publishedAt: post.publishedAt || null,
+    externalPostId: post.externalPostId || null,
+    simulated,
+    permalinkUrl,
+    // Only Facebook posts are embedded for now; other platforms get a link.
+    embeddable: !simulated && channel === "facebook" && isFacebookPermalink(permalinkUrl),
+    content: {
+      title: post.content?.title || "",
+      body: post.content?.body || "",
+      mediaUrls: post.content?.mediaUrls || [],
+    },
+    latestMetrics,
+  });
+}
+
 async function refreshPostMetrics(req, res) {
   const post = await postModel.findById(req.params.id);
   if (!post || post.workspaceId !== req.workspaceId) {
@@ -888,6 +949,7 @@ module.exports = {
   deletePost,
   getTopPerforming,
   getPostMetrics,
+  getLivePost,
   refreshPostMetrics,
   generateVariants,
   repurposePost,
