@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { canEmbed, facebookEmbedSrc, isFacebookUrl, livePostLink, livePostMode } from "./livePost.js";
+import { canEmbed, facebookEmbedSrc, isFacebookUrl, livePostLink, livePostMode, publishPhase } from "./livePost.js";
 
 const PERMALINK = "https://www.facebook.com/123456/posts/789";
 const LIVE = { channel: "facebook", simulated: false, embeddable: true, permalinkUrl: PERMALINK };
@@ -32,6 +32,20 @@ describe("facebookEmbedSrc", () => {
   it("refuses addresses that aren't Facebook's", () => {
     assert.equal(facebookEmbedSrc("https://example.com/post"), null);
     assert.equal(facebookEmbedSrc(undefined), null);
+  });
+});
+
+describe("publishPhase", () => {
+  it("is ready once published and failed once publishing gave up", () => {
+    assert.equal(publishPhase("published"), "ready");
+    assert.equal(publishPhase("failed"), "failed");
+  });
+
+  it("keeps waiting while publishing or between retries", () => {
+    assert.equal(publishPhase("publishing"), "waiting");
+    assert.equal(publishPhase("scheduled"), "waiting");
+    assert.equal(publishPhase("approved"), "waiting");
+    assert.equal(publishPhase(undefined), "waiting");
   });
 });
 

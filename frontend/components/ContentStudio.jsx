@@ -140,9 +140,9 @@ export function ContentStudio() {
   const [mediaUrls, setMediaUrls] = useState([]);
   const [uploading, setUploading] = useState(false);
   const [previewPlatform, setPreviewPlatform] = useState("instagram");
-  // The destination the Live Feed Preview shows, when its platform has several.
+  // The destination the Draft Live Feed View shows, when its platform has several.
   const [previewAccountId, setPreviewAccountId] = useState(null);
-  // A published post shown in place of the Live Feed Preview (#29).
+  // A published post shown in place of the Draft Live Feed View (#29).
   const [livePostId, setLivePostId] = useState(null);
   const rightColumnRef = useRef(null);
 
@@ -519,7 +519,7 @@ export function ContentStudio() {
 
     setPublishing(true);
     setPublishStage(scheduledIso ? "Scheduling…" : "Submitting…");
-    let firstPublishedId = null;
+    let keepLivePostId = null;
     try {
       // One publish path: every post is a business post published through
       // /posts/:id/publish-now, so it has approval history and metrics (F10).
@@ -548,6 +548,9 @@ export function ContentStudio() {
 
       if (immediateItems.length > 0) {
         setPublishStage("Publishing…");
+        // Show the post in the right column straight away; the panel waits
+        // for the platform to confirm it (#29).
+        showLivePost(immediateItems[0].postId);
         const results = await Promise.all(
           immediateItems.map(async (item) => ({
             postId: item.postId,
@@ -560,8 +563,8 @@ export function ContentStudio() {
 
         const published = results.filter((r) => r.result.status === "published");
         const succeeded = published.map((r) => r.account.displayName);
-        // Show the first published post in place of the preview (#29).
-        firstPublishedId = published[0]?.postId || null;
+        // Keep showing a published post: the first one, if the one shown failed.
+        keepLivePostId = published[0]?.postId || immediateItems[0].postId;
         const failed = results.filter((r) => r.result.status !== "published");
 
         if (succeeded.length > 0) {
@@ -577,8 +580,8 @@ export function ContentStudio() {
         });
       }
 
-      handleCreateNew();
-      if (firstPublishedId) showLivePost(firstPublishedId);
+      handleCreateNew({ keepLivePost: true });
+      if (keepLivePostId) setLivePostId(keepLivePostId);
       loadDrafts();
       loadPosts();
     } catch (err) {
@@ -593,13 +596,13 @@ export function ContentStudio() {
     setPostActionId(post.id);
     try {
       const res = await api.posts.publishNow(post.id);
+      if (res.status !== "scheduled") showLivePost(res.postId || post.id);
       if (res.status === "scheduled") {
         addToast("success", `Scheduled ${post.channel} post via queue`);
       } else {
         const result = await api.publish.waitForResult(res.postId || post.id);
         if (result.status === "published") {
           addToast("success", `Published ${post.channel} post successfully!`);
-          showLivePost(res.postId || post.id);
         } else {
           addToast("error", result.errorMessage || "Publishing did not complete");
         }
@@ -830,7 +833,7 @@ export function ContentStudio() {
     }
   }
 
-  function handleCreateNew() {
+  function handleCreateNew({ keepLivePost = false } = {}) {
     setActiveDraft(null);
     setRevisingPost(null);
     setApprovalNote("");
@@ -838,7 +841,7 @@ export function ContentStudio() {
     setBody("");
     setSelectedAccountIds(socialAccounts.map((a) => a.id));
     setPreviewAccountId(null);
-    setLivePostId(null);
+    if (!keepLivePost) setLivePostId(null);
     setMediaUrls([]);
     setPreviewMediaIndex(0);
     restoreSchedule(null);
@@ -1541,7 +1544,7 @@ export function ContentStudio() {
           </div>
         </fieldset>
 
-        {/* Right Column: Live Feed Previews (5 cols) */}
+        {/* Right Column: Draft Live Feed View, or the published post (5 cols) */}
         <div ref={rightColumnRef} className="lg:col-span-5 space-y-4 scroll-mt-24">
           {livePostId ? (
             <PublishedPostPanel
@@ -1554,7 +1557,7 @@ export function ContentStudio() {
           <div className="p-4 rounded-lg bg-slate-900/80 border border-slate-800 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider shrink-0">
-                Live Feed Preview
+                Draft Live Feed View
               </span>
               {/* Preview platform selector */}
               <div className="flex flex-wrap items-center gap-1 p-0.5 rounded bg-slate-950 border border-slate-800">

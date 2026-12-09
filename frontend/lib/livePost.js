@@ -17,6 +17,17 @@ export function facebookEmbedSrc(permalinkUrl, width = 500) {
   return `https://www.facebook.com/plugins/post.php?${params}`;
 }
 
+/**
+ * Where a just-published post is, from GET /publish/status/:id: "ready" once
+ * it is published, "failed" when publishing gave up, otherwise "waiting"
+ * (publishing, or "scheduled" between retries).
+ */
+export function publishPhase(status) {
+  if (status === "published") return "ready";
+  if (status === "failed") return "failed";
+  return "waiting";
+}
+
 /** Whether Facebook's own embedded post can be offered for this post. */
 export function canEmbed(live) {
   return Boolean(live && !live.simulated && live.embeddable && facebookEmbedSrc(live.permalinkUrl));
