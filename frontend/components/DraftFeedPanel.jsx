@@ -90,7 +90,7 @@ export function DraftFeedPanel({ drafts = [], socialAccounts = [], activeDraftId
   return (
     <div className="p-4 rounded-lg bg-slate-900/80 border border-slate-800 space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider shrink-0">Draft Feed View</span>
+        <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider shrink-0">Saved Drafts Feed</span>
         {availablePlatforms.length > 0 && (
           <div className="flex flex-wrap items-center gap-1 p-0.5 rounded bg-slate-950 border border-slate-800">
             {availablePlatforms.map((plt) => (
