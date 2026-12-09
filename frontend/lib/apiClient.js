@@ -221,6 +221,8 @@ export const api = {
     publishNow: (id, data = {}) => apiClient.post(`/posts/${id}/publish-now`, data).then((r) => r.data),
     publishApproved: (data = {}) => apiClient.post("/posts/publish-approved", data).then((r) => r.data),
     getMetrics: (id) => apiClient.get(`/posts/${id}/metrics`).then((r) => r.data),
+    // A published post as it appears on its platform (#29).
+    live: (id) => apiClient.get(`/posts/${id}/live`).then((r) => r.data),
     refreshMetrics: (id) => apiClient.post(`/posts/${id}/metrics/refresh`).then((r) => r.data),
   },
   website: {

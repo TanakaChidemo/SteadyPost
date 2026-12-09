@@ -1,0 +1,176 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { api } from "../lib/apiClient";
+import { normalizePlatformId, platformLabel } from "../lib/draftFeed";
+import { facebookEmbedSrc, livePostLink, livePostMode } from "../lib/livePost";
+import { FeedPostPreview } from "./FeedPostPreview";
+
+// How long to wait for Facebook's embed to load before showing our own card.
+// Privacy extensions often block the frame without any error we can see.
+const EMBED_TIMEOUT_MS = 8000;
+
+function Metrics({ metrics }) {
+  if (!metrics) {
+    return <span className="text-[11px] text-slate-500">No metrics collected yet.</span>;
+  }
+  return (
+    <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-300 font-mono">
+      <span>👁️ Reach <strong className="text-white">{metrics.reach ?? 0}</strong></span>
+      <span>❤️ Likes <strong className="text-white">{metrics.likes ?? 0}</strong></span>
+      <span>💬 Comments <strong className="text-white">{metrics.comments ?? 0}</strong></span>
+      <span>🔁 Shares <strong className="text-white">{metrics.shares ?? 0}</strong></span>
+    </div>
+  );
+}
+
+// The post as it appears on its platform once published (#29): Facebook's own
+// embedded post where possible, otherwise our card with the real text and media.
+export function PublishedPostPanel({ postId, socialAccounts = [], canRefreshMetrics = false, onClose }) {
+  const [live, setLive] = useState(null);
+  const [error, setError] = useState(null);
+  const [embedLoaded, setEmbedLoaded] = useState(false);
+  const [embedFailed, setEmbedFailed] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLive(null);
+    setError(null);
+    setEmbedLoaded(false);
+    setEmbedFailed(false);
+    api.posts
+      .live(postId)
+      .then((data) => !cancelled && setLive(data))
+      .catch((err) => !cancelled && setError(err.response?.data?.error || err.message || "Could not load the post"));
+    return () => {
+      cancelled = true;
+    };
+  }, [postId]);
+
+  const mode = livePostMode(live, { embedFailed });
+
+  useEffect(() => {
+    if (mode !== "embed" || embedLoaded) return undefined;
+    const timer = setTimeout(() => setEmbedFailed(true), EMBED_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [mode, embedLoaded]);
+
+  async function refreshMetrics() {
+    setRefreshing(true);
+    try {
+      const data = await api.posts.refreshMetrics(postId);
+      setLive((prev) => ({ ...prev, latestMetrics: data.latestMetrics }));
+    } catch (err) {
+      setError(err.response?.data?.error || err.message || "Could not refresh metrics");
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  const platform = normalizePlatformId(live?.channel);
+  const account = socialAccounts.find((a) => a.id === live?.socialAccountId);
+  const link = livePostLink(live);
+
+  return (
+    <div className="p-4 rounded-lg bg-slate-900/80 border border-slate-800 space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+          Published post{live ? ` · ${platformLabel(platform)}` : ""}
+        </span>
+        <div className="flex items-center gap-3">
+          {link && (
+            <a
+              href={link.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[11px] font-semibold text-indigo-400 hover:text-indigo-300"
+            >
+              {link.label} ↗
+            </a>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-[11px] font-semibold text-slate-400 hover:text-slate-200"
+          >
+            Back to preview
+          </button>
+        </div>
+      </div>
+
+      {error && (
+        <div className="p-2 rounded bg-rose-500/10 border border-rose-500/20 text-[11px] text-rose-300">{error}</div>
+      )}
+
+      {!live && !error && (
+        <div className="rounded-md bg-slate-950 border border-slate-800 py-10 text-center text-xs text-slate-500 animate-pulse">
+          Loading the published post…
+        </div>
+      )}
+
+      {mode === "simulated" && (
+        <div className="p-2 rounded bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-300">
+          Simulated publish: this went through the sandbox, so there is no real post to show. Here is how it would look.
+        </div>
+      )}
+
+      {mode === "embed" && (
+        <div className="rounded-md bg-white overflow-hidden flex justify-center">
+          <iframe
+            key={live.permalinkUrl}
+            src={facebookEmbedSrc(live.permalinkUrl)}
+            title={`Facebook post by ${account?.displayName || "your Page"}`}
+            width="500"
+            height="560"
+            className="w-full max-w-[500px] border-0"
+            scrolling="no"
+            allow="encrypted-media; clipboard-write; web-share"
+            onLoad={() => setEmbedLoaded(true)}
+          />
+        </div>
+      )}
+
+      {(mode === "card" || mode === "simulated") && (
+        <div className="rounded-md bg-slate-950 border border-slate-800 p-4 space-y-2">
+          {mode === "card" && (
+            <p className="text-[11px] text-slate-500">
+              {embedFailed
+                ? "Facebook's embed didn't load (it may be blocked by a browser extension). Showing the post's content instead."
+                : "Showing the post's content as published."}
+            </p>
+          )}
+          <FeedPostPreview
+            platform={platform}
+            accountName={account?.displayName}
+            body={live.content?.body}
+            mediaUrls={live.content?.mediaUrls}
+          />
+        </div>
+      )}
+
+      {live && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+          <div className="space-y-1">
+            <Metrics metrics={live.latestMetrics} />
+            {live.latestMetrics?.captureTime && (
+              <span className="block text-[10px] text-slate-500">
+                Collected {new Date(live.latestMetrics.captureTime).toLocaleString()}
+              </span>
+            )}
+          </div>
+          {canRefreshMetrics && (
+            <button
+              type="button"
+              onClick={refreshMetrics}
+              disabled={refreshing}
+              className="px-2.5 py-1 rounded bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-indigo-300 text-[11px] font-semibold transition self-start sm:self-auto disabled:opacity-60"
+            >
+              {refreshing ? "Collecting…" : "Refresh metrics"}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -26,6 +26,7 @@ import { can } from "../lib/roles";
 import { SetupWalkthroughModal } from "./SetupWalkthroughModal";
 import { FeedPostPreview, PreviewDestinations } from "./FeedPostPreview";
 import { DraftFeedPanel } from "./DraftFeedPanel";
+import { PublishedPostPanel } from "./PublishedPostPanel";
 import { isVideoUrl, normalizePlatformId, previewAccountFor, selectedOnPlatform } from "../lib/draftFeed";
 
 const PLATFORMS = [
@@ -140,6 +141,9 @@ export function ContentStudio() {
   const [previewPlatform, setPreviewPlatform] = useState("instagram");
   // The destination the Live Feed Preview shows, when its platform has several.
   const [previewAccountId, setPreviewAccountId] = useState(null);
+  // A published post shown in place of the Live Feed Preview (#29).
+  const [livePostId, setLivePostId] = useState(null);
+  const rightColumnRef = useRef(null);
   const [previewMediaIndex, setPreviewMediaIndex] = useState(0);
   const [loading, setLoading] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -365,6 +369,7 @@ export function ContentStudio() {
       const firstAccount = socialAccounts.find((a) => a.id === accountIds[0]);
       setPreviewPlatform(normalizePlatformId(firstAccount?.platform || activeDraft.channel));
       setPreviewAccountId(accountIds[0] ?? null);
+      setLivePostId(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeDraft, socialAccounts]);
@@ -740,6 +745,7 @@ export function ContentStudio() {
     if (post.socialAccountId) setSelectedAccountIds([post.socialAccountId]);
     setPreviewPlatform(normalizePlatformId(post.channel));
     setPreviewAccountId(post.socialAccountId || null);
+    setLivePostId(null);
     restoreSchedule(post.scheduledAt);
     restoreGbpOptions(post.aiMetadata?.gbpOptions);
     setApprovalNote("");
@@ -855,6 +861,7 @@ export function ContentStudio() {
     setBody("");
     setSelectedAccountIds(socialAccounts.map((a) => a.id));
     setPreviewAccountId(null);
+    setLivePostId(null);
     setMediaUrls([]);
     setPreviewMediaIndex(0);
     restoreSchedule(null);
@@ -1538,7 +1545,15 @@ export function ContentStudio() {
         </fieldset>
 
         {/* Right Column: Live Feed Previews (5 cols) */}
-        <div className="lg:col-span-5 space-y-4">
+        <div ref={rightColumnRef} className="lg:col-span-5 space-y-4 scroll-mt-4">
+          {livePostId ? (
+            <PublishedPostPanel
+              postId={livePostId}
+              socialAccounts={socialAccounts}
+              canRefreshMetrics={canWrite}
+              onClose={() => setLivePostId(null)}
+            />
+          ) : (
           <div className="p-4 rounded-lg bg-slate-900/80 border border-slate-800 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider shrink-0">
@@ -1603,6 +1618,7 @@ export function ContentStudio() {
               onSelect={setPreviewAccountId}
             />
           </div>
+          )}
 
           {/* Drafts Repository List */}
           <div className="p-4 rounded-lg bg-slate-900/80 border border-slate-800 space-y-3">
@@ -1848,6 +1864,19 @@ export function ContentStudio() {
                       >
                         {historyByPost[post.id] ? "Hide History" : "History"}
                       </button>
+                      {post.status === "published" && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLivePostId(post.id);
+                            rightColumnRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                          }}
+                          aria-pressed={livePostId === post.id}
+                          className="px-2.5 py-1 rounded bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/40 text-emerald-300 font-semibold transition"
+                        >
+                          View live post
+                        </button>
+                      )}
                       {post.status === "published" && (
                         <button
                           type="button"
