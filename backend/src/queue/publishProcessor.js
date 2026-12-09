@@ -101,6 +101,19 @@ async function processPublishJob(job) {
     });
 
     const externalPostId = result.externalId || `ext_${platform}_${Date.now()}`;
+    const publishSimulated = Boolean(result.simulated || !result.externalId);
+
+    // The post's public address, for the Published post view (#29). A failed
+    // lookup doesn't fail the publish; the view fetches it again on demand.
+    let permalinkUrl = result.url || null;
+    if (!permalinkUrl && !publishSimulated && typeof adapter.getPermalink === "function") {
+      permalinkUrl = await adapter
+        .getPermalink({ externalPostId, account, platform })
+        .catch((err) => {
+          logger.warn({ postId, platform, err: err.message }, "Could not fetch permalink after publish");
+          return null;
+        });
+    }
 
     // 3. Update unified Post model
     await postModel
@@ -108,6 +121,8 @@ async function processPublishJob(job) {
         status: "published",
         publishedAt: new Date(),
         externalPostId,
+        permalinkUrl: permalinkUrl || null,
+        publishSimulated,
         errorMessage: null,
       })
       .catch((err) => {
