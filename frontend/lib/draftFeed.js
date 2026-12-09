@@ -101,6 +101,11 @@ export function feedPlatforms(drafts = [], socialAccounts = []) {
   return FEED_PLATFORMS.filter((p) => used.has(p));
 }
 
+/** Drafts that appear in no platform's feed, so they can still be listed. */
+export function draftsWithoutFeed(drafts = [], socialAccounts = []) {
+  return drafts.filter((d) => draftTargets(d, socialAccounts).length === 0);
+}
+
 /**
  * The drafts in one platform's feed, each with the account the preview shows
  * and every account the draft goes to there.

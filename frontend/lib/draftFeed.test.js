@@ -4,6 +4,7 @@ import {
   draftContent,
   draftId,
   draftTargets,
+  draftsWithoutFeed,
   previewAccountFor,
   selectedOnPlatform,
   feedFor,
@@ -160,6 +161,19 @@ describe("feedPlatforms / feedFor", () => {
         ["p3", "Tide Pool Cafe"],
       ]
     );
+  });
+});
+
+describe("draftsWithoutFeed", () => {
+  it("keeps only drafts no feed would show", () => {
+    const drafts = [
+      { id: "p1", channel: "facebook" },
+      { id: "p2", channel: "x", socialAccountId: "acc_x" },
+      { id: "p3", channel: "tiktok" },
+      { id: "p4" },
+    ];
+    assert.deepEqual(draftsWithoutFeed(drafts, ACCOUNTS).map((d) => d.id), ["p3", "p4"]);
+    assert.deepEqual(draftsWithoutFeed(), []);
   });
 });
 

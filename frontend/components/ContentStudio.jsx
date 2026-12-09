@@ -13,7 +13,6 @@ import {
   GoogleIcon,
   SparklesIcon,
   PlusIcon,
-  TrashIcon,
   SendIcon,
   CheckIcon,
   ClockIcon,
@@ -344,7 +343,7 @@ export function ContentStudio() {
       setDrafts(items);
       // Deliberately not auto-selecting a saved draft here — the compose box
       // should start blank on load. Users open a saved draft explicitly by
-      // clicking it in the "Saved Drafts" list below.
+      // opening it from the Saved Drafts Feed.
     } catch (err) {
       // fallback
     }
@@ -354,7 +353,7 @@ export function ContentStudio() {
     setLoadingPosts(true);
     try {
       const items = await api.posts.list();
-      // Drafts are listed under Saved Drafts, not in the pipeline.
+      // Drafts are shown in the Saved Drafts Feed, not in the pipeline.
       setPipelinePosts(items.filter((p) => p.status !== "draft"));
     } catch (err) {
       // fallback
@@ -1530,72 +1529,6 @@ export function ContentStudio() {
           </div>
           )}
 
-          {/* Drafts Repository List */}
-          <div className="p-4 rounded-lg bg-slate-900/80 border border-slate-800 space-y-3">
-            <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-              Saved Drafts ({drafts.length})
-            </span>
-            <div className="space-y-2 max-h-60 overflow-y-auto">
-              {drafts.length === 0 && (
-                <p className="text-[11px] text-slate-500">
-                  No drafts yet. Drafts saved by anyone on the team show up here.
-                </p>
-              )}
-              {drafts.map((d) => (
-                <div
-                  key={d.id}
-                  onClick={() => {
-                    setRevisingPost(null);
-                    setActiveDraft(d);
-                  }}
-                  className={`p-3 rounded-md border text-xs cursor-pointer transition flex items-center justify-between ${
-                    activeDraft?.id === d.id
-                      ? "bg-indigo-950/40 border-indigo-500/50 text-white"
-                      : "bg-slate-950 border-slate-800/80 text-slate-300 hover:border-slate-700"
-                  }`}
-                >
-                  <div className="truncate pr-2">
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-semibold truncate">{d.content?.title || "Untitled post"}</span>
-                      {d.aiMetadata?.guardrails && (
-                        <span
-                          className={`px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0 ${
-                            d.aiMetadata.guardrails.passed
-                              ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
-                              : "bg-rose-500/15 text-rose-300 border border-rose-500/30"
-                          }`}
-                          title={
-                            d.aiMetadata.guardrails.passed
-                              ? `Guardrails passed (${d.aiMetadata.guardrails.score}/100)`
-                              : `${d.aiMetadata.guardrails.violations?.length || 1} guardrail violation(s) flagged`
-                          }
-                        >
-                          {d.aiMetadata.guardrails.passed ? "✓ Safe" : "⚠️ Flagged"}
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-[10px] text-slate-500 truncate mt-0.5">
-                      {d.authorName && <span className="text-slate-400">{d.authorName} · </span>}
-                      {d.content?.body}
-                    </div>
-                  </div>
-                  {(canDeleteAny || (canWrite && d.authorId === user.id)) && (
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleDeleteDraft(d.id);
-                      }}
-                      className="text-slate-500 hover:text-rose-400 p-1"
-                      title="Delete Draft"
-                    >
-                      <TrashIcon className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-
           {/* Saved drafts as they would appear in each platform's feed */}
           <DraftFeedPanel
             drafts={drafts}
@@ -1605,6 +1538,8 @@ export function ContentStudio() {
               setRevisingPost(null);
               setActiveDraft(d);
             }}
+            onDeleteDraft={(d) => handleDeleteDraft(d.id)}
+            canDelete={(d) => canDeleteAny || (canWrite && d.authorId === user?.id)}
           />
         </div>
       </div>

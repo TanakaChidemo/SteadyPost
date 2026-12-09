@@ -2,7 +2,8 @@
 
 import React, { useState } from "react";
 import { FeedPostPreview, PreviewDestinations } from "./FeedPostPreview";
-import { draftContent, draftId, feedFor, feedPlatforms, gbpPreview, platformLabel } from "../lib/draftFeed";
+import { draftContent, draftId, draftsWithoutFeed, feedFor, feedPlatforms, gbpPreview, platformLabel } from "../lib/draftFeed";
+import { TrashIcon } from "./Icons";
 
 function GuardrailBadge({ guardrails }) {
   if (!guardrails) return null;
@@ -24,7 +25,7 @@ function GuardrailBadge({ guardrails }) {
   );
 }
 
-function DraftFeedCard({ draft, platform, account, accounts, isActive, onOpen }) {
+function DraftFeedCard({ draft, platform, account, accounts, isActive, onOpen, onDelete }) {
   const [mediaIndex, setMediaIndex] = useState(0);
   // The destination picked under the card; the draft's first one until then.
   const [pickedAccountId, setPickedAccountId] = useState(null);
@@ -45,19 +46,7 @@ function DraftFeedCard({ draft, platform, account, accounts, isActive, onOpen })
           </div>
           {draft.authorName && <div className="text-[10px] text-slate-500 truncate mt-0.5">{draft.authorName}</div>}
         </div>
-        {isActive ? (
-          <span className="shrink-0 text-[11px] font-semibold text-indigo-300">Editing</span>
-        ) : (
-          onOpen && (
-            <button
-              type="button"
-              onClick={() => onOpen(draft)}
-              className="shrink-0 text-[11px] font-semibold text-indigo-400 hover:text-indigo-300"
-            >
-              Open in editor
-            </button>
-          )
-        )}
+        <DraftActions draft={draft} isActive={isActive} onOpen={onOpen} onDelete={onDelete} />
       </div>
 
       <FeedPostPreview
@@ -80,17 +69,64 @@ function DraftFeedCard({ draft, platform, account, accounts, isActive, onOpen })
   );
 }
 
-export function DraftFeedPanel({ drafts = [], socialAccounts = [], activeDraftId, onOpenDraft }) {
+/** "Open in editor" (or "Editing") and, when allowed, delete. */
+function DraftActions({ draft, isActive, onOpen, onDelete }) {
+  return (
+    <div className="shrink-0 flex items-center gap-2">
+      {isActive ? (
+        <span className="text-[11px] font-semibold text-indigo-300">Editing</span>
+      ) : (
+        onOpen && (
+          <button
+            type="button"
+            onClick={() => onOpen(draft)}
+            className="text-[11px] font-semibold text-indigo-400 hover:text-indigo-300"
+          >
+            Open in editor
+          </button>
+        )
+      )}
+      {onDelete && (
+        <button
+          type="button"
+          onClick={() => onDelete(draft)}
+          className="text-slate-500 hover:text-rose-400 p-0.5"
+          title="Delete draft"
+          aria-label="Delete draft"
+        >
+          <TrashIcon className="w-3.5 h-3.5" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The saved drafts, shown as posts in each platform's feed. `canDelete(draft)`
+ * says whether this person may delete a draft; `onDeleteDraft` deletes it.
+ */
+export function DraftFeedPanel({
+  drafts = [],
+  socialAccounts = [],
+  activeDraftId,
+  onOpenDraft,
+  onDeleteDraft,
+  canDelete = () => false,
+}) {
   const [selectedPlatform, setSelectedPlatform] = useState(null);
 
   const availablePlatforms = feedPlatforms(drafts, socialAccounts);
   const platform = availablePlatforms.includes(selectedPlatform) ? selectedPlatform : availablePlatforms[0];
   const feed = platform ? feedFor(platform, drafts, socialAccounts) : [];
+  const unplaced = draftsWithoutFeed(drafts, socialAccounts);
+  const deleteFor = (draft) => (onDeleteDraft && canDelete(draft) ? onDeleteDraft : undefined);
 
   return (
     <div className="p-4 rounded-lg bg-slate-900/80 border border-slate-800 space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider shrink-0">Saved Drafts Feed</span>
+        <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider shrink-0">
+          Saved Drafts Feed ({drafts.length})
+        </span>
         {availablePlatforms.length > 0 && (
           <div className="flex flex-wrap items-center gap-1 p-0.5 rounded bg-slate-950 border border-slate-800">
             {availablePlatforms.map((plt) => (
@@ -110,11 +146,11 @@ export function DraftFeedPanel({ drafts = [], socialAccounts = [], activeDraftId
         )}
       </div>
 
-      {feed.length === 0 ? (
+      {drafts.length === 0 ? (
         <div className="rounded-md bg-slate-950 border border-slate-800 p-4 py-10 text-center text-xs text-slate-500">
-          Saved drafts will appear here as feed posts.
+          No drafts yet. Drafts saved by anyone on the team appear here as feed posts.
         </div>
-      ) : (
+      ) : feed.length === 0 ? null : (
         <div className="space-y-3 max-h-[32rem] overflow-y-auto">
           {feed.map(({ draft, account, accounts }) => (
             <DraftFeedCard
@@ -125,7 +161,45 @@ export function DraftFeedPanel({ drafts = [], socialAccounts = [], activeDraftId
               accounts={accounts || []}
               isActive={activeDraftId != null && draftId(draft) === activeDraftId}
               onOpen={onOpenDraft}
+              onDelete={deleteFor(draft)}
             />
+          ))}
+        </div>
+      )}
+
+      {unplaced.length > 0 && (
+        <div className="space-y-2">
+          <span className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
+            Not in a feed (no destination picked)
+          </span>
+          {unplaced.map((draft) => (
+            <div
+              key={draftId(draft)}
+              className={`p-3 rounded-md border flex items-center justify-between gap-2 ${
+                activeDraftId != null && draftId(draft) === activeDraftId
+                  ? "bg-indigo-950/30 border-indigo-500/50"
+                  : "bg-slate-950 border-slate-800"
+              }`}
+            >
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-semibold text-slate-300 truncate">
+                    {draftContent(draft).title || "Untitled post"}
+                  </span>
+                  <GuardrailBadge guardrails={draft.aiMetadata?.guardrails} />
+                </div>
+                <div className="text-[10px] text-slate-500 truncate mt-0.5">
+                  {draft.authorName && <span className="text-slate-400">{draft.authorName} · </span>}
+                  {draftContent(draft).body}
+                </div>
+              </div>
+              <DraftActions
+                draft={draft}
+                isActive={activeDraftId != null && draftId(draft) === activeDraftId}
+                onOpen={onOpenDraft}
+                onDelete={deleteFor(draft)}
+              />
+            </div>
           ))}
         </div>
       )}
