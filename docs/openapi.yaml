@@ -305,7 +305,11 @@ paths:
       parameters:
         - $ref: "#/components/parameters/idParam"
       responses:
-        "200": { description: Latest metrics snapshot and full capture history }
+        "200":
+          description: >
+            Latest metrics snapshot and full capture history. Snapshots carry `simulated: true` when
+            they are sandbox numbers. `metricsError` says why the platform last refused to share
+            metrics (e.g. a missing permission or an expired connection), or is null.
         "404": { description: Post not found }
 
   /posts/{id}/metrics/refresh:
@@ -316,7 +320,11 @@ paths:
       parameters:
         - $ref: "#/components/parameters/idParam"
       responses:
-        "200": { description: Fresh metrics snapshot captured and stored }
+        "200":
+          description: >
+            `{ postId, latestMetrics, snapshot, metricsError }`. When the platform refuses,
+            no snapshot is stored (`snapshot: null`), `metricsError` gives the reason and
+            `latestMetrics` stays the last snapshot; a successful collection clears `metricsError`.
         "400": { description: Post is not in published status }
         "404": { description: Post not found }
 
@@ -355,6 +363,13 @@ paths:
                       body: { type: string }
                       mediaUrls: { type: array, items: { type: string } }
                   latestMetrics: { type: object, nullable: true }
+                  metricsError:
+                    type: object
+                    nullable: true
+                    description: Why the platform last refused to share metrics; null after a successful collection
+                    properties:
+                      reason: { type: string }
+                      at: { type: string, format: date-time }
         "400": { description: Post is not in published status }
         "404": { description: Post not found }
 
