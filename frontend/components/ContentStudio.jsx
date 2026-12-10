@@ -1568,9 +1568,41 @@ export function ContentStudio() {
             ))}
           </div>
 
+          {/* Campaign filter (#26): shared with the Saved Drafts Feed, shown here
+              too so a pipeline filtered by ?campaignId= says so. */}
+          {campaigns.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-[11px]">
+              <label htmlFor="pipeline-campaign-filter" className="text-slate-400">
+                Campaign
+              </label>
+              <select
+                id="pipeline-campaign-filter"
+                value={campaignFilter}
+                onChange={(e) => setCampaignFilter(e.target.value)}
+                className="px-2 py-1 rounded bg-slate-950 border border-slate-800 text-slate-300 focus:outline-none focus:border-indigo-500 max-w-[220px]"
+              >
+                <option value="all">All campaigns</option>
+                {campaigns.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+              {campaignFilter !== "all" && (
+                <button
+                  type="button"
+                  onClick={() => setCampaignFilter("all")}
+                  className="text-indigo-400 hover:text-indigo-300 font-semibold"
+                >
+                  Show all
+                </button>
+              )}
+            </div>
+          )}
+
           {filteredPipelinePosts.length === 0 ? (
             <div className="py-8 text-center text-xs text-slate-500 border border-dashed border-slate-800 rounded-md">
-              No pipeline posts match this filter. Posts approved for publishing appear here with live queue tracking and engagement metrics.
+              No posts match these filters. Posts sent for approval, scheduled or published appear here.
             </div>
           ) : (
             <div className="space-y-3 max-h-[28rem] overflow-y-auto pr-1">
