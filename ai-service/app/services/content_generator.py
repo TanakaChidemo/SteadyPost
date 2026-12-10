@@ -2,7 +2,7 @@ import json
 import os
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime, timedelta
+from datetime import datetime
 from dotenv import load_dotenv
 from openai import OpenAI
 
@@ -602,7 +602,7 @@ def _extract_json_object(raw_text: str) -> dict | None:
     end = text.rfind("}")
     if start != -1 and end > start:
         try:
-            parsed = json.loads(text[start : end + 1])
+            parsed = json.loads(text[start:end + 1])
             if isinstance(parsed, dict):
                 return parsed
         except Exception:
@@ -746,7 +746,8 @@ def generate_campaign_plan(
 
             system_prompt = (
                 "You are an expert social media strategist for small businesses. "
-                "Turn a business goal into a cohesive, multi-post, multi-channel campaign calendar. "
+                "Turn a business goal into a cohesive, multi-post, multi-channel "
+                "campaign calendar. "
                 "Respond with ONLY valid JSON matching this exact schema:\n"
                 "{\n"
                 '  "name": "Short memorable campaign title",\n'
@@ -772,7 +773,8 @@ def generate_campaign_plan(
                 f"Desired campaign name: {name or '(suggest a clear name)'}\n"
                 f"Channels to rotate across: {', '.join(clean_channels)}\n"
                 f"Total posts to plan: {num_posts}\n"
-                f"Campaign window: dayOffset 0 through {span_days} (spread posts across the window)\n"
+                f"Campaign window: dayOffset 0 through {span_days} "
+                "(spread posts across the window)\n"
                 f"Tone: {tone}"
                 f"{profile_block}"
                 f"{notes_block}\n\n"
@@ -805,12 +807,17 @@ def generate_campaign_plan(
                     try:
                         day_offset = int(item.get("dayOffset", 0))
                     except Exception:
-                        day_offset = round(idx * span_days / max(1, num_posts - 1)) if num_posts > 1 else 0
+                        day_offset = (
+                            round(idx * span_days / max(1, num_posts - 1))
+                            if num_posts > 1
+                            else 0
+                        )
                     day_offset = max(0, min(day_offset, span_days))
 
-                    suggested_time = str(item.get("suggestedTime") or DEFAULT_POST_TIMES[idx % len(DEFAULT_POST_TIMES)]).strip()
+                    default_time = DEFAULT_POST_TIMES[idx % len(DEFAULT_POST_TIMES)]
+                    suggested_time = str(item.get("suggestedTime") or default_time).strip()
                     if not re.match(r"^\d{2}:\d{2}$", suggested_time):
-                        suggested_time = DEFAULT_POST_TIMES[idx % len(DEFAULT_POST_TIMES)]
+                        suggested_time = default_time
 
                     body = _clamp_to_platform_limit(raw_body, ch)
                     raw_tags = item.get("hashtags")
@@ -823,7 +830,8 @@ def generate_campaign_plan(
                     else:
                         hashtags = re.findall(r"#\w+", body)
 
-                    pillar = str(item.get("pillar") or CAMPAIGN_ARC_PHASES[idx % len(CAMPAIGN_ARC_PHASES)][0]).strip()[:80]
+                    default_pillar = CAMPAIGN_ARC_PHASES[idx % len(CAMPAIGN_ARC_PHASES)][0]
+                    pillar = str(item.get("pillar") or default_pillar).strip()[:80]
                     title = str(item.get("title") or f"{pillar} ({ch.upper()})").strip()[:160]
                     cta = str(item.get("callToAction") or "").strip()[:160]
 
@@ -847,8 +855,9 @@ def generate_campaign_plan(
                         if isinstance(raw_pillars, list)
                         else list(dict.fromkeys(p["pillar"] for p in normalized_posts))[:4]
                     )
+                    resolved_name = name or parsed.get("name") or f"Campaign: {clean_goal[:48]}"
                     return {
-                        "name": str(name or parsed.get("name") or f"Campaign: {clean_goal[:48]}").strip()[:120],
+                        "name": str(resolved_name).strip()[:120],
                         "goal": clean_goal,
                         "tone": tone,
                         "strategySummary": str(
