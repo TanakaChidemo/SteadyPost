@@ -343,6 +343,134 @@ paths:
         "202": { description: Approved posts queued for publishing }
         "403": { description: Social account does not belong to the requester's workspace }
 
+  /campaigns:
+    get:
+      tags: [Campaigns]
+      summary: List goal-based campaigns for the active workspace (F02, #14)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: { type: string, enum: [planning, active, completed, paused] }
+      responses:
+        "200": { description: List of workspace campaigns with post status counts }
+    post:
+      tags: [Campaigns]
+      summary: Create a campaign and optionally persist planned draft posts
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+                goal: { type: string }
+                startDate: { type: string, format: date-time, nullable: true }
+                endDate: { type: string, format: date-time, nullable: true }
+                status: { type: string, enum: [planning, active, completed, paused] }
+                channels: { type: array, items: { type: string } }
+                tone: { type: string }
+                postsPerWeek: { type: integer }
+                strategySummary: { type: string }
+                contentPillars: { type: array, items: { type: string } }
+                posts: { type: array, items: { type: object } }
+      responses:
+        "201": { description: Created campaign with saved posts }
+
+  /campaigns/plan:
+    post:
+      tags: [Campaigns]
+      summary: Generate a multi-post, multi-channel campaign calendar from a goal (F02, #14)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [goal]
+              properties:
+                goal: { type: string }
+                name: { type: string }
+                channels: { type: array, items: { type: string } }
+                startDate: { type: string }
+                endDate: { type: string }
+                postsPerWeek: { type: integer }
+                totalPosts: { type: integer }
+                tone: { type: string }
+                notes: { type: string }
+                save: { type: boolean, description: "When true, persists the campaign and draft posts immediately" }
+      responses:
+        "200": { description: Generated campaign plan preview (when save is false) }
+        "201": { description: Generated and persisted campaign + draft posts (when save is true) }
+
+  /campaigns/{id}:
+    get:
+      tags: [Campaigns]
+      summary: Get campaign details with ordered scheduled posts
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/idParam"
+      responses:
+        "200": { description: Campaign details, post stats, and ordered posts }
+        "404": { description: Campaign not found }
+    put:
+      tags: [Campaigns]
+      summary: Update campaign metadata or status
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/idParam"
+      responses:
+        "200": { description: Updated campaign }
+        "404": { description: Campaign not found }
+    delete:
+      tags: [Campaigns]
+      summary: Delete a campaign (unlinks posts by default; optional deleteDrafts=true)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/idParam"
+        - name: deleteDrafts
+          in: query
+          required: false
+          schema: { type: boolean }
+      responses:
+        "200": { description: Deletion summary }
+        "404": { description: Campaign not found }
+
+  /campaigns/{id}/posts:
+    post:
+      tags: [Campaigns]
+      summary: Attach existing workspace posts or create new posts inside a campaign
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/idParam"
+      responses:
+        "201": { description: Attached and/or created campaign posts }
+
+  /campaigns/{id}/submit-all:
+    post:
+      tags: [Campaigns]
+      summary: Submit all draft/revisable posts in a campaign for approval
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/idParam"
+      responses:
+        "200": { description: Bulk submission summary }
+
+  /campaigns/{id}/approve-all:
+    post:
+      tags: [Campaigns]
+      summary: Owner bulk-approves all draft and pending posts in a campaign (auto-scheduling dated posts)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/idParam"
+      responses:
+        "200": { description: Bulk approval summary }
+
   /publish/now:
     post:
       tags: [Publish]

@@ -141,7 +141,7 @@ export default function DashboardOverviewPage() {
           )}
           {canWrite && (
             <Link
-              href="/dashboard/content"
+              href="/dashboard/campaigns"
               onClick={requireSignIn}
               className="flex items-center gap-1.5 px-4 py-2 rounded-md gradient-brand text-white text-xs font-semibold hover:opacity-95 transition"
             >

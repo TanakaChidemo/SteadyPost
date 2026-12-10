@@ -5,11 +5,12 @@ from app.services.content_generator import (
     generate_hashtags,
     repurpose_content,
     generate_variants,
+    generate_campaign_plan,
 )
 
 generate_bp = Blueprint("generate", __name__)
 
-ALLOWED_CHANNELS = ["twitter", "linkedin", "instagram", "facebook"]
+ALLOWED_CHANNELS = ["twitter", "linkedin", "instagram", "facebook", "gbp"]
 MAX_IDEA_LENGTH = 5000
 
 
@@ -101,5 +102,59 @@ def variants():
         tone=tone,
         business_profile=business_profile,
         source_post=source_post,
+    )
+    return jsonify(result)
+
+
+@generate_bp.post("/campaign-plan")
+def campaign_plan():
+    payload = request.get_json(silent=True) or {}
+    goal = payload.get("goal")
+
+    if not goal or not isinstance(goal, str) or not goal.strip():
+        return jsonify(error="`goal` is required"), 400
+
+    goal = goal.strip()
+    if len(goal) > 2000:
+        return jsonify(error="Goal exceeds limit of 2000 characters"), 400
+
+    raw_channels = payload.get("channels")
+    if isinstance(raw_channels, list):
+        if len(raw_channels) == 0:
+            return jsonify(error="At least one target channel is required"), 400
+        seen = set()
+        channels = []
+        for ch in raw_channels:
+            if isinstance(ch, str):
+                c = ch.lower().strip()
+                if c == "google_business":
+                    c = "gbp"
+                if c in ALLOWED_CHANNELS and c not in seen:
+                    seen.add(c)
+                    channels.append(c)
+        if not channels:
+            return jsonify(
+                error="None of the requested channels are supported",
+                supportedChannels=ALLOWED_CHANNELS,
+            ), 400
+    else:
+        channels = ["instagram", "facebook"]
+
+    total_posts = payload.get("totalPosts", payload.get("postsPerWeek", 5))
+    try:
+        total_posts = max(1, min(int(total_posts), 30))
+    except Exception:
+        return jsonify(error="`totalPosts` must be a valid integer"), 400
+
+    result = generate_campaign_plan(
+        goal=goal,
+        channels=channels,
+        start_date=payload.get("startDate"),
+        end_date=payload.get("endDate"),
+        total_posts=total_posts,
+        tone=payload.get("tone", "professional"),
+        business_profile=payload.get("businessProfile"),
+        name=payload.get("name"),
+        notes=payload.get("notes"),
     )
     return jsonify(result)

@@ -15,10 +15,20 @@ const campaignSchema = new mongoose.Schema(
       default: "planning",
       index: true,
     },
+    channels: { type: [String], default: [] },
+    tone: { type: String, default: "" },
+    postsPerWeek: { type: Number, default: 5 },
+    strategySummary: { type: String, default: "" },
+    contentPillars: { type: [String], default: [] },
+    createdBy: { type: String, default: null, ref: "User" },
+    aiMetadata: { type: mongoose.Schema.Types.Mixed, default: {} },
     budget: { type: Number, default: null },
   },
   { timestamps: true }
 );
+
+campaignSchema.index({ workspaceId: 1, status: 1 });
+campaignSchema.index({ workspaceId: 1, startDate: 1 });
 
 const Campaign = mongoose.models.Campaign || mongoose.model("Campaign", campaignSchema);
 
@@ -31,6 +41,11 @@ async function findByWorkspaceId(workspaceId, status) {
 
 async function findById(id) {
   return withId(await Campaign.findById(id).lean());
+}
+
+async function findByIdForWorkspace(id, workspaceId) {
+  if (!id || !workspaceId) return null;
+  return withId(await Campaign.findOne({ _id: id, workspaceId }).lean());
 }
 
 async function create(data) {
@@ -46,4 +61,12 @@ async function deleteOne(query) {
   return Campaign.deleteOne(query);
 }
 
-module.exports = { Campaign, findByWorkspaceId, findById, create, updateById, deleteOne };
+module.exports = {
+  Campaign,
+  findByWorkspaceId,
+  findById,
+  findByIdForWorkspace,
+  create,
+  updateById,
+  deleteOne,
+};

@@ -1,6 +1,8 @@
+import json
 import os
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime
 from dotenv import load_dotenv
 from openai import OpenAI
 
@@ -11,6 +13,7 @@ PLATFORM_CONSTRAINTS = {
     "instagram": "warm and visual, 1-3 short paragraphs, hashtag-friendly",
     "linkedin": "professional tone, value-driven, 2-4 short paragraphs",
     "facebook": "conversational, encourages comments, moderate length",
+    "gbp": "concise local update under 1500 characters, clear customer benefit and call-to-action",
 }
 
 
@@ -377,6 +380,7 @@ PLATFORM_LIMITS = {
     "instagram": 2200,
     "linkedin": 3000,
     "facebook": 5000,
+    "gbp": 1500,
 }
 
 
@@ -407,6 +411,8 @@ def _build_fallback_variant(ch: str, idea: str, tone: str) -> str:
         return f"{cleaned}\n\nSave this for later and share your thoughts below! 📌"
     elif ch == "facebook":
         return f"{cleaned}\n\nWhat are your thoughts on this? Join the conversation below! 👇"
+    elif ch == "gbp":
+        return f"{cleaned}\n\nLearn more or visit us today!"
     return cleaned
 
 
@@ -479,7 +485,7 @@ def generate_variants(
     business_profile: dict | None = None,
     source_post: dict | None = None,
 ) -> dict:
-    allowed = ["twitter", "linkedin", "instagram", "facebook"]
+    allowed = ["twitter", "linkedin", "instagram", "facebook", "gbp"]
     if channels is not None:
         seen = set()
         clean_channels = []
@@ -554,3 +560,324 @@ def generate_variants(
         "provider": (provider_name or "ai") if any_ai else "template",
         "model": model_name if any_ai else "template-fallback",
     }
+
+
+CAMPAIGN_ARC_PHASES = [
+    ("Announcement & Hook", "Introduce the core promise clearly and spark curiosity."),
+    ("Value & Benefits", "Highlight what makes this valuable for the target audience."),
+    ("Behind the Scenes / Proof", "Build trust with a relatable story, detail, or customer win."),
+    ("Direct Offer & CTA", "Make a clear, low-friction invitation to take action."),
+    ("FAQ & Community", "Answer a common question and invite replies or questions."),
+    ("Final Reminder", "Create friendly momentum before the campaign window closes."),
+]
+
+DEFAULT_POST_TIMES = ["09:30", "12:30", "17:30"]
+
+
+def _normalize_campaign_channel(raw: str) -> str | None:
+    if not isinstance(raw, str):
+        return None
+    c = raw.lower().strip()
+    if c == "google_business":
+        c = "gbp"
+    if c in ("twitter", "linkedin", "instagram", "facebook", "gbp"):
+        return c
+    return None
+
+
+def _extract_json_object(raw_text: str) -> dict | None:
+    if not raw_text or not isinstance(raw_text, str):
+        return None
+    text = raw_text.strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE)
+        text = re.sub(r"\s*```$", "", text)
+    try:
+        parsed = json.loads(text)
+        if isinstance(parsed, dict):
+            return parsed
+    except Exception:
+        pass
+    start = text.find("{")
+    end = text.rfind("}")
+    if start != -1 and end > start:
+        try:
+            parsed = json.loads(text[start:end + 1])
+            if isinstance(parsed, dict):
+                return parsed
+        except Exception:
+            return None
+    return None
+
+
+def _build_fallback_campaign_plan(
+    goal: str,
+    channels: list[str],
+    span_days: int,
+    total_posts: int,
+    tone: str,
+    business_profile: dict | None = None,
+    name: str | None = None,
+) -> dict:
+    bp = business_profile or {}
+    offer = (bp.get("offer") or "").strip()
+    audience = (bp.get("audience") or "").strip()
+    campaign_name = (name or "").strip() or f"Campaign: {goal[:48]}"
+
+    pillars = [phase[0] for phase in CAMPAIGN_ARC_PHASES[: min(4, max(2, total_posts))]]
+    strategy_parts = [f"A {total_posts}-post multi-channel campaign focused on: {goal}."]
+    if audience:
+        strategy_parts.append(f"Tailored for {audience}.")
+    if offer:
+        strategy_parts.append(f"Anchored around {offer}.")
+    strategy_parts.append(
+        f"Sequenced across {', '.join(channels)} to build awareness, trust, and action."
+    )
+
+    posts = []
+    for idx in range(total_posts):
+        phase_name, phase_angle = CAMPAIGN_ARC_PHASES[idx % len(CAMPAIGN_ARC_PHASES)]
+        ch = channels[idx % len(channels)]
+        if total_posts == 1 or span_days == 0:
+            day_offset = 0
+        else:
+            day_offset = round(idx * span_days / (total_posts - 1))
+        suggested_time = DEFAULT_POST_TIMES[idx % len(DEFAULT_POST_TIMES)]
+        idea = f"{phase_name}: {goal}"
+        if offer:
+            idea += f" ({offer})"
+        body = _build_fallback_variant(ch, f"{goal} — {phase_angle}", tone)
+        tags = re.findall(r"#\w+", body)
+        posts.append(
+            {
+                "dayOffset": day_offset,
+                "suggestedTime": suggested_time,
+                "channel": ch,
+                "pillar": phase_name,
+                "title": f"{phase_name} ({ch.upper()})",
+                "body": _clamp_to_platform_limit(body, ch),
+                "hashtags": tags,
+                "callToAction": "Learn more or reach out today",
+            }
+        )
+
+    return {
+        "name": campaign_name,
+        "goal": goal,
+        "tone": tone,
+        "strategySummary": " ".join(strategy_parts),
+        "contentPillars": pillars,
+        "posts": posts,
+        "provider": "template",
+        "model": "template-fallback",
+    }
+
+
+def generate_campaign_plan(
+    goal: str,
+    channels: list | None = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    total_posts: int = 5,
+    tone: str = "professional",
+    business_profile: dict | None = None,
+    name: str | None = None,
+    notes: str | None = None,
+) -> dict:
+    clean_goal = (goal or "").strip()[:2000]
+    if not clean_goal:
+        raise ValueError("`goal` is required")
+
+    clean_channels = []
+    if isinstance(channels, list) and len(channels) > 0:
+        seen = set()
+        for ch in channels:
+            norm = _normalize_campaign_channel(ch)
+            if norm and norm not in seen:
+                seen.add(norm)
+                clean_channels.append(norm)
+    if not clean_channels:
+        clean_channels = ["instagram", "facebook"]
+
+    try:
+        num_posts = max(1, min(int(total_posts), 30))
+    except Exception:
+        num_posts = 5
+
+    # Compute campaign span in days
+    span_days = 6
+    if start_date and end_date:
+        try:
+            s_dt = datetime.fromisoformat(str(start_date).replace("Z", "+00:00"))
+            e_dt = datetime.fromisoformat(str(end_date).replace("Z", "+00:00"))
+            diff = (e_dt.date() - s_dt.date()).days
+            span_days = max(0, min(diff, 90))
+        except Exception:
+            span_days = 6
+
+    client, model_name, provider_name = _get_active_model_and_client()
+    if client:
+        try:
+            bp = business_profile or {}
+            profile_lines = []
+            if bp.get("businessType"):
+                profile_lines.append(f"Business type: {bp['businessType']}")
+            if bp.get("offer"):
+                profile_lines.append(f"Core offer: {bp['offer']}")
+            if bp.get("audience"):
+                profile_lines.append(f"Target audience: {bp['audience']}")
+            loc = bp.get("location") or {}
+            if isinstance(loc, dict):
+                loc_str = ", ".join(
+                    p for p in [loc.get("city"), loc.get("region"), loc.get("country")] if p
+                )
+                if loc_str:
+                    profile_lines.append(f"Location: {loc_str}")
+            profile_block = (
+                "\nBusiness context:\n- " + "\n- ".join(profile_lines)
+                if profile_lines
+                else ""
+            )
+            notes_block = f"\nAdditional notes: {notes.strip()[:500]}" if notes else ""
+            channel_rules = "\n".join(
+                f"- {ch}: {PLATFORM_CONSTRAINTS.get(ch, 'concise and platform-native')}"
+                for ch in clean_channels
+            )
+
+            system_prompt = (
+                "You are an expert social media strategist for small businesses. "
+                "Turn a business goal into a cohesive, multi-post, multi-channel "
+                "campaign calendar. "
+                "Respond with ONLY valid JSON matching this exact schema:\n"
+                "{\n"
+                '  "name": "Short memorable campaign title",\n'
+                '  "strategySummary": "2-3 sentence campaign arc and rationale",\n'
+                '  "contentPillars": ["Pillar 1", "Pillar 2", "Pillar 3"],\n'
+                '  "posts": [\n'
+                "    {\n"
+                '      "dayOffset": 0,\n'
+                '      "suggestedTime": "09:30",\n'
+                '      "channel": "instagram",\n'
+                '      "pillar": "Announcement & Hook",\n'
+                '      "title": "Short post title",\n'
+                '      "body": "Platform-native post copy ready to publish",\n'
+                '      "hashtags": ["#Tag1", "#Tag2"],\n'
+                '      "callToAction": "Clear next step"\n'
+                "    }\n"
+                "  ]\n"
+                "}\n"
+                "No markdown fences, no commentary outside the JSON."
+            )
+            user_prompt = (
+                f"Campaign goal: {clean_goal}\n"
+                f"Desired campaign name: {name or '(suggest a clear name)'}\n"
+                f"Channels to rotate across: {', '.join(clean_channels)}\n"
+                f"Total posts to plan: {num_posts}\n"
+                f"Campaign window: dayOffset 0 through {span_days} "
+                "(spread posts across the window)\n"
+                f"Tone: {tone}"
+                f"{profile_block}"
+                f"{notes_block}\n\n"
+                f"Channel guidelines:\n{channel_rules}"
+            )
+
+            res = client.chat.completions.create(
+                model=model_name,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                temperature=0.7,
+            )
+            raw_content = res.choices[0].message.content or ""
+            parsed = _extract_json_object(raw_content)
+
+            if parsed and isinstance(parsed.get("posts"), list) and len(parsed["posts"]) > 0:
+                normalized_posts = []
+                for idx, item in enumerate(parsed["posts"][:num_posts]):
+                    if not isinstance(item, dict):
+                        continue
+                    raw_body = str(item.get("body") or "").strip()
+                    if not raw_body:
+                        continue
+                    ch = _normalize_campaign_channel(item.get("channel"))
+                    if not ch or ch not in clean_channels:
+                        ch = clean_channels[idx % len(clean_channels)]
+
+                    try:
+                        day_offset = int(item.get("dayOffset", 0))
+                    except Exception:
+                        day_offset = (
+                            round(idx * span_days / max(1, num_posts - 1))
+                            if num_posts > 1
+                            else 0
+                        )
+                    day_offset = max(0, min(day_offset, span_days))
+
+                    default_time = DEFAULT_POST_TIMES[idx % len(DEFAULT_POST_TIMES)]
+                    suggested_time = str(item.get("suggestedTime") or default_time).strip()
+                    if not re.match(r"^\d{2}:\d{2}$", suggested_time):
+                        suggested_time = default_time
+
+                    body = _clamp_to_platform_limit(raw_body, ch)
+                    raw_tags = item.get("hashtags")
+                    if isinstance(raw_tags, list):
+                        hashtags = [
+                            t if str(t).startswith("#") else f"#{str(t).lstrip('#')}"
+                            for t in raw_tags
+                            if str(t).strip()
+                        ][:10]
+                    else:
+                        hashtags = re.findall(r"#\w+", body)
+
+                    default_pillar = CAMPAIGN_ARC_PHASES[idx % len(CAMPAIGN_ARC_PHASES)][0]
+                    pillar = str(item.get("pillar") or default_pillar).strip()[:80]
+                    title = str(item.get("title") or f"{pillar} ({ch.upper()})").strip()[:160]
+                    cta = str(item.get("callToAction") or "").strip()[:160]
+
+                    normalized_posts.append(
+                        {
+                            "dayOffset": day_offset,
+                            "suggestedTime": suggested_time,
+                            "channel": ch,
+                            "pillar": pillar,
+                            "title": title,
+                            "body": body,
+                            "hashtags": hashtags,
+                            "callToAction": cta,
+                        }
+                    )
+
+                if normalized_posts:
+                    raw_pillars = parsed.get("contentPillars")
+                    pillars = (
+                        [str(p).strip() for p in raw_pillars if str(p).strip()][:6]
+                        if isinstance(raw_pillars, list)
+                        else list(dict.fromkeys(p["pillar"] for p in normalized_posts))[:4]
+                    )
+                    resolved_name = name or parsed.get("name") or f"Campaign: {clean_goal[:48]}"
+                    return {
+                        "name": str(resolved_name).strip()[:120],
+                        "goal": clean_goal,
+                        "tone": tone,
+                        "strategySummary": str(
+                            parsed.get("strategySummary")
+                            or f"Multi-channel campaign designed to achieve: {clean_goal}."
+                        ).strip()[:1000],
+                        "contentPillars": pillars,
+                        "posts": normalized_posts,
+                        "provider": provider_name or "ai",
+                        "model": model_name or "ai",
+                    }
+        except Exception:
+            pass
+
+    return _build_fallback_campaign_plan(
+        goal=clean_goal,
+        channels=clean_channels,
+        span_days=span_days,
+        total_posts=num_posts,
+        tone=tone,
+        business_profile=business_profile,
+        name=name,
+    )
