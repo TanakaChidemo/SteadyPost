@@ -52,7 +52,7 @@ function Avatar({ accountName, className }) {
 }
 
 // A post rendered the way it would appear in the platform's feed. Shared by
-// the Live Feed Preview (the post being edited) and the Draft Feed View (saved
+// the Draft Live Feed View (the post being edited) and the Saved Drafts Feed (saved
 // drafts) so the two always look the same. `gbp` is the post's Google Business
 // options, as gbpPreview() in lib/draftFeed gives them.
 export function FeedPostPreview({

@@ -61,7 +61,7 @@ export function Sidebar() {
   const isConnected = (platform) => socialAccounts.some((a) => a.platform === platform);
 
   return (
-    <aside className="w-64 shrink-0 border-r border-slate-800/80 bg-slate-950/60 p-4 flex flex-col justify-between hidden md:flex min-h-[calc(100vh-4rem)]">
+    <aside className="w-64 shrink-0 border-r border-slate-800/80 bg-slate-950/60 p-4 flex flex-col justify-between hidden md:flex md:sticky md:top-16 md:self-start h-[calc(100vh-4rem)] overflow-y-auto">
       <div className="space-y-6">
         <div>
           <p className="px-3 text-[11px] font-semibold tracking-wider text-slate-500 uppercase">

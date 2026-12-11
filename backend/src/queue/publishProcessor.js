@@ -1,11 +1,11 @@
 const logger = require("../config/logger");
 const scheduledPostModel = require("../models/scheduledPost.model");
 const postModel = require("../models/post.model");
-const postMetricsModel = require("../models/postMetrics.model");
 const socialAccountModel = require("../models/socialAccount.model");
 const { getAdapter } = require("../services/publishers/adapterRegistry");
 const { enqueueMetricsJob, getMetricsQueue } = require("./jobQueue");
 const { isGbpListingVerified } = require("../utils/gbpValidation");
+const { recordMetrics } = require("../services/metricsRecorder");
 
 function normalizePlatformKey(platform) {
   const key = String(platform || "").toLowerCase().trim();
@@ -101,6 +101,19 @@ async function processPublishJob(job) {
     });
 
     const externalPostId = result.externalId || `ext_${platform}_${Date.now()}`;
+    const publishSimulated = Boolean(result.simulated || !result.externalId);
+
+    // The post's public address, for the Published post view (#29). A failed
+    // lookup doesn't fail the publish; the view fetches it again on demand.
+    let permalinkUrl = result.url || null;
+    if (!permalinkUrl && !publishSimulated && typeof adapter.getPermalink === "function") {
+      permalinkUrl = await adapter
+        .getPermalink({ externalPostId, account, platform })
+        .catch((err) => {
+          logger.warn({ postId, platform, err: err.message }, "Could not fetch permalink after publish");
+          return null;
+        });
+    }
 
     // 3. Update unified Post model
     await postModel
@@ -108,6 +121,8 @@ async function processPublishJob(job) {
         status: "published",
         publishedAt: new Date(),
         externalPostId,
+        permalinkUrl: permalinkUrl || null,
+        publishSimulated,
         errorMessage: null,
       })
       .catch((err) => {
@@ -133,16 +148,12 @@ async function processPublishJob(job) {
       });
 
       if (initialMetrics) {
-        await postMetricsModel.create({
-          postId,
-          reach: initialMetrics.reach || 0,
-          likes: initialMetrics.likes || 0,
-          comments: initialMetrics.comments || 0,
-          shares: initialMetrics.shares || 0,
-          clicks: initialMetrics.clicks || 0,
-          captureTime: new Date(),
-        });
-        logger.info({ postId, platform, initialMetrics }, "Collected resulting metrics for post");
+        const { metricsError } = await recordMetrics(postId, initialMetrics);
+        if (metricsError) {
+          logger.warn({ postId, platform, reason: metricsError.reason }, "Platform metrics unavailable");
+        } else {
+          logger.info({ postId, platform, initialMetrics }, "Collected resulting metrics for post");
+        }
       }
 
       const rawFollowUpDelay =
@@ -220,17 +231,13 @@ async function processMetricsJob(job) {
     const metrics = await adapter.getMetrics({ externalPostId, account, postId, platform });
 
     if (metrics) {
-      const recorded = await postMetricsModel.create({
-        postId,
-        reach: metrics.reach || 0,
-        likes: metrics.likes || 0,
-        comments: metrics.comments || 0,
-        shares: metrics.shares || 0,
-        clicks: metrics.clicks || 0,
-        captureTime: new Date(),
-      });
-      logger.info({ postId, recordedId: recorded.id }, "Periodic metrics snapshot collected");
-      return recorded;
+      const { snapshot, metricsError } = await recordMetrics(postId, metrics);
+      if (metricsError) {
+        logger.warn({ postId, reason: metricsError.reason }, "Platform metrics unavailable");
+        return null;
+      }
+      logger.info({ postId, recordedId: snapshot.id }, "Periodic metrics snapshot collected");
+      return snapshot;
     }
   } catch (err) {
     logger.warn({ postId, err: err.message }, "Metrics collection job failed");
