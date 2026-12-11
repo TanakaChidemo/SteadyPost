@@ -1,4 +1,4 @@
-// Pure helpers behind the Draft Feed View and the shared feed post preview.
+// Pure helpers behind the Saved Drafts Feed and the shared feed post preview.
 // Drafts are Post documents (status "draft"): text and media sit under
 // `content`, and the accounts a draft is meant for are `targetAccountIds`,
 // then `socialAccountId`, then any account on its `channel`.
@@ -101,6 +101,11 @@ export function feedPlatforms(drafts = [], socialAccounts = []) {
   return FEED_PLATFORMS.filter((p) => used.has(p));
 }
 
+/** Drafts that appear in no platform's feed, so they can still be listed. */
+export function draftsWithoutFeed(drafts = [], socialAccounts = []) {
+  return drafts.filter((d) => draftTargets(d, socialAccounts).length === 0);
+}
+
 /**
  * The drafts in one platform's feed, each with the account the preview shows
  * and every account the draft goes to there.
@@ -119,7 +124,7 @@ export function selectedOnPlatform(socialAccounts = [], selectedIds = [], platfo
 }
 
 /**
- * The account the Live Feed Preview shows for a platform: the one picked in
+ * The account the Draft Live Feed View shows for a platform: the one picked in
  * the destination list if it is still selected there, else the first selected
  * account on the platform, else any connected one on it.
  */

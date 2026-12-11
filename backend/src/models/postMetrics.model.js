@@ -11,6 +11,8 @@ const postMetricsSchema = new mongoose.Schema(
     comments: { type: Number, default: 0 },
     shares: { type: Number, default: 0 },
     clicks: { type: Number, default: 0 },
+    // Sandbox numbers from a simulated account, not the platform's.
+    simulated: { type: Boolean, default: false },
   },
   { versionKey: false }
 );

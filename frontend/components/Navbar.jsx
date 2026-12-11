@@ -2,6 +2,7 @@
 
 import React, { useEffect } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useAppStore } from "../lib/store";
 import { can } from "../lib/roles";
 import { SparklesIcon, PlusIcon, UsersIcon } from "./Icons";
@@ -11,6 +12,7 @@ import { OnboardingWizard } from "./OnboardingWizard";
 import { UserMenu } from "./UserMenu";
 
 export function Navbar() {
+  const onContentStudio = usePathname() === "/dashboard/content";
   const {
     user,
     setAuthModalOpen,
@@ -83,8 +85,9 @@ export function Navbar() {
           </button>
         )}
 
-        {/* Create Post Action (signed out, it asks you to sign in instead; viewers can't write posts) */}
-        {(!user || can(currentWorkspace, "post.write")) && (
+        {/* Create Post Action (signed out, it asks you to sign in instead; viewers can't write posts).
+            Hidden in the Content Studio, where it would only link to the page you're on. */}
+        {!onContentStudio && (!user || can(currentWorkspace, "post.write")) && (
         <Link
           href="/dashboard/content"
           onClick={(e) => {

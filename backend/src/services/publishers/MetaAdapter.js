@@ -10,6 +10,26 @@ function parseDataUrl(dataUrl) {
   return { mimeType, buffer: Buffer.from(base64, "base64") };
 }
 
+function graphFailure(message, body) {
+  const err = new Error(message);
+  err.graphError = body?.error || null;
+  return err;
+}
+
+/** A plain explanation of why Facebook wouldn't return a post's metrics. */
+function metricsUnavailableReason(graphError, fallbackMessage) {
+  const code = graphError?.code;
+  const message = String(graphError?.message || "");
+  if (code === 190) {
+    return "The Page's Facebook connection has expired. Reconnect it on the Social Accounts page.";
+  }
+  if (code === 10 || code === 200 || /permission/i.test(message)) {
+    const permission = /pages_read_user_content/.test(message) ? "the pages_read_user_content permission" : "more permissions";
+    return `Facebook won't share this post's metrics until the app has ${permission} (requested at sign-in, then approved in Meta's App Review).`;
+  }
+  return `Facebook didn't return metrics: ${(message || fallbackMessage || "unknown error").slice(0, 200)}`;
+}
+
 class MetaAdapter extends BaseAdapter {
   constructor(platform = "facebook") {
     super(platform);
@@ -203,6 +223,31 @@ class MetaAdapter extends BaseAdapter {
     };
   }
 
+  /**
+   * A published Facebook post's permalink. Feed posts have `permalink_url`;
+   * a single photo is published as a photo object, whose address is `link`.
+   */
+  async getPermalink({ externalPostId, account, platform }) {
+    const targetPlatform = platform || this.platform;
+    if (targetPlatform !== "facebook" || !externalPostId || !this.isLiveAccount(account)) {
+      return null;
+    }
+
+    for (const field of ["permalink_url", "link"]) {
+      const url = `${GRAPH_API_BASE}/${encodeURIComponent(externalPostId)}?fields=${field}&access_token=${encodeURIComponent(account.accessToken)}`;
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+        if (res.ok && typeof data[field] === "string" && data[field]) {
+          return data[field];
+        }
+      } catch (err) {
+        this.logger.warn({ err: err.message, externalPostId, field }, "Facebook permalink lookup failed");
+      }
+    }
+    return null;
+  }
+
   async getMetrics({ externalPostId, account, platform }) {
     const targetPlatform = platform || this.platform;
     const isLive = this.isLiveAccount(account);
@@ -226,7 +271,7 @@ class MetaAdapter extends BaseAdapter {
         const res = await fetch(url);
         const data = await res.json();
         if (!res.ok) {
-          throw new Error(`Facebook metrics fetch failed: ${JSON.stringify(data)}`);
+          throw graphFailure(`Facebook metrics fetch failed: ${JSON.stringify(data)}`, data);
         }
 
         const likes = data.likes?.summary?.total_count || 0;
@@ -254,7 +299,7 @@ class MetaAdapter extends BaseAdapter {
         const res = await fetch(url);
         const data = await res.json();
         if (!res.ok) {
-          throw new Error(`IG metrics fetch failed: ${JSON.stringify(data)}`);
+          throw graphFailure(`IG metrics fetch failed: ${JSON.stringify(data)}`, data);
         }
 
         const likes = data.like_count || 0;
@@ -265,18 +310,11 @@ class MetaAdapter extends BaseAdapter {
         return { reach, likes, comments, shares: 0, clicks, raw: data, simulated: false };
       }
     } catch (err) {
-      this.logger.warn({ err: err.message, externalPostId }, "Failed to fetch live Meta metrics, using fallback");
-      return {
-        reach: 10,
-        likes: 2,
-        comments: 0,
-        shares: 0,
-        clicks: 1,
-        simulated: true,
-      };
+      this.logger.warn({ err: err.message, externalPostId }, "Failed to fetch live Meta metrics");
+      return { unavailable: true, reason: metricsUnavailableReason(err.graphError, err.message) };
     }
 
-    return { reach: 0, likes: 0, comments: 0, shares: 0, clicks: 0, simulated: true };
+    return { unavailable: true, reason: `Metrics aren't supported for ${targetPlatform} yet.` };
   }
 }
 

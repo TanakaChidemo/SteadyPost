@@ -13,7 +13,6 @@ import {
   GoogleIcon,
   SparklesIcon,
   PlusIcon,
-  TrashIcon,
   SendIcon,
   CheckIcon,
   ClockIcon,
@@ -26,6 +25,7 @@ import { can } from "../lib/roles";
 import { SetupWalkthroughModal } from "./SetupWalkthroughModal";
 import { FeedPostPreview, PreviewDestinations } from "./FeedPostPreview";
 import { DraftFeedPanel } from "./DraftFeedPanel";
+import { PublishedPostPanel } from "./PublishedPostPanel";
 import { isVideoUrl, normalizePlatformId, previewAccountFor, selectedOnPlatform } from "../lib/draftFeed";
 
 const PLATFORMS = [
@@ -113,7 +113,6 @@ export function ContentStudio() {
     activeDraft,
     setActiveDraft,
     addToast,
-    setAiModalOpen,
     socialAccounts,
   } = useAppStore();
 
@@ -138,8 +137,16 @@ export function ContentStudio() {
   const [mediaUrls, setMediaUrls] = useState([]);
   const [uploading, setUploading] = useState(false);
   const [previewPlatform, setPreviewPlatform] = useState("instagram");
-  // The destination the Live Feed Preview shows, when its platform has several.
+  // The destination the Draft Live Feed View shows, when its platform has several.
   const [previewAccountId, setPreviewAccountId] = useState(null);
+  // A published post shown in place of the Draft Live Feed View (#29).
+  const [livePostId, setLivePostId] = useState(null);
+  const rightColumnRef = useRef(null);
+
+  function showLivePost(postId) {
+    setLivePostId(postId);
+    rightColumnRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
   const [previewMediaIndex, setPreviewMediaIndex] = useState(0);
   const [loading, setLoading] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -173,8 +180,6 @@ export function ContentStudio() {
   const [campaignFilter, setCampaignFilter] = useState("all");
   const [pendingDraftId, setPendingDraftId] = useState(null);
   const [postActionId, setPostActionId] = useState(null);
-  const [metricsByPost, setMetricsByPost] = useState({});
-  const [refreshingMetricsId, setRefreshingMetricsId] = useState(null);
 
   // Editor: the note sent with a post, and the post being revised after the
   // owner sent it back (changes requested or rejected).
@@ -365,6 +370,7 @@ export function ContentStudio() {
       const firstAccount = socialAccounts.find((a) => a.id === accountIds[0]);
       setPreviewPlatform(normalizePlatformId(firstAccount?.platform || activeDraft.channel));
       setPreviewAccountId(accountIds[0] ?? null);
+      setLivePostId(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeDraft, socialAccounts]);
@@ -376,7 +382,7 @@ export function ContentStudio() {
       setDrafts(items);
       // Deliberately not auto-selecting a saved draft here — the compose box
       // should start blank on load. Users open a saved draft explicitly by
-      // clicking it in the "Saved Drafts" list below.
+      // opening it from the Saved Drafts Feed.
     } catch (err) {
       // fallback
     }
@@ -386,7 +392,7 @@ export function ContentStudio() {
     setLoadingPosts(true);
     try {
       const items = await api.posts.list();
-      // Drafts are listed under Saved Drafts, not in the pipeline.
+      // Drafts are shown in the Saved Drafts Feed, not in the pipeline.
       setPipelinePosts(items.filter((p) => p.status !== "draft"));
     } catch (err) {
       // fallback
@@ -529,7 +535,7 @@ export function ContentStudio() {
       setIsWalkthroughOpen(true);
       return addToast(
         "error",
-        "Google Business Profile listing is unverified. Verification takes several business days. Opening Setup Walkthrough (#08, F27)..."
+        "Google Business Profile listing is unverified. Verification takes several business days. Opening the Setup Walkthrough..."
       );
     }
 
@@ -547,6 +553,7 @@ export function ContentStudio() {
 
     setPublishing(true);
     setPublishStage(scheduledIso ? "Scheduling…" : "Submitting…");
+    let keepLivePostId = null;
     try {
       // One publish path: every post is a business post published through
       // /posts/:id/publish-now, so it has approval history and metrics (F10).
@@ -575,8 +582,12 @@ export function ContentStudio() {
 
       if (immediateItems.length > 0) {
         setPublishStage("Publishing…");
+        // Show the post in the right column straight away; the panel waits
+        // for the platform to confirm it (#29).
+        showLivePost(immediateItems[0].postId);
         const results = await Promise.all(
           immediateItems.map(async (item) => ({
+            postId: item.postId,
             account: socialAccounts.find((a) => a.id === item.socialAccountId) || {
               displayName: item.platform,
             },
@@ -584,9 +595,10 @@ export function ContentStudio() {
           }))
         );
 
-        const succeeded = results
-          .filter((r) => r.result.status === "published")
-          .map((r) => r.account.displayName);
+        const published = results.filter((r) => r.result.status === "published");
+        const succeeded = published.map((r) => r.account.displayName);
+        // Keep showing a published post: the first one, if the one shown failed.
+        keepLivePostId = published[0]?.postId || immediateItems[0].postId;
         const failed = results.filter((r) => r.result.status !== "published");
 
         if (succeeded.length > 0) {
@@ -602,7 +614,8 @@ export function ContentStudio() {
         });
       }
 
-      handleCreateNew();
+      handleCreateNew({ keepLivePost: true });
+      if (keepLivePostId) setLivePostId(keepLivePostId);
       loadDrafts();
       loadPosts();
     } catch (err) {
@@ -617,6 +630,7 @@ export function ContentStudio() {
     setPostActionId(post.id);
     try {
       const res = await api.posts.publishNow(post.id);
+      if (res.status !== "scheduled") showLivePost(res.postId || post.id);
       if (res.status === "scheduled") {
         addToast("success", `Scheduled ${post.channel} post via queue`);
       } else {
@@ -740,6 +754,7 @@ export function ContentStudio() {
     if (post.socialAccountId) setSelectedAccountIds([post.socialAccountId]);
     setPreviewPlatform(normalizePlatformId(post.channel));
     setPreviewAccountId(post.socialAccountId || null);
+    setLivePostId(null);
     restoreSchedule(post.scheduledAt);
     restoreGbpOptions(post.aiMetadata?.gbpOptions);
     setApprovalNote("");
@@ -807,47 +822,7 @@ export function ContentStudio() {
     return socialAccounts.find((a) => a.id === post.socialAccountId)?.displayName || normalizePlatformId(post.channel);
   }
 
-  async function handleToggleMetrics(postId) {
-    if (metricsByPost[postId]) {
-      setMetricsByPost((prev) => {
-        const next = { ...prev };
-        delete next[postId];
-        return next;
-      });
-      return;
-    }
-    setRefreshingMetricsId(postId);
-    try {
-      const data = await api.posts.getMetrics(postId);
-      setMetricsByPost((prev) => ({ ...prev, [postId]: data }));
-    } catch (err) {
-      addToast("error", err.response?.data?.error || err.message || "Could not load metrics");
-    } finally {
-      setRefreshingMetricsId(null);
-    }
-  }
-
-  async function handleRefreshMetrics(postId) {
-    setRefreshingMetricsId(postId);
-    try {
-      const data = await api.posts.refreshMetrics(postId);
-      setMetricsByPost((prev) => ({
-        ...prev,
-        [postId]: {
-          ...(prev[postId] || {}),
-          postId,
-          latestMetrics: data.latestMetrics,
-        },
-      }));
-      addToast("success", "Collected fresh engagement metrics!");
-    } catch (err) {
-      addToast("error", err.response?.data?.error || err.message || "Could not refresh metrics");
-    } finally {
-      setRefreshingMetricsId(null);
-    }
-  }
-
-  function handleCreateNew() {
+  function handleCreateNew({ keepLivePost = false } = {}) {
     setActiveDraft(null);
     setRevisingPost(null);
     setApprovalNote("");
@@ -855,6 +830,7 @@ export function ContentStudio() {
     setBody("");
     setSelectedAccountIds(socialAccounts.map((a) => a.id));
     setPreviewAccountId(null);
+    if (!keepLivePost) setLivePostId(null);
     setMediaUrls([]);
     setPreviewMediaIndex(0);
     restoreSchedule(null);
@@ -922,7 +898,6 @@ export function ContentStudio() {
     previewAccountId
   );
 
-  const campaignNameById = Object.fromEntries(campaigns.map((c) => [c.id, c.name]));
   const visibleDrafts =
     campaignFilter === "all"
       ? drafts
@@ -970,49 +945,8 @@ export function ContentStudio() {
             </button>
           )}
 
-          {canWrite && (
-            <button
-              onClick={() => setAiModalOpen(true)}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-gradient-to-r from-purple-900/40 to-indigo-900/40 border border-purple-500/40 text-purple-200 hover:border-purple-400 text-xs font-semibold transition"
-            >
-              <SparklesIcon className="w-4 h-4 text-purple-400" />
-              <span>Write with AI</span>
-            </button>
-          )}
-
-          {canPublish ? (
-          <button
-            onClick={handlePublishNow}
-            disabled={loading || publishing}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-md gradient-brand text-white text-xs font-semibold hover:opacity-95 transition disabled:opacity-60 disabled:cursor-not-allowed"
-          >
-            {publishing ? (
-              <>
-                <SpinnerIcon className="w-4 h-4 animate-spin" />
-                <span>{publishStage || "Publishing…"}</span>
-              </>
-            ) : scheduleMode === "scheduled" ? (
-              <>
-                <ClockIcon className="w-4 h-4" />
-                <span>Schedule Post</span>
-              </>
-            ) : (
-              <>
-                <SendIcon className="w-4 h-4" />
-                <span>Publish Now</span>
-              </>
-            )}
-          </button>
-          ) : sendsForApproval ? (
-            <button
-              onClick={handleSubmitForApproval}
-              disabled={loading || submitting}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-md gradient-brand text-white text-xs font-semibold hover:opacity-95 transition disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              {submitting ? <SpinnerIcon className="w-4 h-4 animate-spin" /> : <SendIcon className="w-4 h-4" />}
-              <span>{submitting ? "Sending…" : revisingPost ? "Resubmit for Approval" : "Submit for Approval"}</span>
-            </button>
-          ) : (
+          {/* Write with AI is in the top bar; publishing is under the post copy. */}
+          {!canPublish && !sendsForApproval && (
             <span className="px-3 py-2 rounded-md bg-slate-900 border border-slate-800 text-xs text-slate-400">
               View only: viewers can see posts but not change them
             </span>
@@ -1022,8 +956,9 @@ export function ContentStudio() {
 
       {/* Main Studio Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left Column: Editor (7 cols). Read-only for viewers. */}
-        <fieldset disabled={!canWrite} className="lg:col-span-7 space-y-5 min-w-0">
+        {/* Left Column (7 cols): the editor, read-only for viewers, then the pipeline */}
+        <div className="lg:col-span-7 space-y-6 min-w-0">
+        <fieldset disabled={!canWrite} className="space-y-5 min-w-0">
           {/* Target Accounts Bar — one toggle per connected account, since a
               user can have more than one Page per platform */}
           <div className="p-4 rounded-lg bg-slate-900/80 border border-slate-800 space-y-2.5">
@@ -1046,7 +981,7 @@ export function ContentStudio() {
                 {canManageAccounts ? (
                   <>
                     <Link href="/dashboard/accounts?walkthrough=1" className="text-indigo-400 hover:text-indigo-300">
-                      Open Setup Walkthrough (#08, F27)
+                      Open Setup Walkthrough
                     </Link>
                     .
                   </>
@@ -1129,6 +1064,78 @@ export function ContentStudio() {
                 placeholder='Write your post here or click "Write with AI" to generate captions, hashtags, and variations...'
                 className="w-full px-4 py-3 rounded-md bg-slate-950 border border-slate-800 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 leading-relaxed font-sans"
               />
+
+              {/* Editor: a note to the owner, sent with the post */}
+              {sendsForApproval && (
+                <div className="pt-3 space-y-1.5">
+                  <label htmlFor="approval-note" className="block text-xs font-medium text-slate-400">
+                    Note to the owner (optional)
+                  </label>
+                  <textarea
+                    id="approval-note"
+                    rows={2}
+                    maxLength={1000}
+                    value={approvalNote}
+                    onChange={(e) => setApprovalNote(e.target.value)}
+                    placeholder="e.g. Could this go out Friday morning? I used the new menu photo."
+                    className="w-full px-3 py-2 rounded-md bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500"
+                  />
+                  <p className="text-[10px] text-slate-500">
+                    The owner approves it, rejects it, or sends it back with a comment. Nothing is published until they approve.
+                  </p>
+                </div>
+              )}
+
+              {/* Editor actions, right under the post copy */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-3">
+                <div className="flex items-center gap-2">
+                  {!revisingPost && (
+                    <button
+                      type="button"
+                      onClick={handleSaveDraft}
+                      disabled={loading || publishing}
+                      className="px-4 py-2 rounded-md bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition disabled:opacity-60 disabled:cursor-not-allowed"
+                    >
+                      {loading ? "Saving…" : "Save as Draft"}
+                    </button>
+                  )}
+                  {sendsForApproval && (
+                    <button
+                      type="button"
+                      onClick={handleSubmitForApproval}
+                      disabled={loading || submitting}
+                      className="px-4 py-2 rounded-md gradient-brand text-white text-xs font-semibold hover:opacity-95 transition disabled:opacity-60 disabled:cursor-not-allowed"
+                    >
+                      {submitting ? "Sending…" : revisingPost ? "Resubmit for Approval" : "Submit for Approval"}
+                    </button>
+                  )}
+                  {canPublish && !revisingPost && (
+                    <button
+                      type="button"
+                      onClick={handlePublishNow}
+                      disabled={loading || publishing}
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-md gradient-brand text-white text-xs font-semibold hover:opacity-95 transition disabled:opacity-60 disabled:cursor-not-allowed"
+                    >
+                      {publishing ? (
+                        <>
+                          <SpinnerIcon className="w-4 h-4 animate-spin" />
+                          <span>{publishStage || "Publishing…"}</span>
+                        </>
+                      ) : scheduleMode === "scheduled" ? (
+                        <>
+                          <ClockIcon className="w-4 h-4" />
+                          <span>Schedule Post</span>
+                        </>
+                      ) : (
+                        <>
+                          <SendIcon className="w-4 h-4" />
+                          <span>Publish Now</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
+              </div>
 
               {/* Guardrails Check Trigger & Audit Panel */}
               <div className="pt-2">
@@ -1273,17 +1280,19 @@ export function ContentStudio() {
                   <button
                     type="button"
                     onClick={() => setScheduleMode("immediate")}
+                    aria-pressed={scheduleMode === "immediate"}
                     className={`px-2.5 py-1 rounded text-[11px] font-semibold transition ${
                       scheduleMode === "immediate"
                         ? "bg-indigo-600 text-white"
                         : "text-slate-400 hover:text-slate-200"
                     }`}
                   >
-                    Publish Immediately
+                    Right away
                   </button>
                   <button
                     type="button"
                     onClick={() => setScheduleMode("scheduled")}
+                    aria-pressed={scheduleMode === "scheduled"}
                     className={`px-2.5 py-1 rounded text-[11px] font-semibold transition ${
                       scheduleMode === "scheduled"
                         ? "bg-indigo-600 text-white"
@@ -1298,7 +1307,7 @@ export function ContentStudio() {
               {scheduleMode === "scheduled" && (
                 <div>
                   <label className="block text-[11px] text-slate-400 mb-1">
-                    Scheduled Date &amp; Time (queued via BullMQ / job queue)
+                    Scheduled date &amp; time
                   </label>
                   <input
                     type="datetime-local"
@@ -1314,7 +1323,7 @@ export function ContentStudio() {
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-300">
                       <GoogleIcon className="w-3.5 h-3.5" />
-                      <span>Google Business Profile Local Post (#13) Options</span>
+                      <span>Google Business Profile post options</span>
                     </div>
                     <span className="text-[10px] text-slate-400">Search &amp; Maps</span>
                   </div>
@@ -1332,7 +1341,7 @@ export function ContentStudio() {
                         onClick={() => setIsWalkthroughOpen(true)}
                         className="px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-100 border border-amber-500/40 text-[11px] font-semibold transition shrink-0"
                       >
-                        Setup Walkthrough (#08, F27) →
+                        Setup Walkthrough →
                       </button>
                     </div>
                   )}
@@ -1488,61 +1497,303 @@ export function ContentStudio() {
               )}
             </div>
 
-            {/* Editor: a note to the owner, sent with the post */}
-            {sendsForApproval && (
-              <div className="pt-2 border-t border-slate-800 space-y-1.5">
-                <label htmlFor="approval-note" className="block text-xs font-medium text-slate-400">
-                  Note to the owner (optional)
-                </label>
-                <textarea
-                  id="approval-note"
-                  rows={2}
-                  maxLength={1000}
-                  value={approvalNote}
-                  onChange={(e) => setApprovalNote(e.target.value)}
-                  placeholder="e.g. Could this go out Friday morning? I used the new menu photo."
-                  className="w-full px-3 py-2 rounded-md bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500"
-                />
-                <p className="text-[10px] text-slate-500">
-                  The owner approves it, rejects it, or sends it back with a comment. Nothing is published until they approve.
-                </p>
-              </div>
-            )}
-
-            {/* Bottom Editor Actions */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
-              <div className="flex items-center gap-2">
-                {!revisingPost && (
-                  <button
-                    type="button"
-                    onClick={handleSaveDraft}
-                    disabled={loading || publishing}
-                    className="px-4 py-2 rounded-md bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition disabled:opacity-60 disabled:cursor-not-allowed"
-                  >
-                    {loading ? "Saving…" : "Save as Draft"}
-                  </button>
-                )}
-                {sendsForApproval && (
-                  <button
-                    type="button"
-                    onClick={handleSubmitForApproval}
-                    disabled={loading || submitting}
-                    className="px-4 py-2 rounded-md gradient-brand text-white text-xs font-semibold hover:opacity-95 transition disabled:opacity-60 disabled:cursor-not-allowed"
-                  >
-                    {submitting ? "Sending…" : revisingPost ? "Resubmit for Approval" : "Submit for Approval"}
-                  </button>
-                )}
-              </div>
-            </div>
           </div>
         </fieldset>
 
-        {/* Right Column: Live Feed Previews (5 cols) */}
-        <div className="lg:col-span-5 space-y-4">
+        {/* Publishing Pipeline: beside the right column, outside the fieldset so viewers can still open History */}
+        <div className="p-5 rounded-lg bg-slate-900/80 border border-slate-800 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
+            <div>
+              <h2 className="text-sm font-bold text-white flex items-center gap-2">
+                <BarChartIcon className="w-4 h-4 text-indigo-400" />
+                <span>Publishing Pipeline</span>
+              </h2>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                Approvals, scheduled posts and published posts across your channels.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {canPublish && approvedCount > 0 && (
+                <button
+                  type="button"
+                  onClick={handlePublishAllApproved}
+                  disabled={postActionId === "batch"}
+                  className="px-3.5 py-1.5 rounded-md gradient-brand text-white text-xs font-semibold hover:opacity-95 transition flex items-center gap-1.5 disabled:opacity-60"
+                >
+                  <SendIcon className="w-3.5 h-3.5" />
+                  <span>
+                    {postActionId === "batch"
+                      ? "Queuing…"
+                      : `Publish All Approved (${approvedCount})`}
+                  </span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={loadPosts}
+                disabled={loadingPosts}
+                className="px-3 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 transition flex items-center gap-1.5"
+              >
+                <RefreshIcon className={`w-3.5 h-3.5 ${loadingPosts ? "animate-spin" : ""}`} />
+                <span>Refresh</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Status Filter Pills */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { id: "all", label: "All" },
+              { id: "pending_approval", label: `Needs approval${pendingCount ? ` (${pendingCount})` : ""}` },
+              { id: "changes_requested", label: "Changes requested" },
+              { id: "rejected", label: "Rejected" },
+              { id: "approved", label: "Approved" },
+              { id: "scheduled", label: "Scheduled" },
+              { id: "published", label: "Published" },
+              { id: "failed", label: "Failed" },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setPipelineFilter(tab.id)}
+                className={`px-2.5 py-1 rounded text-[11px] font-semibold transition ${
+                  pipelineFilter === tab.id
+                    ? "bg-indigo-600 text-white"
+                    : "bg-slate-950 border border-slate-800 text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Campaign filter (#26): shared with the Saved Drafts Feed, shown here
+              too so a pipeline filtered by ?campaignId= says so. */}
+          {campaigns.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-[11px]">
+              <label htmlFor="pipeline-campaign-filter" className="text-slate-400">
+                Campaign
+              </label>
+              <select
+                id="pipeline-campaign-filter"
+                value={campaignFilter}
+                onChange={(e) => setCampaignFilter(e.target.value)}
+                className="px-2 py-1 rounded bg-slate-950 border border-slate-800 text-slate-300 focus:outline-none focus:border-indigo-500 max-w-[220px]"
+              >
+                <option value="all">All campaigns</option>
+                {campaigns.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+              {campaignFilter !== "all" && (
+                <button
+                  type="button"
+                  onClick={() => setCampaignFilter("all")}
+                  className="text-indigo-400 hover:text-indigo-300 font-semibold"
+                >
+                  Show all
+                </button>
+              )}
+            </div>
+          )}
+
+          {filteredPipelinePosts.length === 0 ? (
+            <div className="py-8 text-center text-xs text-slate-500 border border-dashed border-slate-800 rounded-md">
+              No posts match these filters. Posts sent for approval, scheduled or published appear here.
+            </div>
+          ) : (
+            <div className="space-y-3 max-h-[28rem] overflow-y-auto pr-1">
+              {filteredPipelinePosts.map((post) => {
+                const normChannel = normalizePlatformId(post.channel);
+                const platformMeta = PLATFORMS.find((p) => p.id === normChannel);
+                const Icon = platformMeta?.icon || SparklesIcon;
+                const statusStyle =
+                  PIPELINE_STATUS_STYLES[post.status] || PIPELINE_STATUS_STYLES.draft;
+                const isBusy = postActionId === post.id;
+
+                return (
+                  <div
+                    key={post.id}
+                    className="p-3.5 rounded-md bg-slate-950 border border-slate-800 space-y-2.5 text-xs"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className={`p-1.5 rounded border ${platformMeta?.color || "border-slate-700 text-slate-300"}`}>
+                          <Icon className="w-3.5 h-3.5" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-white truncate">
+                              {post.content?.title || `${normChannel} Post`}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded border text-[10px] font-bold uppercase ${statusStyle}`}
+                            >
+                              {post.status.replace(/_/g, " ")}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                            <span className="text-slate-500">{accountName(post)} · </span>
+                            {post.content?.body}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        {sendsForApproval && REVISABLE.includes(post.status) && (
+                          <button
+                            type="button"
+                            onClick={() => handleRevise(post)}
+                            className="px-2.5 py-1 rounded bg-orange-600/20 hover:bg-orange-600/30 border border-orange-500/40 text-orange-200 font-semibold transition"
+                          >
+                            {post.status === "draft" ? "Edit & Submit" : "Revise"}
+                          </button>
+                        )}
+                        {(post.status === "approved" || post.status === "failed") && canPublish && (
+                          <button
+                            type="button"
+                            onClick={() => handlePublishPipelinePost(post)}
+                            disabled={isBusy}
+                            className="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition"
+                          >
+                            {isBusy
+                              ? "Queuing…"
+                              : post.status === "failed"
+                              ? "Retry Publish"
+                              : "Publish Now"}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleToggleHistory(post.id)}
+                          className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-semibold transition"
+                        >
+                          {historyByPost[post.id] ? "Hide History" : "History"}
+                        </button>
+                        {post.status === "published" && (
+                          <button
+                            type="button"
+                            onClick={() => showLivePost(post.id)}
+                            aria-pressed={livePostId === post.id}
+                            className="px-2.5 py-1 rounded bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/40 text-emerald-300 font-semibold transition"
+                          >
+                            View live post
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {post.lastApprovalEvent?.comment && (
+                      <div className="p-2 rounded bg-slate-900/70 border border-slate-800 text-[11px] text-slate-300">
+                        <span className="font-semibold text-slate-200">{post.lastApprovalEvent.actorName}</span>
+                        <span className="text-slate-500"> · {APPROVAL_STEP_WORDS[post.lastApprovalEvent.action]}: </span>
+                        &ldquo;{post.lastApprovalEvent.comment}&rdquo;
+                      </div>
+                    )}
+
+                    {historyByPost[post.id] && (
+                      <ol className="p-2.5 rounded bg-slate-900/70 border border-slate-800 space-y-1.5 text-[11px]">
+                        {historyByPost[post.id].length === 0 ? (
+                          <li className="text-slate-500">No approval steps yet.</li>
+                        ) : (
+                          historyByPost[post.id].map((event) => (
+                            <li key={event.id} className="text-slate-300">
+                              <span className="text-slate-500">{new Date(event.timestamp).toLocaleString()} · </span>
+                              <span className="font-semibold text-slate-200">{event.actorName}</span>{" "}
+                              {HISTORY_WORDS[event.action] || event.action}
+                              {event.comment && <>: &ldquo;{event.comment}&rdquo;</>}
+                            </li>
+                          ))
+                        )}
+                      </ol>
+                    )}
+
+                    {canReview && post.status === "pending_approval" && (
+                      <div className="p-2.5 rounded bg-amber-500/5 border border-amber-500/20 space-y-2">
+                        {post.aiMetadata?.guardrails && !post.aiMetadata.guardrails.passed && (
+                          <p className="text-[11px] text-rose-300">
+                            ⚠️ {post.aiMetadata.guardrails.violations?.length || 1} brand guardrail issue(s) flagged
+                          </p>
+                        )}
+                        <textarea
+                          rows={2}
+                          maxLength={1000}
+                          aria-label="Comment for the editor"
+                          value={reviewComments[post.id] || ""}
+                          onChange={(e) => setReviewComments((prev) => ({ ...prev, [post.id]: e.target.value }))}
+                          placeholder="Comment for the editor (needed to request changes)"
+                          className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-800 text-[11px] text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                        />
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleReview(post, "approve")}
+                            disabled={isBusy}
+                            className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition disabled:opacity-60"
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleReview(post, "request_changes")}
+                            disabled={isBusy}
+                            className="px-2.5 py-1 rounded bg-orange-600/20 hover:bg-orange-600/30 border border-orange-500/40 text-orange-200 font-semibold transition disabled:opacity-60"
+                          >
+                            Request changes
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleReview(post, "reject")}
+                            disabled={isBusy}
+                            className="px-2.5 py-1 rounded bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-200 font-semibold transition disabled:opacity-60"
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {post.scheduledAt && (
+                      <div className="text-[11px] text-sky-300 flex items-center gap-1.5">
+                        <ClockIcon className="w-3.5 h-3.5" />
+                        <span>Scheduled: {new Date(post.scheduledAt).toLocaleString()}</span>
+                      </div>
+                    )}
+
+                    {post.errorMessage && (
+                      <div className="p-2 rounded bg-rose-500/10 border border-rose-500/20 text-[11px] text-rose-300 break-words [overflow-wrap:anywhere]">
+                        {post.errorMessage}
+                      </div>
+                    )}
+
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+        </div>
+
+        {/* Right Column: Draft Live Feed View, or the published post (5 cols) */}
+        <div
+          ref={rightColumnRef}
+          className="lg:col-span-5 space-y-4 scroll-mt-24 lg:sticky lg:top-20 lg:self-start lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-1"
+        >
+          {livePostId ? (
+            <PublishedPostPanel
+              postId={livePostId}
+              socialAccounts={socialAccounts}
+              canRefreshMetrics={canWrite}
+              onClose={() => setLivePostId(null)}
+            />
+          ) : (
           <div className="p-4 rounded-lg bg-slate-900/80 border border-slate-800 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider shrink-0">
-                Live Feed Preview
+                Draft Live Feed View
               </span>
               {/* Preview platform selector */}
               <div className="flex flex-wrap items-center gap-1 p-0.5 rounded bg-slate-950 border border-slate-800">
@@ -1603,94 +1854,7 @@ export function ContentStudio() {
               onSelect={setPreviewAccountId}
             />
           </div>
-
-          {/* Drafts Repository List */}
-          <div className="p-4 rounded-lg bg-slate-900/80 border border-slate-800 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                Saved Drafts ({visibleDrafts.length})
-              </span>
-              {campaigns.length > 0 && (
-                <select
-                  value={campaignFilter}
-                  onChange={(e) => setCampaignFilter(e.target.value)}
-                  className="px-2 py-1 rounded bg-slate-950 border border-slate-800 text-[11px] text-slate-300 focus:outline-none focus:border-indigo-500 max-w-[170px]"
-                  title="Filter by campaign"
-                >
-                  <option value="all">All campaigns</option>
-                  {campaigns.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-            <div className="space-y-2 max-h-60 overflow-y-auto">
-              {visibleDrafts.length === 0 && (
-                <p className="text-[11px] text-slate-500">
-                  No drafts yet. Drafts saved by anyone on the team show up here.
-                </p>
-              )}
-              {visibleDrafts.map((d) => (
-                <div
-                  key={d.id}
-                  onClick={() => {
-                    setRevisingPost(null);
-                    setActiveDraft(d);
-                  }}
-                  className={`p-3 rounded-md border text-xs cursor-pointer transition flex items-center justify-between ${
-                    activeDraft?.id === d.id
-                      ? "bg-indigo-950/40 border-indigo-500/50 text-white"
-                      : "bg-slate-950 border-slate-800/80 text-slate-300 hover:border-slate-700"
-                  }`}
-                >
-                  <div className="truncate pr-2">
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-semibold truncate">{d.content?.title || "Untitled post"}</span>
-                      {d.campaignId && campaignNameById[d.campaignId] && (
-                        <span className="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 text-[9px] font-semibold shrink-0 max-w-[110px] truncate">
-                          {campaignNameById[d.campaignId]}
-                        </span>
-                      )}
-                      {d.aiMetadata?.guardrails && (
-                        <span
-                          className={`px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0 ${
-                            d.aiMetadata.guardrails.passed
-                              ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
-                              : "bg-rose-500/15 text-rose-300 border border-rose-500/30"
-                          }`}
-                          title={
-                            d.aiMetadata.guardrails.passed
-                              ? `Guardrails passed (${d.aiMetadata.guardrails.score}/100)`
-                              : `${d.aiMetadata.guardrails.violations?.length || 1} guardrail violation(s) flagged`
-                          }
-                        >
-                          {d.aiMetadata.guardrails.passed ? "✓ Safe" : "⚠️ Flagged"}
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-[10px] text-slate-500 truncate mt-0.5">
-                      {d.authorName && <span className="text-slate-400">{d.authorName} · </span>}
-                      {d.content?.body}
-                    </div>
-                  </div>
-                  {(canDeleteAny || (canWrite && d.authorId === user.id)) && (
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleDeleteDraft(d.id);
-                      }}
-                      className="text-slate-500 hover:text-rose-400 p-1"
-                      title="Delete Draft"
-                    >
-                      <TrashIcon className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
+          )}
 
           {/* Saved drafts as they would appear in each platform's feed */}
           <DraftFeedPanel
@@ -1701,280 +1865,13 @@ export function ContentStudio() {
               setRevisingPost(null);
               setActiveDraft(d);
             }}
+            onDeleteDraft={(d) => handleDeleteDraft(d.id)}
+            canDelete={(d) => canDeleteAny || (canWrite && d.authorId === user?.id)}
+            campaigns={campaigns}
+            campaignFilter={campaignFilter}
+            onCampaignFilterChange={setCampaignFilter}
           />
         </div>
-      </div>
-
-      {/* Publishing Pipeline, Approvals & Post Metrics (#10) */}
-      <div className="p-5 rounded-lg bg-slate-900/80 border border-slate-800 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
-          <div>
-            <h2 className="text-sm font-bold text-white flex items-center gap-2">
-              <BarChartIcon className="w-4 h-4 text-indigo-400" />
-              <span>Publishing Pipeline &amp; Engagement Metrics (#10)</span>
-            </h2>
-            <p className="text-[11px] text-slate-400 mt-0.5">
-              Track approvals, scheduled queue jobs, retries, and collected metrics across every connected channel.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {canPublish && approvedCount > 0 && (
-              <button
-                type="button"
-                onClick={handlePublishAllApproved}
-                disabled={postActionId === "batch"}
-                className="px-3.5 py-1.5 rounded-md gradient-brand text-white text-xs font-semibold hover:opacity-95 transition flex items-center gap-1.5 disabled:opacity-60"
-              >
-                <SendIcon className="w-3.5 h-3.5" />
-                <span>
-                  {postActionId === "batch"
-                    ? "Queuing…"
-                    : `Publish All Approved (${approvedCount})`}
-                </span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={loadPosts}
-              disabled={loadingPosts}
-              className="px-3 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 transition flex items-center gap-1.5"
-            >
-              <RefreshIcon className={`w-3.5 h-3.5 ${loadingPosts ? "animate-spin" : ""}`} />
-              <span>Refresh</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Status Filter Pills */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          {[
-            { id: "all", label: "All" },
-            { id: "pending_approval", label: `Needs approval${pendingCount ? ` (${pendingCount})` : ""}` },
-            { id: "changes_requested", label: "Changes requested" },
-            { id: "rejected", label: "Rejected" },
-            { id: "approved", label: "Approved" },
-            { id: "scheduled", label: "Scheduled" },
-            { id: "published", label: "Published" },
-            { id: "failed", label: "Failed" },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setPipelineFilter(tab.id)}
-              className={`px-2.5 py-1 rounded text-[11px] font-semibold transition ${
-                pipelineFilter === tab.id
-                  ? "bg-indigo-600 text-white"
-                  : "bg-slate-950 border border-slate-800 text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        {filteredPipelinePosts.length === 0 ? (
-          <div className="py-8 text-center text-xs text-slate-500 border border-dashed border-slate-800 rounded-md">
-            No pipeline posts match this filter. Posts approved for publishing appear here with live queue tracking and engagement metrics.
-          </div>
-        ) : (
-          <div className="space-y-3 max-h-[28rem] overflow-y-auto pr-1">
-            {filteredPipelinePosts.map((post) => {
-              const normChannel = normalizePlatformId(post.channel);
-              const platformMeta = PLATFORMS.find((p) => p.id === normChannel);
-              const Icon = platformMeta?.icon || SparklesIcon;
-              const statusStyle =
-                PIPELINE_STATUS_STYLES[post.status] || PIPELINE_STATUS_STYLES.draft;
-              const isBusy = postActionId === post.id;
-              const metricsData = metricsByPost[post.id];
-              const latestMetrics = metricsData?.latestMetrics;
-
-              return (
-                <div
-                  key={post.id}
-                  className="p-3.5 rounded-md bg-slate-950 border border-slate-800 space-y-2.5 text-xs"
-                >
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className={`p-1.5 rounded border ${platformMeta?.color || "border-slate-700 text-slate-300"}`}>
-                        <Icon className="w-3.5 h-3.5" />
-                      </span>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-white truncate">
-                            {post.content?.title || `${normChannel} Post`}
-                          </span>
-                          <span
-                            className={`px-2 py-0.5 rounded border text-[10px] font-bold uppercase ${statusStyle}`}
-                          >
-                            {post.status.replace(/_/g, " ")}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-slate-400 truncate mt-0.5">
-                          <span className="text-slate-500">{accountName(post)} · </span>
-                          {post.content?.body}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                      {sendsForApproval && REVISABLE.includes(post.status) && (
-                        <button
-                          type="button"
-                          onClick={() => handleRevise(post)}
-                          className="px-2.5 py-1 rounded bg-orange-600/20 hover:bg-orange-600/30 border border-orange-500/40 text-orange-200 font-semibold transition"
-                        >
-                          {post.status === "draft" ? "Edit & Submit" : "Revise"}
-                        </button>
-                      )}
-                      {(post.status === "approved" || post.status === "failed") && canPublish && (
-                        <button
-                          type="button"
-                          onClick={() => handlePublishPipelinePost(post)}
-                          disabled={isBusy}
-                          className="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition"
-                        >
-                          {isBusy
-                            ? "Queuing…"
-                            : post.status === "failed"
-                            ? "Retry Publish"
-                            : "Publish Now"}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => handleToggleHistory(post.id)}
-                        className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-semibold transition"
-                      >
-                        {historyByPost[post.id] ? "Hide History" : "History"}
-                      </button>
-                      {post.status === "published" && (
-                        <button
-                          type="button"
-                          onClick={() => handleToggleMetrics(post.id)}
-                          disabled={refreshingMetricsId === post.id}
-                          className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-indigo-300 font-semibold transition flex items-center gap-1"
-                        >
-                          <BarChartIcon className="w-3 h-3" />
-                          <span>{metricsData ? "Hide Metrics" : "Metrics"}</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {post.lastApprovalEvent?.comment && (
-                    <div className="p-2 rounded bg-slate-900/70 border border-slate-800 text-[11px] text-slate-300">
-                      <span className="font-semibold text-slate-200">{post.lastApprovalEvent.actorName}</span>
-                      <span className="text-slate-500"> · {APPROVAL_STEP_WORDS[post.lastApprovalEvent.action]}: </span>
-                      &ldquo;{post.lastApprovalEvent.comment}&rdquo;
-                    </div>
-                  )}
-
-                  {historyByPost[post.id] && (
-                    <ol className="p-2.5 rounded bg-slate-900/70 border border-slate-800 space-y-1.5 text-[11px]">
-                      {historyByPost[post.id].length === 0 ? (
-                        <li className="text-slate-500">No approval steps yet.</li>
-                      ) : (
-                        historyByPost[post.id].map((event) => (
-                          <li key={event.id} className="text-slate-300">
-                            <span className="text-slate-500">{new Date(event.timestamp).toLocaleString()} · </span>
-                            <span className="font-semibold text-slate-200">{event.actorName}</span>{" "}
-                            {HISTORY_WORDS[event.action] || event.action}
-                            {event.comment && <>: &ldquo;{event.comment}&rdquo;</>}
-                          </li>
-                        ))
-                      )}
-                    </ol>
-                  )}
-
-                  {canReview && post.status === "pending_approval" && (
-                    <div className="p-2.5 rounded bg-amber-500/5 border border-amber-500/20 space-y-2">
-                      {post.aiMetadata?.guardrails && !post.aiMetadata.guardrails.passed && (
-                        <p className="text-[11px] text-rose-300">
-                          ⚠️ {post.aiMetadata.guardrails.violations?.length || 1} brand guardrail issue(s) flagged
-                        </p>
-                      )}
-                      <textarea
-                        rows={2}
-                        maxLength={1000}
-                        aria-label="Comment for the editor"
-                        value={reviewComments[post.id] || ""}
-                        onChange={(e) => setReviewComments((prev) => ({ ...prev, [post.id]: e.target.value }))}
-                        placeholder="Comment for the editor (needed to request changes)"
-                        className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-800 text-[11px] text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
-                      />
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleReview(post, "approve")}
-                          disabled={isBusy}
-                          className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition disabled:opacity-60"
-                        >
-                          Approve
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleReview(post, "request_changes")}
-                          disabled={isBusy}
-                          className="px-2.5 py-1 rounded bg-orange-600/20 hover:bg-orange-600/30 border border-orange-500/40 text-orange-200 font-semibold transition disabled:opacity-60"
-                        >
-                          Request changes
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleReview(post, "reject")}
-                          disabled={isBusy}
-                          className="px-2.5 py-1 rounded bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-200 font-semibold transition disabled:opacity-60"
-                        >
-                          Reject
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {post.scheduledAt && (
-                    <div className="text-[11px] text-sky-300 flex items-center gap-1.5">
-                      <ClockIcon className="w-3.5 h-3.5" />
-                      <span>Scheduled: {new Date(post.scheduledAt).toLocaleString()}</span>
-                    </div>
-                  )}
-
-                  {post.errorMessage && (
-                    <div className="p-2 rounded bg-rose-500/10 border border-rose-500/20 text-[11px] text-rose-300">
-                      {post.errorMessage}
-                    </div>
-                  )}
-
-                  {metricsData && (
-                    <div className="p-3 rounded bg-slate-900/70 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      {latestMetrics ? (
-                        <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-300 font-mono">
-                          <span>👁️ Reach: <strong className="text-white">{latestMetrics.reach}</strong></span>
-                          <span>❤️ Likes: <strong className="text-white">{latestMetrics.likes}</strong></span>
-                          <span>💬 Comments: <strong className="text-white">{latestMetrics.comments}</strong></span>
-                          <span>🔁 Shares: <strong className="text-white">{latestMetrics.shares}</strong></span>
-                          <span>🔗 Clicks: <strong className="text-white">{latestMetrics.clicks}</strong></span>
-                        </div>
-                      ) : (
-                        <span className="text-[11px] text-slate-400">
-                          No metrics snapshot captured yet — click Collect Metrics to query the channel adapter.
-                        </span>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => handleRefreshMetrics(post.id)}
-                        disabled={refreshingMetricsId === post.id}
-                        className="px-2.5 py-1 rounded bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-indigo-300 font-semibold transition self-start sm:self-auto"
-                      >
-                        {refreshingMetricsId === post.id ? "Collecting…" : "Collect Fresh Metrics"}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
       </div>
 
       {/* AI Assistant Modal */}
