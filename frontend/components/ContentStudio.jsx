@@ -26,6 +26,7 @@ import { SetupWalkthroughModal } from "./SetupWalkthroughModal";
 import { FeedPostPreview, PreviewDestinations } from "./FeedPostPreview";
 import { DraftFeedPanel } from "./DraftFeedPanel";
 import { PublishedPostPanel } from "./PublishedPostPanel";
+import { PipelinePostPreview } from "./PipelinePostPreview";
 import { isVideoUrl, normalizePlatformId, previewAccountFor, selectedOnPlatform } from "../lib/draftFeed";
 
 const PLATFORMS = [
@@ -176,6 +177,9 @@ export function ContentStudio() {
   const [pipelinePosts, setPipelinePosts] = useState([]);
   const [loadingPosts, setLoadingPosts] = useState(false);
   const [pipelineFilter, setPipelineFilter] = useState("all");
+  // Which pipeline posts show their full preview. Unset means the default:
+  // open for posts waiting for approval, so the owner sees what they review.
+  const [previewByPost, setPreviewByPost] = useState({});
   const [campaigns, setCampaigns] = useState([]);
   const [campaignFilter, setCampaignFilter] = useState("all");
   const [pendingDraftId, setPendingDraftId] = useState(null);
@@ -1605,7 +1609,7 @@ export function ContentStudio() {
               No posts match these filters. Posts sent for approval, scheduled or published appear here.
             </div>
           ) : (
-            <div className="space-y-3 max-h-[28rem] overflow-y-auto pr-1">
+            <div className="space-y-3 max-h-[48rem] overflow-y-auto pr-1">
               {filteredPipelinePosts.map((post) => {
                 const normChannel = normalizePlatformId(post.channel);
                 const platformMeta = PLATFORMS.find((p) => p.id === normChannel);
@@ -1613,6 +1617,7 @@ export function ContentStudio() {
                 const statusStyle =
                   PIPELINE_STATUS_STYLES[post.status] || PIPELINE_STATUS_STYLES.draft;
                 const isBusy = postActionId === post.id;
+                const previewOpen = previewByPost[post.id] ?? post.status === "pending_approval";
 
                 return (
                   <div
@@ -1636,8 +1641,8 @@ export function ContentStudio() {
                             </span>
                           </div>
                           <p className="text-[11px] text-slate-400 truncate mt-0.5">
-                            <span className="text-slate-500">{accountName(post)} · </span>
-                            {post.content?.body}
+                            <span className="text-slate-500">{accountName(post)}</span>
+                            {!previewOpen && <> · {post.content?.body}</>}
                           </p>
                         </div>
                       </div>
@@ -1668,6 +1673,14 @@ export function ContentStudio() {
                         )}
                         <button
                           type="button"
+                          onClick={() => setPreviewByPost((prev) => ({ ...prev, [post.id]: !previewOpen }))}
+                          aria-expanded={previewOpen}
+                          className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-semibold transition"
+                        >
+                          {previewOpen ? "Hide post" : "Show post"}
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => handleToggleHistory(post.id)}
                           className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-semibold transition"
                         >
@@ -1685,6 +1698,8 @@ export function ContentStudio() {
                         )}
                       </div>
                     </div>
+
+                    {previewOpen && <PipelinePostPreview post={post} accountName={accountName(post)} />}
 
                     {post.lastApprovalEvent?.comment && (
                       <div className="p-2 rounded bg-slate-900/70 border border-slate-800 text-[11px] text-slate-300">
