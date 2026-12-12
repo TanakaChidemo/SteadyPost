@@ -26,6 +26,8 @@ import { SetupWalkthroughModal } from "./SetupWalkthroughModal";
 import { FeedPostPreview, PreviewDestinations } from "./FeedPostPreview";
 import { DraftFeedPanel } from "./DraftFeedPanel";
 import { PublishedPostPanel } from "./PublishedPostPanel";
+import { PipelinePostPreview } from "./PipelinePostPreview";
+import { GuardrailsAuditCard } from "./GuardrailsAuditCard";
 import { isVideoUrl, normalizePlatformId, previewAccountFor, selectedOnPlatform } from "../lib/draftFeed";
 
 const PLATFORMS = [
@@ -176,6 +178,14 @@ export function ContentStudio() {
   const [pipelinePosts, setPipelinePosts] = useState([]);
   const [loadingPosts, setLoadingPosts] = useState(false);
   const [pipelineFilter, setPipelineFilter] = useState("all");
+  // Which pipeline posts show their full preview. Unset means the default:
+  // open for posts waiting for approval, so the owner sees what they review.
+  const [previewByPost, setPreviewByPost] = useState({});
+  // Guardrails report per pipeline post: which are open, and fresh re-checks
+  // (shown here only; the post keeps the report saved when it was sent).
+  const [guardrailsOpenByPost, setGuardrailsOpenByPost] = useState({});
+  const [recheckedGuardrails, setRecheckedGuardrails] = useState({});
+  const [recheckingGuardrailsId, setRecheckingGuardrailsId] = useState(null);
   const [campaigns, setCampaigns] = useState([]);
   const [campaignFilter, setCampaignFilter] = useState("all");
   const [pendingDraftId, setPendingDraftId] = useState(null);
@@ -190,6 +200,23 @@ export function ContentStudio() {
   const [reviewComments, setReviewComments] = useState({});
   // Each open post history (the audit trail of who did what), by post id.
   const [historyByPost, setHistoryByPost] = useState({});
+
+  // Runs the guardrails again on a pipeline post's current text.
+  async function handleRecheckPostGuardrails(post) {
+    setRecheckingGuardrailsId(post.id);
+    try {
+      const report = await api.guardrails.checkDraft({
+        content: post.content?.body || "",
+        channel: normalizePlatformId(post.channel),
+        hashtags: post.content?.hashtags || [],
+      });
+      setRecheckedGuardrails((prev) => ({ ...prev, [post.id]: report }));
+    } catch (err) {
+      addToast("error", err.response?.data?.error || err.message || "Could not check guardrails");
+    } finally {
+      setRecheckingGuardrailsId(null);
+    }
+  }
 
   async function handleCheckGuardrails() {
     if (!body.trim()) {
@@ -1605,7 +1632,7 @@ export function ContentStudio() {
               No posts match these filters. Posts sent for approval, scheduled or published appear here.
             </div>
           ) : (
-            <div className="space-y-3 max-h-[28rem] overflow-y-auto pr-1">
+            <div className="space-y-3 max-h-[48rem] overflow-y-auto pr-1">
               {filteredPipelinePosts.map((post) => {
                 const normChannel = normalizePlatformId(post.channel);
                 const platformMeta = PLATFORMS.find((p) => p.id === normChannel);
@@ -1613,6 +1640,9 @@ export function ContentStudio() {
                 const statusStyle =
                   PIPELINE_STATUS_STYLES[post.status] || PIPELINE_STATUS_STYLES.draft;
                 const isBusy = postActionId === post.id;
+                const previewOpen = previewByPost[post.id] ?? post.status === "pending_approval";
+                const guardrails = recheckedGuardrails[post.id] || post.aiMetadata?.guardrails;
+                const guardrailsOpen = Boolean(guardrailsOpenByPost[post.id]);
 
                 return (
                   <div
@@ -1636,8 +1666,8 @@ export function ContentStudio() {
                             </span>
                           </div>
                           <p className="text-[11px] text-slate-400 truncate mt-0.5">
-                            <span className="text-slate-500">{accountName(post)} · </span>
-                            {post.content?.body}
+                            <span className="text-slate-500">{accountName(post)}</span>
+                            {!previewOpen && <> · {post.content?.body}</>}
                           </p>
                         </div>
                       </div>
@@ -1668,6 +1698,14 @@ export function ContentStudio() {
                         )}
                         <button
                           type="button"
+                          onClick={() => setPreviewByPost((prev) => ({ ...prev, [post.id]: !previewOpen }))}
+                          aria-expanded={previewOpen}
+                          className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-semibold transition"
+                        >
+                          {previewOpen ? "Hide post" : "Show post"}
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => handleToggleHistory(post.id)}
                           className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-semibold transition"
                         >
@@ -1685,6 +1723,31 @@ export function ContentStudio() {
                         )}
                       </div>
                     </div>
+
+                    {previewOpen && <PipelinePostPreview post={post} accountName={accountName(post)} />}
+
+                    {guardrails && (!guardrails.passed || guardrailsOpen) && (
+                      <button
+                        type="button"
+                        onClick={() => setGuardrailsOpenByPost((prev) => ({ ...prev, [post.id]: !guardrailsOpen }))}
+                        aria-expanded={guardrailsOpen}
+                        className={`text-[11px] font-semibold hover:underline ${
+                          guardrails.passed ? "text-emerald-300" : "text-rose-300"
+                        }`}
+                      >
+                        {guardrails.passed
+                          ? "✓ Brand guardrails passed"
+                          : `⚠️ ${guardrails.violations?.length || 1} brand guardrail issue(s) flagged`}
+                        {guardrailsOpen ? " · Hide details" : " · Show details"}
+                      </button>
+                    )}
+                    {guardrails && guardrailsOpen && (
+                      <GuardrailsAuditCard
+                        report={guardrails}
+                        loading={recheckingGuardrailsId === post.id}
+                        onReaudit={() => handleRecheckPostGuardrails(post)}
+                      />
+                    )}
 
                     {post.lastApprovalEvent?.comment && (
                       <div className="p-2 rounded bg-slate-900/70 border border-slate-800 text-[11px] text-slate-300">
@@ -1713,11 +1776,6 @@ export function ContentStudio() {
 
                     {canReview && post.status === "pending_approval" && (
                       <div className="p-2.5 rounded bg-amber-500/5 border border-amber-500/20 space-y-2">
-                        {post.aiMetadata?.guardrails && !post.aiMetadata.guardrails.passed && (
-                          <p className="text-[11px] text-rose-300">
-                            ⚠️ {post.aiMetadata.guardrails.violations?.length || 1} brand guardrail issue(s) flagged
-                          </p>
-                        )}
                         <textarea
                           rows={2}
                           maxLength={1000}
