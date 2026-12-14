@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import { useAppStore } from "../lib/store";
 import { api } from "../lib/apiClient";
 import { can } from "../lib/roles";
-import { normaliseWebsiteUrl, websiteInputProps } from "../lib/websiteUrl";
+import { SOCIAL_PROFILE_MESSAGE, isSocialProfileUrl, normaliseWebsiteUrl, websiteInputProps } from "../lib/websiteUrl";
 import {
   CHANNELS,
   EMPTY_LOCATION,
@@ -184,6 +184,10 @@ export function BusinessProfileModal() {
 
   async function handleSave(e) {
     if (e) e.preventDefault();
+    if (isSocialProfileUrl(websiteUrl)) {
+      addToast("error", SOCIAL_PROFILE_MESSAGE);
+      return;
+    }
 
     try {
       setSaving(true);
@@ -373,8 +377,12 @@ export function BusinessProfileModal() {
                     placeholder="e.g. mybusiness.com"
                     value={websiteUrl}
                     onChange={(e) => setWebsiteUrl(e.target.value)}
+                    aria-invalid={isSocialProfileUrl(websiteUrl)}
                     className={inputClass}
                   />
+                  {isSocialProfileUrl(websiteUrl) && (
+                    <p className="mt-1 text-[11px] text-rose-300">{SOCIAL_PROFILE_MESSAGE}</p>
+                  )}
                 </Field>
 
                 <Field label="Core Offer / Value Proposition">
