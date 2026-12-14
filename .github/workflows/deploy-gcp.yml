@@ -23,12 +23,13 @@ jobs:
       - name: Check GCP secrets configuration
         id: check-secrets
         env:
-          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+          GCP_WIF_PROVIDER: ${{ secrets.GCP_WIF_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ secrets.GCP_SERVICE_ACCOUNT }}
         run: |
-          if [ -n "$GCP_PROJECT_ID" ] && [ -n "$GCP_SA_KEY" ]; then
+          if [ -n "$GCP_PROJECT_ID" ] && [ -n "$GCP_WIF_PROVIDER" ] && [ -n "$GCP_SERVICE_ACCOUNT" ]; then
             echo "configured=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::Skipping GCP Cloud Run deployment because GCP_PROJECT_ID or GCP_SA_KEY secrets are not configured."
+            echo "::notice::Skipping GCP Cloud Run deployment because GCP_PROJECT_ID, GCP_WIF_PROVIDER, or GCP_SERVICE_ACCOUNT secrets are not configured."
             echo "configured=false" >> "$GITHUB_OUTPUT"
           fi
 
@@ -40,7 +41,8 @@ jobs:
         if: steps.check-secrets.outputs.configured == 'true'
         uses: google-github-actions/auth@v2
         with:
-          credentials_json: ${{ secrets.GCP_SA_KEY }}
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
 
       - name: Set up Cloud SDK
         if: steps.check-secrets.outputs.configured == 'true'

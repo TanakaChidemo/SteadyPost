@@ -65,13 +65,18 @@ To make scheduled post queues durable across container restarts without changing
 
 ## 5. Automated CI/CD via GitHub Actions
 
-[`.github/workflows/deploy-gcp.yml`](../.github/workflows/deploy-gcp.yml) automatically builds and deploys all three services to Cloud Run on pushes to `main` (or via manual **Run workflow** dispatch) once you add these Repository Secrets in GitHub (`Settings -> Secrets and variables -> Actions`):
+[`.github/workflows/deploy-gcp.yml`](../.github/workflows/deploy-gcp.yml) automatically builds and deploys all three services to Cloud Run on pushes to `main` (or via manual **Run workflow** dispatch) using keyless **Workload Identity Federation (OIDC)**.
+
+Add these Repository Secrets in GitHub (`Settings -> Secrets and variables -> Actions`):
 
 - `GCP_PROJECT_ID`: Your Google Cloud project ID
-- `GCP_SA_KEY`: JSON key for a GCP Service Account with roles:
-  - `Cloud Run Admin`
-  - `Artifact Registry Writer`
-  - `Service Account User`
+- `GCP_WIF_PROVIDER`: Full Workload Identity Provider resource name (`projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/github-pool/providers/github-provider`)
+- `GCP_SERVICE_ACCOUNT`: Service account email (`github-deployer@<PROJECT_ID>.iam.gserviceaccount.com`) with roles:
+  - `Cloud Run Admin` (`roles/run.admin`)
+  - `Artifact Registry Writer` (`roles/artifactregistry.writer`)
+  - `Service Account User` (`roles/iam.serviceAccountUser`)
+  - `Browser` (`roles/browser`, for reading project number)
+  - `Workload Identity User` (`roles/iam.workloadIdentityUser`) bound to your GitHub repo principalSet
 - `MONGODB_URI`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`
 - `GROQ_API_KEY` (and/or `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `OPENAI_API_KEY`)
 - Optional: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `META_APP_ID`, `META_APP_SECRET`, `META_LOGIN_CONFIG_ID`, `REDIS_URL`
