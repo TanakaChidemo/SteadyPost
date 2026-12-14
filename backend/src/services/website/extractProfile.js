@@ -369,12 +369,29 @@ function readFeedUrl($, baseUrl) {
  * Field names line up with BusinessProfile (#04) so the website connection
  * (#03.1) can map them across directly.
  */
+// The page's language, from <html lang> or a content-language meta tag, as a
+// lower-case tag such as "en-gb". Null when the page doesn't say.
+function readLanguage($) {
+  const lang =
+    $("html").first().attr("lang") ||
+    $('meta[http-equiv="content-language" i]').first().attr("content") ||
+    "";
+  const tag = String(lang).split(",")[0].trim().toLowerCase();
+  return tag || null;
+}
+
+const isEnglish = (language) => !language || language === "en" || language.startsWith("en-");
+
 function extractProfile(html, baseUrl) {
   const $ = cheerio.load(html || "");
   const jsonLd = readJsonLd($);
   const business = pickBusiness([...jsonLd, ...readMicrodata($)]) || {};
   const businessSource = jsonLd.includes(business) ? "json-ld" : "microdata";
   const og = readOpenGraph($);
+  const language = readLanguage($);
+  // Text in another language would be prefilled as-is and then fed to post
+  // generation, so a page that isn't in English gives no name or description.
+  const textAllowed = isEnglish(language);
 
   const fields = {
     name: null,
@@ -394,13 +411,15 @@ function extractProfile(html, baseUrl) {
     }
   };
 
-  set("name", text(business.name), businessSource);
-  set("name", og.site_name, "open-graph");
-  set("name", og.title, "open-graph");
-  set("name", readTitleName($), "html");
-  set("description", normaliseDescription(business.description), businessSource);
-  set("description", normaliseDescription(og.description), "open-graph");
-  set("description", normaliseDescription(readMetaDescription($)), "html");
+  if (textAllowed) {
+    set("name", text(business.name), businessSource);
+    set("name", og.site_name, "open-graph");
+    set("name", og.title, "open-graph");
+    set("name", readTitleName($), "html");
+    set("description", normaliseDescription(business.description), businessSource);
+    set("description", normaliseDescription(og.description), "open-graph");
+    set("description", normaliseDescription(readMetaDescription($)), "html");
+  }
   set("address", normaliseAddress(business.address), businessSource);
   set("hours", normaliseHours(business), businessSource);
   set("services", normaliseServices(business), businessSource);
@@ -410,7 +429,7 @@ function extractProfile(html, baseUrl) {
   if (fields.contentFeedUrl) sources.contentFeedUrl = "html";
 
   const found = ["name", "description", "address", "hours", "services", "logo"].some((k) => fields[k]);
-  return { found, fields, sources };
+  return { found, fields, sources, language };
 }
 
 module.exports = { extractProfile };

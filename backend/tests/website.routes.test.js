@@ -61,6 +61,7 @@ describe("POST /api/v1/website/preview", () => {
   it.each([
     ["INVALID_URL", 422],
     ["BLOCKED_ADDRESS", 422],
+    ["SOCIAL_PROFILE", 422],
     ["NETWORK", 502],
     ["HTTP_ERROR", 502],
     ["NOT_HTML", 502],
