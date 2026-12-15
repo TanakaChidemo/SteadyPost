@@ -16,15 +16,17 @@ async function list(req, res) {
   const ownerIds = [...new Set(workspaces.map((ws) => ws.ownerId))];
   const owners = await userModel.User.find({ _id: { $in: ownerIds } }, { name: 1, email: 1 }).lean();
   const ownerNames = new Map(owners.map((u) => [u._id, u.name || u.email]));
-  // Which platforms each business has connected, so the business menu can show them.
+  // The pages each business has connected, so the business menu can show them.
   const accounts = await socialAccountModel.SocialAccount.find(
     { workspaceId: { $in: workspaceIds } },
-    { workspaceId: 1, platform: 1 }
-  ).lean();
-  const platformsByWorkspace = new Map();
-  for (const { workspaceId, platform } of accounts) {
-    if (!platformsByWorkspace.has(workspaceId)) platformsByWorkspace.set(workspaceId, new Set());
-    platformsByWorkspace.get(workspaceId).add(platform);
+    { workspaceId: 1, platform: 1, displayName: 1 }
+  )
+    .sort({ platform: 1, displayName: 1 })
+    .lean();
+  const accountsByWorkspace = new Map();
+  for (const { workspaceId, platform, displayName } of accounts) {
+    if (!accountsByWorkspace.has(workspaceId)) accountsByWorkspace.set(workspaceId, []);
+    accountsByWorkspace.get(workspaceId).push({ platform, displayName });
   }
 
   const enriched = workspaces.map((ws) => {
@@ -42,7 +44,7 @@ async function list(req, res) {
       websiteUrl: prof?.websiteUrl || "",
       tone: prof?.tone || [],
       onboardingComplete: businessProfileModel.isOnboardingComplete(prof),
-      connectedPlatforms: [...(platformsByWorkspace.get(wsId) || [])].sort(),
+      connectedAccounts: accountsByWorkspace.get(wsId) || [],
     };
   });
 

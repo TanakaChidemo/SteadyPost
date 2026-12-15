@@ -10,16 +10,16 @@ const socialAccountModel = require("../src/models/socialAccount.model");
 jest.setTimeout(30000);
 
 /** The business menu shows each business's connected platforms. */
-describe("GET /workspaces connectedPlatforms", () => {
+describe("GET /workspaces connectedAccounts", () => {
   let owner, token, bakery, barbers;
 
-  const connect = (ws, platform) =>
+  const connect = (ws, platform, displayName) =>
     socialAccountModel.create({
       workspaceId: ws.id,
       ownerId: owner.id,
       platform,
       externalAccountId: `list_${platform}_${Date.now()}_${Math.random()}`,
-      displayName: `${platform} page`,
+      displayName,
       linkedBy: owner.id,
     });
 
@@ -34,10 +34,9 @@ describe("GET /workspaces connectedPlatforms", () => {
     await userModel.setActiveWorkspace(owner.id, bakery.id);
     token = createToken({ ...owner, activeWorkspaceId: bakery.id });
 
-    // Two Facebook Pages count as one platform.
-    await connect(bakery, "facebook");
-    await connect(bakery, "facebook");
-    await connect(bakery, "instagram");
+    await connect(bakery, "instagram", "@rosiesbakes");
+    await connect(bakery, "facebook", "Rosie's Bakery Town");
+    await connect(bakery, "facebook", "Rosie's Bakery City");
   });
 
   afterAll(async () => {
@@ -49,13 +48,25 @@ describe("GET /workspaces connectedPlatforms", () => {
     await teardownTestDB();
   });
 
-  it("lists each business's connected platforms once, and none for a business without any", async () => {
+  it("lists each business's connected pages by platform, and none for a business without any", async () => {
     const res = await request(app)
       .get("/api/v1/workspaces")
       .set({ Authorization: `Bearer ${token}`, "X-Workspace-Id": bakery.id });
     expect(res.status).toBe(200);
     const byId = new Map(res.body.items.map((ws) => [ws.id || ws._id, ws]));
-    expect(byId.get(bakery.id).connectedPlatforms).toEqual(["facebook", "instagram"]);
-    expect(byId.get(barbers.id).connectedPlatforms).toEqual([]);
+    expect(byId.get(bakery.id).connectedAccounts).toEqual([
+      { platform: "facebook", displayName: "Rosie's Bakery City" },
+      { platform: "facebook", displayName: "Rosie's Bakery Town" },
+      { platform: "instagram", displayName: "@rosiesbakes" },
+    ]);
+    expect(byId.get(barbers.id).connectedAccounts).toEqual([]);
+  });
+
+  it("returns no logo until one is set", async () => {
+    const res = await request(app)
+      .get("/api/v1/workspaces")
+      .set({ Authorization: `Bearer ${token}`, "X-Workspace-Id": bakery.id });
+    const bakeryItem = res.body.items.find((ws) => (ws.id || ws._id) === bakery.id);
+    expect(bakeryItem.logoUrl).toBeNull();
   });
 });
