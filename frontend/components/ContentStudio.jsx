@@ -116,6 +116,7 @@ export function ContentStudio() {
     setActiveDraft,
     addToast,
     socialAccounts,
+    setAiModalOpen,
   } = useAppStore();
 
   // What this person may do in the open business (F10), from the permissions
@@ -125,6 +126,7 @@ export function ContentStudio() {
   const canSubmit = can(currentWorkspace, "post.submit");
   const canReview = can(currentWorkspace, "post.review");
   const canManageAccounts = can(currentWorkspace, "accounts.manage");
+  const canUseAi = can(currentWorkspace, "ai.use");
   // The owner deletes any post; editors only their own drafts.
   const canDeleteAny = can(currentWorkspace, "post.delete");
   // Editors send posts to the owner instead of publishing them.
@@ -972,7 +974,7 @@ export function ContentStudio() {
             </button>
           )}
 
-          {/* Write with AI is in the top bar; publishing is under the post copy. */}
+          {/* Write with AI sits above the post copy; publishing is under it. */}
           {!canPublish && !sendsForApproval && (
             <span className="px-3 py-2 rounded-md bg-slate-900 border border-slate-800 text-xs text-slate-400">
               View only: viewers can see posts but not change them
@@ -1079,6 +1081,16 @@ export function ContentStudio() {
                 <label className="block text-xs font-medium text-slate-400">Post Copy</label>
                 <div className="flex items-center gap-3 text-[11px] text-slate-400">
                   <span>{body.length} characters</span>
+                  {canUseAi && (
+                    <button
+                      type="button"
+                      onClick={() => setAiModalOpen(true)}
+                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 hover:border-indigo-400 text-xs font-semibold transition"
+                    >
+                      <SparklesIcon className="w-3.5 h-3.5" />
+                      <span>Write with AI</span>
+                    </button>
+                  )}
                 </div>
               </div>
               <textarea

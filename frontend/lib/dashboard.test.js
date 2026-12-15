@@ -75,6 +75,9 @@ describe("needsAttention", () => {
     const items = needsAttention(posts, { canReview: true, canPublish: true });
     assert.deepEqual(items.map((p) => p.id), ["b", "d", "c", "a"]);
     assert.equal(items[0].reason, "Waiting for your approval");
+    assert.equal(items[0].action, "Review");
+    assert.equal(items[1].action, "Publish");
+    assert.equal(items[3].action, "Retry");
   });
 
   it("leaves approvals and publishing out for an editor", () => {

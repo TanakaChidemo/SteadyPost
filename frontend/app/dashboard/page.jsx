@@ -17,7 +17,6 @@ import {
   timeAgo,
 } from "../../lib/dashboard";
 import {
-  SparklesIcon,
   InstagramIcon,
   FacebookIcon,
   TwitterIcon,
@@ -61,7 +60,7 @@ const TONE_CLASSES = {
 
 const STAT_TONES = { drafts: "neutral", awaiting: "warning", scheduled: "accent", published: "success" };
 
-const RECENT_LIMIT = 6;
+const RECENT_LIMIT = 20;
 
 export default function DashboardOverviewPage() {
   const {
@@ -72,7 +71,6 @@ export default function DashboardOverviewPage() {
     setDrafts,
     socialAccounts,
     addToast,
-    setAiModalOpen,
     setAuthModalOpen,
   } = useAppStore();
   // Only the owner publishes; editors write in the studio and send posts for
@@ -187,77 +185,129 @@ export default function DashboardOverviewPage() {
   }
 
   return (
-    <div className="max-w-6xl mx-auto space-y-8 animate-fade-in">
+    <div className="max-w-7xl mx-auto animate-fade-in">
       {/* Header */}
       <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="min-w-0">
           <p className="text-xs font-medium text-subtle">
             {[currentWorkspace?.name, now?.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })]
               .filter(Boolean)
-              .join(" · ") || " "}
+              .join(" · ") || "\u00a0"}
           </p>
           <h1 className="mt-1 text-2xl sm:text-3xl font-bold text-fg tracking-tight">{title}</h1>
           <p className="mt-1.5 text-sm text-muted">{subtitle}</p>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
-          {user && canWrite && (
-            <button
-              onClick={() => setAiModalOpen(true)}
-              className="flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-surface border border-line text-fg text-sm font-semibold hover:border-accent/50 transition"
-            >
-              <SparklesIcon className="w-4 h-4 text-accent-fg" />
-              <span>Write with AI</span>
-            </button>
-          )}
-          {canWrite && (
-            <Link
-              href="/dashboard/campaigns"
-              onClick={requireSignIn}
-              className="flex items-center gap-1.5 px-4 py-2.5 rounded-lg gradient-brand text-white text-sm font-semibold shadow-sm shadow-indigo-500/25 hover:opacity-95 transition"
-            >
-              <PlusIcon className="w-4 h-4" />
-              <span>New campaign</span>
-            </Link>
-          )}
-        </div>
+        {canWrite && (
+          <Link
+            href="/dashboard/campaigns"
+            onClick={requireSignIn}
+            className="shrink-0 self-start sm:self-auto flex items-center gap-1.5 px-4 py-2.5 rounded-lg gradient-brand text-white text-sm font-semibold shadow-sm shadow-indigo-500/25 hover:opacity-95 transition"
+          >
+            <PlusIcon className="w-4 h-4" />
+            <span>New campaign</span>
+          </Link>
+        )}
       </header>
 
-      {/* Stats */}
-      <section aria-label="Post counts" className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        {stats.map((stat) => {
-          const Icon = STAT_ICONS[stat.key];
-          return (
-            <Link
-              key={stat.key}
-              href="/dashboard/content"
-              onClick={requireSignIn}
-              className="group p-4 sm:p-5 rounded-2xl bg-surface border border-line hover:border-accent/40 hover:shadow-lg hover:shadow-black/5 transition"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs sm:text-sm font-medium text-muted">{stat.label}</span>
-                <span className={`w-8 h-8 rounded-lg border flex items-center justify-center ${TONE_CLASSES[STAT_TONES[stat.key]]}`}>
-                  <Icon className="w-4 h-4" />
-                </span>
-              </div>
-              <div className="mt-3 text-3xl font-bold text-fg tabular-nums">
-                {showNumbers ? (
-                  stat.value
-                ) : user && loading ? (
-                  <span className="inline-block w-10 h-8 rounded-md bg-surface-2 animate-pulse align-middle" />
-                ) : (
-                  "–"
-                )}
-              </div>
-              <p className="mt-1 text-xs text-subtle truncate">{showNumbers ? stat.hint : " "}</p>
-            </Link>
-          );
-        })}
-      </section>
+      <div className="mt-6 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_22rem] gap-6 items-start">
+        <div className="space-y-6 min-w-0">
+          {/* Stats: stay in view under the navbar while the page scrolls. */}
+          <section
+            aria-label="Post counts"
+            className="lg:sticky lg:top-16 z-10 -mx-1 px-1 py-2 bg-canvas/90 backdrop-blur-md grid grid-cols-2 xl:grid-cols-4 gap-3"
+          >
+            {stats.map((stat) => {
+              const Icon = STAT_ICONS[stat.key];
+              return (
+                <Link
+                  key={stat.key}
+                  href="/dashboard/content"
+                  onClick={requireSignIn}
+                  className="group px-4 py-3.5 rounded-2xl bg-surface border border-line hover:border-accent/40 hover:shadow-lg hover:shadow-black/5 transition"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-muted truncate">{stat.label}</span>
+                    <span className={`w-7 h-7 shrink-0 rounded-lg border flex items-center justify-center ${TONE_CLASSES[STAT_TONES[stat.key]]}`}>
+                      <Icon className="w-3.5 h-3.5" />
+                    </span>
+                  </div>
+                  <div className="mt-1.5 flex items-baseline gap-2 min-w-0">
+                    <span className="text-2xl font-bold text-fg tabular-nums">
+                      {showNumbers ? (
+                        stat.value
+                      ) : user && loading ? (
+                        <span className="inline-block w-8 h-6 rounded-md bg-surface-2 animate-pulse align-middle" />
+                      ) : (
+                        "–"
+                      )}
+                    </span>
+                    {showNumbers && <span className="text-[11px] text-subtle truncate">{stat.hint}</span>}
+                  </div>
+                </Link>
+              );
+            })}
+          </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-        <div className="lg:col-span-2 space-y-6 min-w-0">
-          {/* Quick Composer: owner only. Editors are pointed to the studio. */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+            {/* To do: what needs this person, with the button that deals with it. */}
+            <Card title="To do" description="Posts that need someone to act." flush>
+              {!user ? (
+                <EmptyState text="Sign in to see what needs you." />
+              ) : loading && !posts.length ? (
+                <SkeletonRows count={2} />
+              ) : attention.length === 0 ? (
+                <EmptyState icon={CheckIcon} text="You're all caught up." />
+              ) : (
+                <ul className="divide-y divide-line">
+                  {attention.map((post) => (
+                    <li key={post.id} className="flex items-center gap-3 px-5 py-3.5">
+                      <span
+                        className={`w-7 h-7 shrink-0 rounded-lg border flex items-center justify-center ${TONE_CLASSES[statusTone(post.status)]}`}
+                      >
+                        <AlertIcon className="w-3.5 h-3.5" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium text-fg truncate">{postLabel(post, 50)}</p>
+                        <p className="text-xs text-muted truncate">{post.reason}</p>
+                      </div>
+                      <Link
+                        href="/dashboard/content"
+                        className="shrink-0 px-2.5 py-1 rounded-md bg-surface-2 border border-line text-xs font-semibold text-fg hover:border-accent/50 transition"
+                      >
+                        {post.action}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+
+            {/* Up next */}
+            <Card title="Up next" description="Scheduled posts, soonest first." flush>
+              {!user ? (
+                <EmptyState text="Sign in to see your schedule." />
+              ) : loading && !summary ? (
+                <SkeletonRows count={2} />
+              ) : upNext.length === 0 ? (
+                <EmptyState icon={CalendarIcon} text="Nothing scheduled yet." />
+              ) : (
+                <ul className="divide-y divide-line">
+                  {upNext.map((post) => (
+                    <li key={post.id} className="flex items-start gap-3 px-5 py-3.5">
+                      <ChannelBadge channel={post.channel} />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-semibold text-accent-fg">{now ? formatWhen(post.scheduledAt, now) : ""}</p>
+                        <p className="text-sm text-fg truncate">{postLabel(post, 50)}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          </div>
+
+          {/* Quick post: owner only. Editors are pointed to the studio. */}
           {!canPublish && canWrite && (
             <div className="p-5 rounded-2xl bg-surface border border-line flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
@@ -278,7 +328,7 @@ export default function DashboardOverviewPage() {
           {canPublish && (
             <Card
               title="Quick post"
-              description="Write a short update and publish it straight away."
+              description="A short update, published straight away."
               action={
                 <Link href="/dashboard/content" onClick={requireSignIn} className="text-xs font-semibold text-accent-fg hover:underline">
                   Open full studio →
@@ -311,7 +361,7 @@ export default function DashboardOverviewPage() {
               </div>
 
               <textarea
-                rows={4}
+                rows={3}
                 value={quickPost}
                 onChange={(e) => setQuickPost(e.target.value)}
                 aria-label="Post text"
@@ -332,8 +382,10 @@ export default function DashboardOverviewPage() {
               </div>
             </Card>
           )}
+        </div>
 
-          {/* Recent activity */}
+        {/* Recent activity: a rail that stays in view and scrolls on its own. */}
+        <aside className="lg:sticky lg:top-20 min-w-0">
           <Card
             title="Recent activity"
             description="The latest changes to your posts."
@@ -345,17 +397,18 @@ export default function DashboardOverviewPage() {
               ) : null
             }
             flush
+            bodyClassName="max-h-[28rem] lg:max-h-[calc(100vh-12rem)] overflow-y-auto"
           >
             {!user ? (
               <EmptyState text="Sign in to see your posts." />
             ) : loading && !posts.length ? (
-              <SkeletonRows />
+              <SkeletonRows count={5} />
             ) : recent.length === 0 ? (
-              <EmptyState text="No posts yet. Write one above or plan a campaign." />
+              <EmptyState text="No posts yet. Write one or plan a campaign." />
             ) : (
               <ul className="divide-y divide-line">
                 {recent.map((post) => (
-                  <li key={post.id} className="flex items-center gap-3 px-5 py-3.5">
+                  <li key={post.id} className="flex items-center gap-3 px-5 py-3">
                     <ChannelBadge channel={post.channel} />
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium text-fg truncate">{postLabel(post)}</p>
@@ -370,71 +423,14 @@ export default function DashboardOverviewPage() {
               </ul>
             )}
           </Card>
-        </div>
-
-        <div className="space-y-6 min-w-0">
-          {/* Up next */}
-          <Card title="Up next" description="Scheduled posts, soonest first." flush>
-            {!user ? (
-              <EmptyState text="Sign in to see your schedule." />
-            ) : loading && !summary ? (
-              <SkeletonRows count={2} />
-            ) : upNext.length === 0 ? (
-              <EmptyState icon={CalendarIcon} text="Nothing scheduled yet." />
-            ) : (
-              <ul className="divide-y divide-line">
-                {upNext.map((post) => (
-                  <li key={post.id} className="flex items-start gap-3 px-5 py-3.5">
-                    <ChannelBadge channel={post.channel} />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-semibold text-accent-fg">{now ? formatWhen(post.scheduledAt, now) : ""}</p>
-                      <p className="text-sm text-fg truncate">{postLabel(post, 50)}</p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-
-          {/* Needs attention */}
-          {user && (
-            <Card title="Needs attention" flush>
-              {loading && !posts.length ? (
-                <SkeletonRows count={2} />
-              ) : attention.length === 0 ? (
-                <EmptyState icon={CheckIcon} text="Nothing needs you right now." />
-              ) : (
-                <ul className="divide-y divide-line">
-                  {attention.map((post) => (
-                    <li key={post.id}>
-                      <Link
-                        href="/dashboard/content"
-                        className="flex items-start gap-3 px-5 py-3.5 hover:bg-surface-2 transition"
-                      >
-                        <span
-                          className={`mt-0.5 w-7 h-7 shrink-0 rounded-lg border flex items-center justify-center ${TONE_CLASSES[statusTone(post.status)]}`}
-                        >
-                          <AlertIcon className="w-3.5 h-3.5" />
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-sm font-medium text-fg truncate">{postLabel(post, 50)}</p>
-                          <p className="text-xs text-muted">{post.reason}</p>
-                        </div>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Card>
-          )}
-        </div>
+        </aside>
       </div>
     </div>
   );
 }
 
 /** A dashboard panel. `flush` drops the body padding for edge-to-edge lists. */
-function Card({ title, description, action, flush = false, children }) {
+function Card({ title, description, action, flush = false, bodyClassName = "", children }) {
   return (
     <section className="rounded-2xl bg-surface border border-line overflow-hidden">
       <div className={`flex items-start justify-between gap-3 px-5 pt-5 ${flush ? "pb-3" : "pb-4"}`}>
@@ -444,7 +440,7 @@ function Card({ title, description, action, flush = false, children }) {
         </div>
         {action}
       </div>
-      <div className={flush ? "border-t border-line" : "px-5 pb-5"}>{children}</div>
+      <div className={`${flush ? "border-t border-line" : "px-5 pb-5"} ${bodyClassName}`}>{children}</div>
     </section>
   );
 }

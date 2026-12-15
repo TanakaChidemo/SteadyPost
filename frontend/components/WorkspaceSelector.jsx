@@ -2,7 +2,8 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import { useAppStore } from "../lib/store";
-import { GearIcon, PlusIcon, StoreIcon } from "./Icons";
+import { CheckIcon, GearIcon, PlusIcon, StoreIcon } from "./Icons";
+import { ConnectedPlatforms } from "./ConnectedPlatforms";
 
 export function WorkspaceSelector() {
   const {
@@ -13,6 +14,7 @@ export function WorkspaceSelector() {
     fetchWorkspaces,
     setBusinessProfileOpen,
     openOnboarding,
+    socialAccounts,
   } = useAppStore();
 
   const [isOpen, setIsOpen] = useState(false);
@@ -36,6 +38,10 @@ export function WorkspaceSelector() {
   // Businesses the user owns, and other people's businesses they help with.
   const businesses = workspaces.filter((ws) => ws.role === "owner");
   const teams = workspaces.filter((ws) => ws.role !== "owner");
+
+  // The open business's platforms come from its live account list, so a
+  // channel connected a moment ago shows straight away; the others' from the list.
+  const platformsFor = (ws) => ((ws.id || ws._id) === currentId ? socialAccounts : ws.connectedPlatforms);
 
   function select(wsId) {
     if (wsId !== currentId) switchWorkspace(wsId);
@@ -70,6 +76,7 @@ export function WorkspaceSelector() {
             </div>
           )}
         </div>
+        <ConnectedPlatforms platforms={socialAccounts} className="ml-1" />
         {currentRole !== "owner" && (
           <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-surface border border-line text-muted capitalize ml-0.5">
             {currentRole}
@@ -97,6 +104,7 @@ export function WorkspaceSelector() {
                     ws={ws}
                     detail={ws.businessType}
                     isActive={(ws.id || ws._id) === currentId}
+                    platforms={platformsFor(ws)}
                     onSelect={select}
                     onSettings={openSettings}
                   />
@@ -111,6 +119,7 @@ export function WorkspaceSelector() {
                     ws={ws}
                     detail={[ws.ownerName && `${ws.ownerName}'s`, capitalise(ws.role)].filter(Boolean).join(" · ")}
                     isActive={(ws.id || ws._id) === currentId}
+                    platforms={platformsFor(ws)}
                     onSelect={select}
                     onSettings={openSettings}
                   />
@@ -150,7 +159,7 @@ function Section({ title, children }) {
 }
 
 /** One business in the menu. The gear shows on the active one, if the user may edit its settings. */
-function WorkspaceRow({ ws, detail, isActive, onSelect, onSettings }) {
+function WorkspaceRow({ ws, detail, isActive, platforms, onSelect, onSettings }) {
   const wsId = ws.id || ws._id;
   const canEdit = (ws.permissions || []).includes("profile.update");
 
@@ -162,19 +171,23 @@ function WorkspaceRow({ ws, detail, isActive, onSelect, onSettings }) {
     >
       <button
         onClick={() => onSelect(wsId)}
+        aria-current={isActive ? "true" : undefined}
         className="flex-1 min-w-0 flex items-center justify-between pl-2.5 pr-1 py-2 text-left"
       >
         <div className="min-w-0">
           <div className="font-medium truncate text-fg">{ws.name || "Untitled business"}</div>
           {detail && <div className="text-[10px] text-subtle truncate">{detail}</div>}
         </div>
-        <span
-          className={`flex items-center gap-1 text-[10px] font-medium shrink-0 ml-2 ${
-            isActive ? "text-emerald-600 dark:text-emerald-300" : "text-subtle"
-          }`}
-        >
-          <span className={`w-2 h-2 rounded-full ${isActive ? "bg-emerald-500" : "bg-line"}`} />
-          {isActive ? "Active" : "Inactive"}
+        <span className="flex items-center gap-2 shrink-0 ml-2">
+          <ConnectedPlatforms platforms={platforms} emptyText="No channels" />
+          {isActive ? (
+            <>
+              <CheckIcon className="w-3.5 h-3.5 text-accent-fg" />
+              <span className="sr-only">Open now</span>
+            </>
+          ) : (
+            <span className="w-3.5" aria-hidden="true" />
+          )}
         </span>
       </button>
       {isActive && canEdit ? (

@@ -4,7 +4,6 @@ import React, { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  LayersIcon,
   CalendarIcon,
   SparklesIcon,
   UsersIcon,
@@ -15,6 +14,7 @@ import {
   LinkedInIcon,
   GoogleIcon,
   StoreIcon,
+  HomeIcon,
 } from "./Icons";
 import { useAppStore } from "../lib/store";
 import { api } from "../lib/apiClient";
@@ -22,7 +22,7 @@ import { can } from "../lib/roles";
 
 // `signIn`: signed out, the link asks you to sign in instead of opening the page.
 const NAV_ITEMS = [
-  { href: "/dashboard", label: "Overview", icon: LayersIcon },
+  { href: "/dashboard", label: "Home", icon: HomeIcon },
   { href: "/dashboard/campaigns", label: "Campaigns", icon: CalendarIcon, badge: "AI", signIn: true },
   { href: "/dashboard/content", label: "Content Studio", icon: SparklesIcon, badge: "AI", signIn: true },
   { href: "/dashboard/accounts", label: "Social Accounts", icon: UsersIcon, signIn: true },
@@ -74,7 +74,7 @@ export function Sidebar() {
   const itemIdle = "text-muted hover:bg-surface-2 hover:text-fg";
 
   return (
-    <aside className="w-64 shrink-0 border-r border-line bg-surface/60 p-4 flex flex-col justify-between hidden md:flex md:sticky md:top-16 md:self-start h-[calc(100vh-4rem)] overflow-y-auto">
+    <aside className="w-64 shrink-0 border-r border-line bg-surface/60 p-4 flex flex-col hidden md:flex md:sticky md:top-16 md:self-start h-[calc(100vh-4rem)] overflow-y-auto">
       <div className="space-y-6">
         <div>
           <p className="px-3 text-[11px] font-semibold tracking-wider text-subtle uppercase">Menu</p>
@@ -159,16 +159,6 @@ export function Sidebar() {
         </div>
       </div>
 
-      {/* AI Publishing Status Banner */}
-      <div className="p-3.5 rounded-xl bg-accent-soft/70 border border-accent/20 text-xs">
-        <div className="flex items-center gap-2 text-accent-fg font-semibold mb-1">
-          <SparklesIcon className="w-3.5 h-3.5" />
-          <span>AI Engine Active</span>
-        </div>
-        <p className="text-[11px] text-muted leading-relaxed">
-          Cross-platform repurposing and automated caption generation enabled.
-        </p>
-      </div>
     </aside>
   );
 }

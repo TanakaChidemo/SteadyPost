@@ -71,11 +71,12 @@ export function statusTone(status) {
   }
 }
 
-const ATTENTION_REASONS = {
-  failed: "Didn't publish",
-  changes_requested: "Changes requested",
-  pending_approval: "Waiting for your approval",
-  approved: "Approved, ready to publish",
+// Why a post is on the to-do list, and the button that deals with it.
+const TODO = {
+  failed: { reason: "Didn't publish", action: "Retry" },
+  changes_requested: { reason: "Changes requested", action: "Revise" },
+  pending_approval: { reason: "Waiting for your approval", action: "Review" },
+  approved: { reason: "Approved, ready to publish", action: "Publish" },
 };
 
 /**
@@ -90,7 +91,7 @@ export function needsAttention(posts, { canReview = false, canPublish = false, l
     .filter((p) => wanted.has(p.status))
     .sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0))
     .slice(0, limit)
-    .map((p) => ({ ...p, reason: ATTENTION_REASONS[p.status] }));
+    .map((p) => ({ ...p, ...TODO[p.status] }));
 }
 
 const sameDay = (a, b) =>

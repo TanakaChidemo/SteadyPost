@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useAppStore } from "../lib/store";
 import { can } from "../lib/roles";
-import { LayersIcon, UsersIcon, TeamIcon, StoreIcon } from "./Icons";
+import { HomeIcon, UsersIcon, TeamIcon, StoreIcon } from "./Icons";
 
 // The signed-in user's avatar and name; clicking them opens the account menu (with Sign out).
 // `showBusinessProfile`: only where the Business Profile box is on the page (the dashboard).
@@ -48,15 +48,15 @@ export function UserMenu({ showBusinessProfile = false }) {
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent transition"
+        aria-label={`Account menu for ${user.name || user.email}`}
+        title={user.name || user.email}
+        className={`rounded-full p-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent transition ${
+          open ? "ring-2 ring-accent/50" : "hover:ring-2 hover:ring-line"
+        }`}
       >
-        <span className="w-8 h-8 rounded-full bg-accent-soft border border-accent/25 flex items-center justify-center text-xs font-bold text-accent-fg">
+        <span className="w-8 h-8 rounded-full gradient-brand flex items-center justify-center text-xs font-bold text-white">
           {initial}
         </span>
-        <span className="hidden sm:inline text-xs font-semibold text-fg max-w-[10rem] truncate">{user.name}</span>
-        <svg className={`w-3.5 h-3.5 text-subtle transition-transform ${open ? "rotate-180" : ""}`} viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-          <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.06l3.71-3.83a.75.75 0 1 1 1.08 1.04l-4.25 4.39a.75.75 0 0 1-1.08 0L5.21 8.27a.75.75 0 0 1 .02-1.06z" clipRule="evenodd" />
-        </svg>
       </button>
 
       {open && (
@@ -70,7 +70,7 @@ export function UserMenu({ showBusinessProfile = false }) {
           </div>
 
           <Link href="/dashboard" role="menuitem" onClick={close} className={itemClass}>
-            <LayersIcon className="w-4 h-4" /> Dashboard
+            <HomeIcon className="w-4 h-4" /> Home
           </Link>
           {showBusinessProfile && can(currentWorkspace, "profile.update") && (
             <button
