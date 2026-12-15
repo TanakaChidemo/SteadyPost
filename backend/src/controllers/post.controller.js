@@ -56,6 +56,22 @@ async function list(req, res) {
   });
 }
 
+/** GET /posts/summary: counts by status and the next scheduled posts, for the dashboard. */
+async function summary(req, res) {
+  const { counts, publishedLast30Days, upNext } = await postModel.summaryForWorkspace(req.workspaceId);
+  return res.json({
+    counts,
+    publishedLast30Days,
+    upNext: upNext.map((p) => ({
+      id: p.id,
+      title: p.content?.title || "Untitled Post",
+      body: p.content?.body || "",
+      channel: p.channel,
+      scheduledAt: p.scheduledAt,
+    })),
+  });
+}
+
 /** Checks every account a draft targets belongs to this business. Throws like validateAccountWorkspaceOwnership. */
 async function validateTargets(targetAccountIds, req) {
   const ids = [...new Set(targetAccountIds)];
@@ -936,6 +952,7 @@ async function batchCreate(req, res) {
 
 module.exports = {
   list,
+  summary,
   create,
   getById,
   update,

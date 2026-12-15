@@ -75,6 +75,7 @@ describe("Permission matrix", () => {
       },
     ],
     ["post.read", "list posts", () => ["get", "/posts"]],
+    ["post.read", "see the post summary", () => ["get", "/posts/summary"]],
     ["post.write", "create a post", () => ["post", "/posts", { body: "New post", channel: "facebook" }]],
     ["post.write", "edit a post", async () => ["put", `/posts/${(await newPost()).id}`, { body: "Edited" }]],
     ["post.write", "save a Content Studio draft", () => ["post", "/content", { title: "Quick", body: "Fresh bread", platforms: ["facebook"] }]],
