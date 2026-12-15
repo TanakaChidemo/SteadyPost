@@ -9,6 +9,38 @@
     --bg-card: #1f2937;
     --border-subtle: #374151;
   }
+
+  /* Theme tokens (space-separated RGB so Tailwind can add opacity). The
+     toggle sets data-theme on <html>; a page not yet restyled pins its own
+     area with data-theme="dark". Dark is the default. */
+  :root,
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --canvas: 9 11 20;
+    --surface: 17 20 32;
+    --surface-2: 25 29 45;
+    --line: 39 44 63;
+    --fg: 241 245 249;
+    --muted: 160 171 192;
+    --subtle: 108 119 141;
+    --accent: 99 102 241;
+    --accent-fg: 165 180 252;
+    --accent-soft: 31 33 74;
+  }
+
+  [data-theme="light"] {
+    color-scheme: light;
+    --canvas: 246 247 251;
+    --surface: 255 255 255;
+    --surface-2: 241 243 248;
+    --line: 226 230 239;
+    --fg: 15 23 42;
+    --muted: 71 85 105;
+    --subtle: 118 129 150;
+    --accent: 79 70 229;
+    --accent-fg: 67 56 202;
+    --accent-soft: 238 240 255;
+  }
 }
 
 body {
@@ -25,11 +57,11 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: #111827;
+  background: rgb(var(--surface));
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #374151;
+  background: rgb(var(--line));
   border-radius: 4px;
 }
 

@@ -10,6 +10,7 @@ import { WorkspaceSelector } from "./WorkspaceSelector";
 import { BusinessProfileModal } from "./BusinessProfileModal";
 import { OnboardingWizard } from "./OnboardingWizard";
 import { UserMenu } from "./UserMenu";
+import { ThemeToggle } from "./ThemeToggle";
 
 export function Navbar() {
   const onContentStudio = usePathname() === "/dashboard/content";
@@ -44,15 +45,15 @@ export function Navbar() {
 
   return (
     <>
-      <header className="sticky top-0 z-30 h-16 w-full border-b border-slate-800/80 bg-slate-950/80 px-6 flex items-center justify-between">
+      <header className="sticky top-0 z-30 h-16 w-full border-b border-line bg-surface/85 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between">
         <div className="flex items-center gap-4">
           <Link href="/dashboard" className="flex items-center gap-2.5 group">
-            <div className="w-9 h-9 rounded-md gradient-brand flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl gradient-brand flex items-center justify-center shadow-sm shadow-indigo-500/30">
               <SparklesIcon className="w-5 h-5 text-white" />
             </div>
             <div>
-              <span className="font-bold text-lg text-white tracking-tight">SteadyPost</span>
-              <span className="ml-2 text-xs font-semibold px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+              <span className="font-bold text-lg text-fg tracking-tight">SteadyPost</span>
+              <span className="ml-2 text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-accent-soft text-accent-fg border border-accent/25">
                 PRO
               </span>
             </div>
@@ -67,10 +68,12 @@ export function Navbar() {
         {hasProfile && (
           <Link
             href="/dashboard/accounts"
-            className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded bg-slate-900 border border-slate-800 text-xs text-slate-300 hover:border-slate-700 transition"
+            className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-2 border border-line text-xs font-medium text-muted hover:text-fg transition"
           >
-            <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span>{socialAccounts.length} Channels Connected</span>
+            <div className={`w-2 h-2 rounded-full ${socialAccounts.length ? "bg-emerald-500" : "bg-subtle"}`} />
+            <span>
+              {socialAccounts.length} {socialAccounts.length === 1 ? "channel" : "channels"} connected
+            </span>
           </Link>
         )}
 
@@ -78,9 +81,9 @@ export function Navbar() {
         {user && can(currentWorkspace, "ai.use") && (
           <button
             onClick={() => setAiModalOpen(true)}
-            className="flex items-center gap-2 px-3.5 py-1.5 rounded bg-gradient-to-r from-purple-900/40 to-indigo-900/40 border border-purple-500/40 text-purple-200 hover:border-purple-400 text-xs font-medium transition"
+            className="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-accent-soft border border-accent/25 text-accent-fg hover:border-accent/60 text-xs font-semibold transition"
           >
-            <SparklesIcon className="w-4 h-4 text-purple-400" />
+            <SparklesIcon className="w-4 h-4" />
             <span className="hidden sm:inline">Write with AI</span>
           </button>
         )}
@@ -96,22 +99,24 @@ export function Navbar() {
               setAuthModalOpen(true);
             }
           }}
-          className="flex items-center gap-1.5 px-4 py-1.5 rounded gradient-brand text-white text-xs font-semibold hover:opacity-95 transition"
+          className="flex items-center gap-1.5 px-4 py-2 rounded-lg gradient-brand text-white text-xs font-semibold shadow-sm shadow-indigo-500/25 hover:opacity-95 transition"
         >
           <PlusIcon className="w-4 h-4" />
           <span>New Post</span>
         </Link>
         )}
 
+        <ThemeToggle />
+
         {/* User Account / Auth */}
         {user ? (
-          <div className="pl-2 border-l border-slate-800">
+          <div className="pl-2 border-l border-line">
             <UserMenu showBusinessProfile />
           </div>
         ) : (
           <button
             onClick={() => setAuthModalOpen(true)}
-            className="text-xs px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium transition"
+            className="text-xs px-3.5 py-2 rounded-lg bg-surface-2 border border-line hover:border-subtle text-fg font-semibold transition"
           >
             Sign In
           </button>
