@@ -89,7 +89,7 @@ export function Navbar() {
                   onClick={() => setAuthModalOpen(true)}
                   className="text-xs h-9 px-3.5 rounded-lg bg-surface-2 border border-line hover:border-subtle text-fg font-semibold transition"
                 >
-                  Sign In
+                  Sign in
                 </button>
               )}
             </div>

@@ -15,7 +15,7 @@ export function SignInPrompt({ title, children }) {
         onClick={() => setAuthModalOpen(true)}
         className="px-4 py-2 rounded-md gradient-brand text-white text-xs font-semibold hover:opacity-95 transition"
       >
-        Sign In
+        Sign in
       </button>
     </div>
   );

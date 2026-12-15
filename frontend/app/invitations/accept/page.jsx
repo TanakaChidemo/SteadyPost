@@ -11,10 +11,10 @@ import { SparklesIcon } from "../../../components/Icons";
 /** Where an invite link lands: shows whose team it is, then joins it. */
 export default function AcceptInvitationPage() {
   return (
-    <main className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
-      <div className="w-full max-w-md p-6 rounded-xl bg-slate-900 border border-slate-800 space-y-4 text-center">
+    <main className="min-h-screen bg-canvas flex items-center justify-center p-4">
+      <div className="w-full max-w-md p-6 rounded-xl bg-surface border border-line space-y-4 text-center">
         <div className="w-10 h-10 mx-auto rounded-lg gradient-brand flex items-center justify-center">
-          <SparklesIcon className="w-5 h-5 text-white" />
+          <SparklesIcon className="w-5 h-5 text-fg" />
         </div>
         <Suspense fallback={<Loading />}>
           <Invitation />
@@ -24,7 +24,7 @@ export default function AcceptInvitationPage() {
   );
 }
 
-const Loading = () => <p className="text-xs text-slate-500 animate-pulse">Checking your invite...</p>;
+const Loading = () => <p className="text-xs text-subtle animate-pulse">Checking your invite...</p>;
 
 function Invitation() {
   const token = useSearchParams().get("token") || "";
@@ -74,16 +74,16 @@ function Invitation() {
     const invitedAs = invite && ROLE_INFO[invite.role];
     return (
       <>
-        <h1 className="text-lg font-bold text-white">
+        <h1 className="text-lg font-bold text-fg">
           {invite ? `Join ${invite.workspaceName}` : "You've been invited to a team"}
         </h1>
         {invitedAs && (
-          <p className="text-sm text-slate-300">
+          <p className="text-sm text-fg">
             {inviter} invited you as {invitedAs.label === "Editor" ? "an" : "a"}{" "}
             <span className="font-semibold">{invitedAs.label}</span>.
           </p>
         )}
-        <p className="text-xs text-slate-400">Sign in, or create a free account, to join.</p>
+        <p className="text-xs text-muted">Sign in, or create a free account, to join.</p>
         <button
           onClick={() => setAuthModalOpen(true)}
           className="w-full px-4 py-2.5 rounded-lg gradient-brand text-sm font-semibold text-white"
@@ -102,8 +102,8 @@ function Invitation() {
   if (invite.alreadyMember) {
     return (
       <>
-        <h1 className="text-lg font-bold text-white">You&apos;re already on this team</h1>
-        <p className="text-xs text-slate-400">{invite.workspaceName}</p>
+        <h1 className="text-lg font-bold text-fg">You&apos;re already on this team</h1>
+        <p className="text-xs text-muted">{invite.workspaceName}</p>
         <Link href="/dashboard" className="block w-full px-4 py-2.5 rounded-lg gradient-brand text-sm font-semibold text-white">
           Go to your dashboard
         </Link>
@@ -113,11 +113,11 @@ function Invitation() {
 
   return (
     <>
-      <h1 className="text-lg font-bold text-white">Join {invite.workspaceName}</h1>
-      <p className="text-sm text-slate-300">
+      <h1 className="text-lg font-bold text-fg">Join {invite.workspaceName}</h1>
+      <p className="text-sm text-fg">
         {owner} invited you as {role.label === "Editor" ? "an" : "a"} <span className="font-semibold">{role.label}</span>.
       </p>
-      <p className="text-xs text-slate-400">
+      <p className="text-xs text-muted">
         {role.label}s {role.blurb.charAt(0).toLowerCase() + role.blurb.slice(1)}. Your own businesses stay yours.
       </p>
       <button
@@ -127,7 +127,7 @@ function Invitation() {
       >
         {joining ? "Joining..." : "Join team"}
       </button>
-      <Link href="/dashboard" className="block text-xs text-slate-500 hover:text-slate-300">
+      <Link href="/dashboard" className="block text-xs text-subtle hover:text-fg">
         Not now
       </Link>
     </>
@@ -137,9 +137,9 @@ function Invitation() {
 function Problem({ text }) {
   return (
     <>
-      <h1 className="text-lg font-bold text-white">This invite can&apos;t be used</h1>
-      <p className="text-xs text-slate-400">{text}</p>
-      <Link href="/dashboard" className="block text-xs text-indigo-400 hover:text-indigo-300">
+      <h1 className="text-lg font-bold text-fg">This invite can&apos;t be used</h1>
+      <p className="text-xs text-muted">{text}</p>
+      <Link href="/dashboard" className="block text-xs text-accent-fg hover:text-accent-fg">
         Go to your dashboard
       </Link>
     </>

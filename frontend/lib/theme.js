@@ -28,11 +28,3 @@ export function readStoredTheme(storage) {
  * dark first. Kept in step with readStoredTheme.
  */
 export const THEME_INIT_SCRIPT = `(function(){var t="${DEFAULT_THEME}";try{var s=localStorage.getItem("${THEME_STORAGE_KEY}");if(s==="light"||s==="dark")t=s}catch(e){}document.documentElement.setAttribute("data-theme",t)})();`;
-
-// Dashboard pages restyled with the theme tokens. The others keep their dark
-// look (their area is pinned dark) until they're refreshed too.
-export const THEMED_ROUTES = ["/dashboard", "/dashboard/content", "/dashboard/campaigns"];
-
-export function isThemedRoute(pathname) {
-  return THEMED_ROUTES.includes(pathname);
-}

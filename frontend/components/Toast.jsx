@@ -16,15 +16,15 @@ export function ToastContainer() {
           key={toast.id}
           className={`pointer-events-auto flex items-center justify-between gap-3 px-4 py-3 rounded-md border ${
             toast.type === "success"
-              ? "bg-emerald-950/80 border-emerald-500/40 text-emerald-200"
+              ? "bg-emerald-500/10 border-emerald-500/40 text-emerald-800 dark:text-emerald-200"
               : toast.type === "error"
-              ? "bg-rose-950/80 border-rose-500/40 text-rose-200"
-              : "bg-slate-900/90 border-indigo-500/40 text-indigo-200"
+              ? "bg-rose-500/10 border-rose-500/40 text-rose-800 dark:text-rose-200"
+              : "bg-surface/90 border-indigo-500/40 text-accent-fg"
           }`}
         >
           <div className="flex items-center gap-2 text-sm font-medium">
             {toast.type === "success" ? (
-              <CheckIcon className="w-4 h-4 text-emerald-400 shrink-0" />
+              <CheckIcon className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
             ) : (
               <span className="w-2 h-2 rounded-full bg-indigo-400 shrink-0" />
             )}

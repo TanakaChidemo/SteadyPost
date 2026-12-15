@@ -25,7 +25,7 @@ export default function RootLayout({ children }) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className="min-h-screen bg-slate-950 text-slate-100 antialiased selection:bg-indigo-500 selection:text-white">
+      <body className="min-h-screen bg-canvas text-fg antialiased selection:bg-indigo-500 selection:text-white">
         <AuthHydrator />
         {children}
         <ToastContainer />

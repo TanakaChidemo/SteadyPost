@@ -61,7 +61,7 @@ export function AuthModal() {
             <SparklesIcon className="w-6 h-6 text-fg" />
           </div>
           <h2 className="text-xl font-bold text-fg">
-            {isRegister ? "Create your Account" : "Sign In to SteadyPost"}
+            {isRegister ? "Create your account" : "Sign in to SteadyPost"}
           </h2>
           <p className="text-xs text-muted mt-1">
             AI Copywriting & Instant Publishing to Instagram & Facebook
@@ -76,7 +76,7 @@ export function AuthModal() {
               !isRegister ? "bg-surface-2 text-fg" : "text-muted hover:text-fg"
             }`}
           >
-            Sign In
+            Sign in
           </button>
           <button
             type="button"
@@ -153,7 +153,7 @@ export function AuthModal() {
             disabled={loading}
             className="w-full mt-2 py-2.5 rounded-md gradient-brand text-white text-xs font-semibold hover:opacity-95 transition"
           >
-            {loading ? "Please wait..." : isRegister ? "Create Account" : "Sign In"}
+            {loading ? "Please wait..." : isRegister ? "Create account" : "Sign in"}
           </button>
         </form>
       </div>

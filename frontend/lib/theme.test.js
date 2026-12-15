@@ -5,7 +5,6 @@ import {
   DEFAULT_THEME,
   THEME_INIT_SCRIPT,
   THEME_STORAGE_KEY,
-  isThemedRoute,
   nextTheme,
   normaliseTheme,
   readStoredTheme,
@@ -45,12 +44,5 @@ describe("theme", () => {
     assert.equal(run(storage("dark")), "dark");
     assert.equal(run(storage("<script>")), "dark");
     assert.equal(run({ getItem: () => { throw new Error("blocked"); } }), "dark");
-  });
-
-  it("knows which pages are restyled", () => {
-    assert.equal(isThemedRoute("/dashboard"), true);
-    assert.equal(isThemedRoute("/dashboard/content"), true);
-    assert.equal(isThemedRoute("/dashboard/campaigns"), true);
-    assert.equal(isThemedRoute("/dashboard/accounts"), false);
   });
 });

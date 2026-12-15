@@ -11,6 +11,15 @@ export function ThemeToggle({ className = "" }) {
 
   useEffect(() => {
     setTheme(normaliseTheme(document.documentElement.getAttribute("data-theme")));
+    // A change in another tab applies here too.
+    const onStorage = (e) => {
+      if (e.key !== THEME_STORAGE_KEY) return;
+      const next = normaliseTheme(e.newValue);
+      document.documentElement.setAttribute("data-theme", next);
+      setTheme(next);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
   }, []);
 
   function toggle() {
