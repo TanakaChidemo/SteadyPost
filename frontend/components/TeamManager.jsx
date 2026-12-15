@@ -192,7 +192,7 @@ function InviteBox({ businessName, invitations, onChanged }) {
           value={role}
           onChange={(e) => setRole(e.target.value)}
           aria-label="Their role"
-          className="px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-200"
+          className="w-full sm:w-auto max-w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-200"
         >
           {TEAM_ROLES.map((r) => (
             <option key={r} value={r}>

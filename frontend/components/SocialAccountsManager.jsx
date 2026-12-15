@@ -322,14 +322,15 @@ export function SocialAccountsManager() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        {/* Phones: the two buttons share a row at equal width. */}
+        <div className="grid grid-cols-2 sm:flex items-center gap-2 sm:gap-3">
           {canViewWalkthrough && (
             <button
               type="button"
               onClick={() => openWalkthroughFor("facebook")}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-300 hover:text-white transition"
+              className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-300 hover:text-white transition"
             >
-              <span>Setup Walkthrough (#08)</span>
+              <span>Setup guide</span>
             </button>
           )}
 
@@ -337,10 +338,10 @@ export function SocialAccountsManager() {
             <button
               type="button"
               onClick={() => setIsConnectModalOpen(true)}
-              className="flex items-center gap-2 px-4 py-2 rounded-md gradient-brand text-white text-xs font-semibold hover:opacity-95 transition"
+              className="flex items-center justify-center gap-2 px-4 py-2 rounded-md gradient-brand text-white text-xs font-semibold hover:opacity-95 transition whitespace-nowrap"
             >
               <PlusIcon className="w-4 h-4" />
-              <span>Connect New Channel</span>
+              <span>Connect a channel</span>
             </button>
           )}
         </div>
@@ -366,15 +367,16 @@ export function SocialAccountsManager() {
           return (
             <div
               key={ch.platform}
-              className="p-5 rounded-lg bg-slate-900/80 border border-slate-800 space-y-4 flex flex-col justify-between"
+              className="p-4 sm:p-5 rounded-lg bg-slate-900/80 border border-slate-800 space-y-4 flex flex-col justify-between min-w-0"
             >
               <div className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-3">
-                    <span className={`p-2.5 rounded-md border ${ch.color}`}>
+                {/* The status badge drops under the name when there isn't room beside it. */}
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex items-center gap-3 min-w-0 flex-1 basis-48">
+                    <span className={`p-2.5 rounded-md border shrink-0 ${ch.color}`}>
                       <Icon className="w-5 h-5" />
                     </span>
-                    <div>
+                    <div className="min-w-0">
                       <h3 className="text-sm font-bold text-white">{ch.name}</h3>
                       <p className="text-[11px] text-slate-400">{ch.description}</p>
                     </div>
@@ -537,8 +539,8 @@ export function SocialAccountsManager() {
 
       {/* Connect Channel Modal */}
       {manages && isConnectModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80">
-          <div className="relative w-full max-w-md p-6 rounded-lg bg-slate-900 border border-slate-800">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+          <div className="relative w-full max-w-md max-h-[90dvh] overflow-y-auto p-4 sm:p-6 rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl">
             <button
               onClick={() => {
                 setIsConnectModalOpen(false);

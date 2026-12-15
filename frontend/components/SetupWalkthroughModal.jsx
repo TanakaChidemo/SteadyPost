@@ -301,7 +301,7 @@ export function SetupWalkthroughModal({
         </div>
 
         {/* Platform Switcher Tabs */}
-        <div className="flex border-b border-line bg-canvas/50 overflow-x-auto px-2 pt-2 gap-1">
+        <div className="no-scrollbar flex border-b border-line bg-canvas/50 overflow-x-auto px-2 pt-2 gap-1">
           {PLATFORM_ORDER.map((platKey) => {
             const g = guides[platKey];
             if (!g) return null;
@@ -347,7 +347,7 @@ export function SetupWalkthroughModal({
         </div>
 
         {/* Stepper Bar — only marks a step with ✓ when it is saved in completedSteps */}
-        <div className="flex border-b border-line bg-canvas/30 overflow-x-auto">
+        <div className="no-scrollbar flex border-b border-line bg-canvas/30 overflow-x-auto">
           {steps.map((step) => {
             const isCurrent = step.number === activeStep;
             const isCompleted = completedSteps.includes(step.number) || isConnectedDone;

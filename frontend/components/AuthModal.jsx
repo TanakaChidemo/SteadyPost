@@ -48,7 +48,7 @@ export function AuthModal() {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-      <div className="relative w-full max-w-md p-6 rounded-2xl bg-surface border border-line shadow-2xl">
+      <div className="relative w-full max-w-md max-h-[90dvh] overflow-y-auto p-5 sm:p-6 rounded-2xl bg-surface border border-line shadow-2xl">
         <button
           onClick={() => setAuthModalOpen(false)}
           className="absolute top-4 right-4 text-muted hover:text-fg text-lg p-1"
