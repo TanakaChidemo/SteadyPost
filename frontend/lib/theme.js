@@ -31,7 +31,7 @@ export const THEME_INIT_SCRIPT = `(function(){var t="${DEFAULT_THEME}";try{var s
 
 // Dashboard pages restyled with the theme tokens. The others keep their dark
 // look (their area is pinned dark) until they're refreshed too.
-export const THEMED_ROUTES = ["/dashboard"];
+export const THEMED_ROUTES = ["/dashboard", "/dashboard/content"];
 
 export function isThemedRoute(pathname) {
   return THEMED_ROUTES.includes(pathname);

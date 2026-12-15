@@ -23,35 +23,35 @@ const AVAILABLE_CHANNELS = [
     label: "Instagram",
     icon: InstagramIcon,
     maxChars: 2200,
-    color: "text-pink-400 border-pink-500/40 bg-pink-500/10",
+    color: "text-pink-600 dark:text-pink-400 border-pink-500/40 bg-pink-500/10",
   },
   {
     id: "facebook",
     label: "Facebook",
     icon: FacebookIcon,
     maxChars: 5000,
-    color: "text-indigo-400 border-indigo-500/40 bg-indigo-500/10",
+    color: "text-accent-fg border-indigo-500/40 bg-indigo-500/10",
   },
   {
     id: "twitter",
     label: "Twitter / X",
     icon: TwitterIcon,
     maxChars: 280,
-    color: "text-sky-400 border-sky-500/40 bg-sky-500/10",
+    color: "text-sky-600 dark:text-sky-400 border-sky-500/40 bg-sky-500/10",
   },
   {
     id: "linkedin",
     label: "LinkedIn",
     icon: LinkedInIcon,
     maxChars: 3000,
-    color: "text-blue-400 border-blue-500/40 bg-blue-500/10",
+    color: "text-blue-600 dark:text-blue-400 border-blue-500/40 bg-blue-500/10",
   },
   {
     id: "gbp",
     label: "Google Business",
     icon: GoogleIcon,
     maxChars: 1500,
-    color: "text-amber-400 border-amber-500/40 bg-amber-500/10",
+    color: "text-amber-600 dark:text-amber-400 border-amber-500/40 bg-amber-500/10",
   },
 ];
 
@@ -580,11 +580,11 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
       : candidates.find((c) => c.status === "success") || null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm">
-      <div className="relative w-full max-w-4xl p-6 rounded-xl bg-slate-900 border border-slate-800 max-h-[92vh] overflow-y-auto shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+      <div className="relative w-full max-w-4xl p-6 rounded-xl bg-surface border border-line max-h-[92vh] overflow-y-auto shadow-2xl">
         <button
           onClick={() => setAiModalOpen(false)}
-          className="absolute top-4 right-4 text-slate-400 hover:text-white text-lg p-1"
+          className="absolute top-4 right-4 text-muted hover:text-fg text-lg p-1"
           aria-label="Close"
         >
           ✕
@@ -593,24 +593,24 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
         {/* Modal Header */}
         <div className="flex items-center gap-3 mb-6">
           <div className="w-10 h-10 rounded-md gradient-brand flex items-center justify-center shadow-md">
-            <SparklesIcon className="w-5 h-5 text-white" />
+            <SparklesIcon className="w-5 h-5 text-fg" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-white tracking-tight">Write with AI</h2>
-            <p className="text-xs text-slate-400">
+            <h2 className="text-lg font-bold text-fg tracking-tight">Write with AI</h2>
+            <p className="text-xs text-muted">
               Turn an idea into platform-ready posts or reuse your past content.
             </p>
           </div>
         </div>
 
         {/* Navigation Tabs */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-lg bg-slate-950 border border-slate-800 mb-6">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-lg bg-canvas border border-line mb-6">
           <button
             onClick={() => setActiveTab("write")}
             className={`py-2 px-3 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition ${
               activeTab === "write"
                 ? "bg-indigo-600 text-white shadow"
-                : "text-slate-400 hover:text-slate-200 hover:bg-slate-900"
+                : "text-muted hover:text-fg hover:bg-surface-2"
             }`}
           >
             <SparklesIcon className="w-3.5 h-3.5" />
@@ -622,7 +622,7 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
             className={`py-2 px-3 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition ${
               activeTab === "multi_model"
                 ? "bg-indigo-600 text-white shadow"
-                : "text-slate-400 hover:text-slate-200 hover:bg-slate-900"
+                : "text-muted hover:text-fg hover:bg-surface-2"
             }`}
           >
             <span>⚡ Multi-Model AI</span>
@@ -633,7 +633,7 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
             className={`py-2 px-3 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition ${
               activeTab === "repurpose"
                 ? "bg-indigo-600 text-white shadow"
-                : "text-slate-400 hover:text-slate-200 hover:bg-slate-900"
+                : "text-muted hover:text-fg hover:bg-surface-2"
             }`}
           >
             <RefreshIcon className="w-3.5 h-3.5" />
@@ -645,7 +645,7 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
             className={`py-2 px-3 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition ${
               activeTab === "hashtags"
                 ? "bg-indigo-600 text-white shadow"
-                : "text-slate-400 hover:text-slate-200 hover:bg-slate-900"
+                : "text-muted hover:text-fg hover:bg-surface-2"
             }`}
           >
             <span># Hashtags</span>
@@ -660,10 +660,10 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
             {/* Input Box */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-semibold text-slate-300">
+                <label className="block text-xs font-semibold text-fg">
                   What would you like to post about?
                 </label>
-                <span className="text-[11px] text-slate-500">
+                <span className="text-[11px] text-subtle">
                   1 idea becomes {writeChannels.length} platform-native{" "}
                   {writeChannels.length === 1 ? "post" : "posts"}
                 </span>
@@ -673,14 +673,14 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
                 value={writeIdea}
                 onChange={(e) => setWriteIdea(e.target.value)}
                 placeholder="e.g. Fresh sourdough baked every morning with locally sourced organic grains, warm out of the oven every Friday at 7 AM at our downtown bakery..."
-                className="w-full px-3.5 py-2.5 rounded-md bg-slate-950 border border-slate-800 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 leading-relaxed font-sans"
+                className="w-full px-3.5 py-2.5 rounded-md bg-canvas border border-line text-sm text-fg placeholder:text-subtle focus:outline-none focus:border-indigo-500 leading-relaxed font-sans"
               />
             </div>
 
             {/* Target Networks & Tone */}
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
               <div className="sm:col-span-7 space-y-1.5">
-                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                <label className="block text-xs font-semibold text-muted uppercase tracking-wider">
                   Target Networks
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -695,7 +695,7 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
                         className={`flex items-center gap-2 p-2.5 rounded-md border text-xs font-semibold transition ${
                           isSelected
                             ? ch.color
-                            : "border-slate-800 bg-slate-950/40 text-slate-500 hover:border-slate-700 hover:text-slate-300"
+                            : "border-line bg-canvas/40 text-subtle hover:border-subtle hover:text-fg"
                         }`}
                       >
                         <Icon className="w-4 h-4 shrink-0" />
@@ -708,13 +708,13 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
               </div>
 
               <div className="sm:col-span-5 space-y-1.5">
-                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                <label className="block text-xs font-semibold text-muted uppercase tracking-wider">
                   Tone
                 </label>
                 <select
                   value={writeTone}
                   onChange={(e) => setWriteTone(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-md bg-slate-950 border border-slate-800 text-xs font-medium text-white focus:outline-none focus:border-indigo-500"
+                  className="w-full px-3 py-2.5 rounded-md bg-canvas border border-line text-xs font-medium text-fg focus:outline-none focus:border-indigo-500"
                 >
                   {UNIFIED_TONES.map((t) => (
                     <option key={t.id} value={t.id}>
@@ -722,7 +722,7 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
                     </option>
                   ))}
                 </select>
-                <p className="text-[11px] text-slate-500 leading-tight">
+                <p className="text-[11px] text-subtle leading-tight">
                   Defaults to your business profile tone.
                 </p>
               </div>
@@ -752,9 +752,9 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
 
             {/* Generated Channel Variants View */}
             {writeVariants.length > 0 && (
-              <div className="mt-6 space-y-4 pt-4 border-t border-slate-800">
+              <div className="mt-6 space-y-4 pt-4 border-t border-line">
                 {/* Channel Switcher */}
-                <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-md bg-slate-950 border border-slate-800">
+                <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-md bg-canvas border border-line">
                   {writeVariants.map((v) => {
                     const spec = AVAILABLE_CHANNELS.find((c) => c.id === v.channel);
                     const Icon = spec?.icon || SparklesIcon;
@@ -766,13 +766,13 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
                         className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition ${
                           isActive
                             ? "bg-indigo-600 text-white shadow-sm"
-                            : "text-slate-400 hover:text-slate-200 hover:bg-slate-900"
+                            : "text-muted hover:text-fg hover:bg-surface-2"
                         }`}
                       >
                         <Icon className="w-3.5 h-3.5" />
                         <span className="capitalize">{v.channel}</span>
                         {savedVariants[v.channel] && (
-                          <span className="text-[10px] text-emerald-300 font-normal">✓</span>
+                          <span className="text-[10px] text-emerald-700 dark:text-emerald-300 font-normal">✓</span>
                         )}
                       </button>
                     );
@@ -781,14 +781,14 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
 
                 {/* Active Channel Variant Card */}
                 {currentWriteVariant && (
-                  <div className="p-4 rounded-lg bg-slate-950 border border-slate-800 space-y-3.5 shadow-inner">
-                    <div className="flex items-center justify-between border-b border-slate-800/80 pb-2.5">
+                  <div className="p-4 rounded-lg bg-canvas border border-line space-y-3.5 shadow-inner">
+                    <div className="flex items-center justify-between border-b border-line/80 pb-2.5">
                       <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-white capitalize flex items-center gap-1.5">
+                        <span className="text-xs font-bold text-fg capitalize flex items-center gap-1.5">
                           {currentWriteVariant.channel} Post
                         </span>
                         {currentWriteVariant.provider === "template" && (
-                          <span className="text-[10px] px-2 py-0.5 rounded border font-medium bg-amber-950/40 text-amber-300 border-amber-800/60">
+                          <span className="text-[10px] px-2 py-0.5 rounded border font-medium bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30">
                             Fallback Template
                           </span>
                         )}
@@ -800,8 +800,8 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
                           <span
                             className={`text-xs font-mono font-medium ${
                               currentWriteVariant.charCount > currentWriteVariant.maxChars
-                                ? "text-rose-400"
-                                : "text-amber-400"
+                                ? "text-rose-600 dark:text-rose-400"
+                                : "text-amber-600 dark:text-amber-400"
                             }`}
                           >
                             {currentWriteVariant.charCount} / {currentWriteVariant.maxChars} chars
@@ -811,7 +811,7 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
                     </div>
 
                     {/* Formatted Copy Preview */}
-                    <div className="p-3.5 rounded bg-slate-900/60 border border-slate-800 text-xs text-slate-200 whitespace-pre-wrap leading-relaxed font-sans">
+                    <div className="p-3.5 rounded bg-surface/60 border border-line text-xs text-fg whitespace-pre-wrap leading-relaxed font-sans">
                       {currentWriteVariant.content.body}
                     </div>
 
@@ -823,11 +823,11 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
                     />
 
                     {/* Actions: Hashtags, Copy, Use in editor, Save as Draft */}
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-800/60">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-line/60">
                       <button
                         onClick={() => handleSuggestHashtagsForVariant(currentWriteVariant, false)}
                         disabled={suggestingTagsChannel === currentWriteVariant.channel}
-                        className="text-xs text-indigo-400 hover:text-indigo-300 font-semibold flex items-center gap-1.5 self-start sm:self-auto disabled:opacity-50"
+                        className="text-xs text-accent-fg hover:text-accent-fg font-semibold flex items-center gap-1.5 self-start sm:self-auto disabled:opacity-50"
                       >
                         {suggestingTagsChannel === currentWriteVariant.channel ? (
                           <SpinnerIcon className="w-3.5 h-3.5 animate-spin" />
@@ -845,7 +845,7 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
                               `write_${currentWriteVariant.channel}`
                             )
                           }
-                          className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 transition"
+                          className="px-3 py-1.5 rounded bg-surface-2 hover:bg-line text-xs font-semibold text-fg transition"
                         >
                           {copiedKey === `write_${currentWriteVariant.channel}`
                             ? "Copied!"
@@ -854,7 +854,7 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
 
                         <button
                           onClick={() => applyToEditor(currentWriteVariant.content.body)}
-                          className="px-3.5 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-semibold transition"
+                          className="px-3.5 py-1.5 rounded bg-surface-2 hover:bg-line border border-line text-fg text-xs font-semibold transition"
                         >
                           Use in editor
                         </button>
@@ -874,7 +874,7 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
                             </>
                           ) : savedVariants[currentWriteVariant.channel] ? (
                             <>
-                              <CheckIcon className="w-3.5 h-3.5 text-emerald-300" />
+                              <CheckIcon className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" />
                               <span>Saved</span>
                             </>
                           ) : (
@@ -898,10 +898,10 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
             {/* Input Box */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-semibold text-slate-300">
+                <label className="block text-xs font-semibold text-fg">
                   Topic, Promotion, or Message
                 </label>
-                <span className="text-[11px] text-slate-500">
+                <span className="text-[11px] text-subtle">
                   Compare Groq, OpenRouter & Gemini side-by-side
                 </span>
               </div>
@@ -910,14 +910,14 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
                 value={modelTopic}
                 onChange={(e) => setModelTopic(e.target.value)}
                 placeholder="e.g. Announcing our spring seasonal menu with artisan pastries and locally roasted coffee..."
-                className="w-full px-3.5 py-2.5 rounded-md bg-slate-950 border border-slate-800 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 leading-relaxed font-sans"
+                className="w-full px-3.5 py-2.5 rounded-md bg-canvas border border-line text-sm text-fg placeholder:text-subtle focus:outline-none focus:border-indigo-500 leading-relaxed font-sans"
               />
             </div>
 
             {/* Target Platform & Tone */}
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
               <div className="sm:col-span-7 space-y-1.5">
-                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                <label className="block text-xs font-semibold text-muted uppercase tracking-wider">
                   Target Platform
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
@@ -931,8 +931,8 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
                         onClick={() => setModelPlatform(p.id)}
                         className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-md border text-xs font-semibold transition ${
                           isSelected
-                            ? "border-indigo-500 bg-indigo-950/40 text-indigo-200"
-                            : "border-slate-800 bg-slate-950 text-slate-400 hover:text-slate-200"
+                            ? "border-indigo-500 bg-indigo-500/10 text-accent-fg"
+                            : "border-line bg-canvas text-muted hover:text-fg"
                         }`}
                       >
                         <Icon className="w-3.5 h-3.5" />
@@ -944,13 +944,13 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
               </div>
 
               <div className="sm:col-span-5 space-y-1.5">
-                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                <label className="block text-xs font-semibold text-muted uppercase tracking-wider">
                   Brand Tone
                 </label>
                 <select
                   value={modelTone}
                   onChange={(e) => setModelTone(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-md bg-slate-950 border border-slate-800 text-xs font-medium text-white focus:outline-none focus:border-indigo-500"
+                  className="w-full px-3 py-2.5 rounded-md bg-canvas border border-line text-xs font-medium text-fg focus:outline-none focus:border-indigo-500"
                 >
                   {UNIFIED_TONES.map((t) => (
                     <option key={t.id} value={t.id}>
@@ -958,7 +958,7 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
                     </option>
                   ))}
                 </select>
-                <p className="text-[11px] text-slate-500 leading-tight">
+                <p className="text-[11px] text-subtle leading-tight">
                   Defaults to your business profile tone.
                 </p>
               </div>
@@ -988,14 +988,14 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
               <div className="space-y-4 pt-2">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h3 className="text-xs font-bold text-slate-200 uppercase tracking-wider">
+                    <h3 className="text-xs font-bold text-fg uppercase tracking-wider">
                       Compare & Select Preferred Model
                     </h3>
-                    <p className="text-[11px] text-slate-400">
+                    <p className="text-[11px] text-muted">
                       Click any model card below to inspect and use its generated copy.
                     </p>
                   </div>
-                  <span className="text-[11px] font-medium text-indigo-400">
+                  <span className="text-[11px] font-medium text-accent-fg">
                     {candidates.filter((c) => c.status === "success").length} of {candidates.length} models ready
                   </span>
                 </div>
@@ -1008,25 +1008,25 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
 
                     const providerTheme = {
                       groq: {
-                        badge: "bg-emerald-500/10 text-emerald-400 border-emerald-500/30",
+                        badge: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30",
                         accent: "border-emerald-500/40",
                         icon: "⚡",
                         name: "Groq",
                       },
                       openrouter: {
-                        badge: "bg-purple-500/10 text-purple-400 border-purple-500/30",
+                        badge: "bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30",
                         accent: "border-purple-500/40",
                         icon: "🌐",
                         name: "OpenRouter",
                       },
                       gemini: {
-                        badge: "bg-sky-500/10 text-sky-400 border-sky-500/30",
+                        badge: "bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/30",
                         accent: "border-sky-500/40",
                         icon: "✨",
                         name: "Google Gemini",
                       },
                     }[cand.provider] || {
-                      badge: "bg-indigo-500/10 text-indigo-400 border-indigo-500/30",
+                      badge: "bg-indigo-500/10 text-accent-fg border-indigo-500/30",
                       accent: "border-indigo-500/40",
                       icon: "🤖",
                       name: cand.label || "AI Model",
@@ -1043,8 +1043,8 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
                         onClick={() => isSuccess && setSelectedCandidateIndex(idx)}
                         className={`p-3.5 rounded-lg border transition cursor-pointer flex flex-col justify-between ${
                           isSelected
-                            ? "bg-slate-950 border-indigo-500 ring-1 ring-indigo-500/40"
-                            : "bg-slate-950/60 border-slate-800 hover:border-slate-700"
+                            ? "bg-canvas border-indigo-500 ring-1 ring-indigo-500/40"
+                            : "bg-canvas/60 border-line hover:border-subtle"
                         } ${!isSuccess ? "opacity-60 cursor-not-allowed" : ""}`}
                       >
                         <div className="space-y-2">
@@ -1056,18 +1056,18 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
                               <span>{providerTheme.name}</span>
                             </span>
                             {isSelected && (
-                              <span className="text-[10px] text-indigo-300 font-semibold bg-indigo-950/80 px-2 py-0.5 rounded border border-indigo-700/60">
+                              <span className="text-[10px] text-accent-fg font-semibold bg-indigo-500/10 px-2 py-0.5 rounded border border-indigo-500/30">
                                 Selected
                               </span>
                             )}
                           </div>
 
                           {isSuccess ? (
-                            <p className="text-xs text-slate-300 line-clamp-4 leading-relaxed font-sans">
+                            <p className="text-xs text-fg line-clamp-4 leading-relaxed font-sans">
                               {cand.caption}
                             </p>
                           ) : (
-                            <p className="text-xs text-slate-500 italic">
+                            <p className="text-xs text-subtle italic">
                               {isUnconfigured
                                 ? "API key not configured in .env"
                                 : cand.error || "Generation error"}
@@ -1076,7 +1076,7 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
                         </div>
 
                         {isSuccess && (
-                          <div className="flex items-center justify-between text-[10px] text-slate-500 pt-3 border-t border-slate-900 mt-2">
+                          <div className="flex items-center justify-between text-[10px] text-subtle pt-3 border-t border-line mt-2">
                             <span>{wordCount} words</span>
                             <span>{charCount} chars</span>
                           </div>
@@ -1088,22 +1088,22 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
 
                 {/* Selected Candidate Detailed Inspection & Actions */}
                 {selectedCandidate && (
-                  <div className="p-4 rounded-lg bg-slate-950 border border-slate-800 space-y-3.5 shadow-inner">
-                    <div className="flex items-center justify-between border-b border-slate-800/80 pb-2.5">
+                  <div className="p-4 rounded-lg bg-canvas border border-line space-y-3.5 shadow-inner">
+                    <div className="flex items-center justify-between border-b border-line/80 pb-2.5">
                       <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-white capitalize flex items-center gap-1.5">
+                        <span className="text-xs font-bold text-fg capitalize flex items-center gap-1.5">
                           {selectedCandidate.label || selectedCandidate.provider} Candidate Copy
                         </span>
-                        <span className="text-[10px] text-slate-400 font-mono">
+                        <span className="text-[10px] text-muted font-mono">
                           ({selectedCandidate.model || "standard"})
                         </span>
                       </div>
-                      <span className="text-xs font-mono text-slate-400">
+                      <span className="text-xs font-mono text-muted">
                         {selectedCandidate.caption?.length || 0} characters
                       </span>
                     </div>
 
-                    <div className="p-3.5 rounded bg-slate-900/60 border border-slate-800 text-xs text-slate-200 whitespace-pre-wrap leading-relaxed font-sans">
+                    <div className="p-3.5 rounded bg-surface/60 border border-line text-xs text-fg whitespace-pre-wrap leading-relaxed font-sans">
                       {selectedCandidate.caption}
                     </div>
 
@@ -1114,17 +1114,17 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
                     />
 
                     {/* Actions */}
-                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800/60">
+                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-line/60">
                       <button
                         onClick={() => copyText(selectedCandidate.caption, "multi_model_copy")}
-                        className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 transition"
+                        className="px-3 py-1.5 rounded bg-surface-2 hover:bg-line text-xs font-semibold text-fg transition"
                       >
                         {copiedKey === "multi_model_copy" ? "Copied!" : "Copy"}
                       </button>
 
                       <button
                         onClick={() => applyToEditor(selectedCandidate.caption)}
-                        className="px-3.5 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-semibold transition"
+                        className="px-3.5 py-1.5 rounded bg-surface-2 hover:bg-line border border-line text-fg text-xs font-semibold transition"
                       >
                         Use in editor
                       </button>
@@ -1141,7 +1141,7 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
                           </>
                         ) : savedCandidate ? (
                           <>
-                            <CheckIcon className="w-3.5 h-3.5 text-emerald-300" />
+                            <CheckIcon className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" />
                             <span>Saved</span>
                           </>
                         ) : (
@@ -1163,10 +1163,10 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
           <div className="space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <h3 className="text-xs font-bold text-white uppercase tracking-wider">
+                <h3 className="text-xs font-bold text-fg uppercase tracking-wider">
                   Select a Past Published Post
                 </h3>
-                <p className="text-[11px] text-slate-400">
+                <p className="text-[11px] text-muted">
                   Select a past post to adapt into fresh updates for your networks.
                 </p>
               </div>
@@ -1175,7 +1175,7 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
                 <button
                   onClick={loadTopPosts}
                   disabled={loadingTopPosts}
-                  className="text-xs text-indigo-400 hover:text-indigo-300 font-semibold flex items-center gap-1 self-start sm:self-auto"
+                  className="text-xs text-accent-fg hover:text-accent-fg font-semibold flex items-center gap-1 self-start sm:self-auto"
                 >
                   <RefreshIcon
                     className={`w-3.5 h-3.5 ${loadingTopPosts ? "animate-spin" : ""}`}
@@ -1186,14 +1186,14 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
             </div>
 
             {loadingTopPosts ? (
-              <div className="py-12 flex flex-col items-center justify-center text-slate-500 text-xs gap-2">
+              <div className="py-12 flex flex-col items-center justify-center text-subtle text-xs gap-2">
                 <SpinnerIcon className="w-5 h-5 animate-spin text-indigo-500" />
                 <span>Checking published posts…</span>
               </div>
             ) : topPosts.length === 0 ? (
-              <div className="p-8 rounded-lg bg-slate-950 border border-slate-800 text-center space-y-3">
-                <p className="text-xs text-slate-300 font-medium">No published posts yet.</p>
-                <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
+              <div className="p-8 rounded-lg bg-canvas border border-line text-center space-y-3">
+                <p className="text-xs text-fg font-medium">No published posts yet.</p>
+                <p className="text-xs text-muted max-w-md mx-auto leading-relaxed">
                   Once you publish posts across your connected channels, your top-performing
                   content will appear here so you can easily turn winning posts into fresh updates.
                 </p>
@@ -1216,27 +1216,27 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
                       onClick={() => setSelectedTopPost(post)}
                       className={`p-3.5 rounded-lg border text-xs cursor-pointer transition flex flex-col justify-between gap-2.5 ${
                         isSelected
-                          ? "bg-indigo-950/40 border-indigo-500/70 shadow-md text-white"
-                          : "bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700"
+                          ? "bg-indigo-500/10 border-indigo-500/70 shadow-md text-fg"
+                          : "bg-canvas border-line text-fg hover:border-subtle"
                       }`}
                     >
                       <div className="space-y-1">
                         <div className="flex items-center justify-between">
-                          <span className="flex items-center gap-1.5 font-bold capitalize text-slate-200">
+                          <span className="flex items-center gap-1.5 font-bold capitalize text-fg">
                             <Icon className="w-3.5 h-3.5" />
                             {post.channel}
                           </span>
-                          <span className="text-[10px] text-slate-500 capitalize">{post.status}</span>
+                          <span className="text-[10px] text-subtle capitalize">{post.status}</span>
                         </div>
-                        <p className="text-xs font-semibold text-white line-clamp-1">
+                        <p className="text-xs font-semibold text-fg line-clamp-1">
                           {post.content?.title || "Untitled Post"}
                         </p>
-                        <p className="text-[11px] text-slate-400 line-clamp-2 leading-relaxed">
+                        <p className="text-[11px] text-muted line-clamp-2 leading-relaxed">
                           {post.content?.body}
                         </p>
                       </div>
 
-                      <div className="flex items-center justify-between pt-2 border-t border-slate-800/80 text-[10px] text-slate-400">
+                      <div className="flex items-center justify-between pt-2 border-t border-line/80 text-[10px] text-muted">
                         {post.metrics?.hasMetrics ? (
                           <div className="flex items-center gap-2.5 font-mono">
                             <span>❤️ {post.metrics.likes}</span>
@@ -1244,9 +1244,9 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
                             <span>🔁 {post.metrics.shares}</span>
                           </div>
                         ) : (
-                          <span className="text-slate-500">Published Post</span>
+                          <span className="text-subtle">Published Post</span>
                         )}
-                        {isSelected && <span className="text-indigo-400 font-bold">Selected ✓</span>}
+                        {isSelected && <span className="text-accent-fg font-bold">Selected ✓</span>}
                       </div>
                     </div>
                   );
@@ -1256,19 +1256,19 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
 
             {/* Repurposing Target Configuration */}
             {selectedTopPost && topPosts.length > 0 && (
-              <div className="p-4 rounded-lg bg-slate-950/70 border border-slate-800 space-y-4">
+              <div className="p-4 rounded-lg bg-canvas/70 border border-line space-y-4">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-200">
+                  <span className="text-xs font-bold text-fg">
                     Reuse Selected Post for Other Networks
                   </span>
-                  <span className="text-[11px] text-indigo-400">
+                  <span className="text-[11px] text-accent-fg">
                     Source: {selectedTopPost.channel.toUpperCase()}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
                   <div className="sm:col-span-8 space-y-1.5">
-                    <label className="block text-xs font-semibold text-slate-400">
+                    <label className="block text-xs font-semibold text-muted">
                       Target Networks
                     </label>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -1283,7 +1283,7 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
                             className={`flex items-center gap-2 p-2 rounded border text-xs font-semibold transition ${
                               isSelected
                                 ? ch.color
-                                : "border-slate-800 bg-slate-900 text-slate-500 hover:text-slate-300"
+                                : "border-line bg-surface text-subtle hover:text-fg"
                             }`}
                           >
                             <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -1296,11 +1296,11 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
                   </div>
 
                   <div className="sm:col-span-4 space-y-1.5">
-                    <label className="block text-xs font-semibold text-slate-400">Tone</label>
+                    <label className="block text-xs font-semibold text-muted">Tone</label>
                     <select
                       value={repurposeTone}
                       onChange={(e) => setRepurposeTone(e.target.value)}
-                      className="w-full px-3 py-2 rounded bg-slate-900 border border-slate-800 text-xs text-white focus:outline-none focus:border-indigo-500"
+                      className="w-full px-3 py-2 rounded bg-surface border border-line text-xs text-fg focus:outline-none focus:border-indigo-500"
                     >
                       {UNIFIED_TONES.map((t) => (
                         <option key={t.id} value={t.id}>
@@ -1336,8 +1336,8 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
 
             {/* Repurposed Variants Preview */}
             {repurposeVariants.length > 0 && (
-              <div className="mt-4 space-y-4 pt-4 border-t border-slate-800">
-                <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-md bg-slate-950 border border-slate-800">
+              <div className="mt-4 space-y-4 pt-4 border-t border-line">
+                <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-md bg-canvas border border-line">
                   {repurposeVariants.map((v) => {
                     const spec = AVAILABLE_CHANNELS.find((c) => c.id === v.channel);
                     const Icon = spec?.icon || SparklesIcon;
@@ -1349,13 +1349,13 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
                         className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition ${
                           isActive
                             ? "bg-indigo-600 text-white shadow-sm"
-                            : "text-slate-400 hover:text-slate-200"
+                            : "text-muted hover:text-fg"
                         }`}
                       >
                         <Icon className="w-3.5 h-3.5" />
                         <span className="capitalize">{v.channel}</span>
                         {savedRepurposeVariants[v.channel] && (
-                          <span className="text-[10px] text-emerald-300 font-normal">✓</span>
+                          <span className="text-[10px] text-emerald-700 dark:text-emerald-300 font-normal">✓</span>
                         )}
                       </button>
                     );
@@ -1363,14 +1363,14 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
                 </div>
 
                 {currentRepurposeVariant && (
-                  <div className="p-4 rounded-lg bg-slate-950 border border-slate-800 space-y-3.5 shadow-inner">
-                    <div className="flex items-center justify-between border-b border-slate-800/80 pb-2.5">
+                  <div className="p-4 rounded-lg bg-canvas border border-line space-y-3.5 shadow-inner">
+                    <div className="flex items-center justify-between border-b border-line/80 pb-2.5">
                       <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-white capitalize flex items-center gap-1.5">
+                        <span className="text-xs font-bold text-fg capitalize flex items-center gap-1.5">
                           {currentRepurposeVariant.channel} Post
                         </span>
                         {currentRepurposeVariant.provider === "template" && (
-                          <span className="text-[10px] px-2 py-0.5 rounded border font-medium bg-amber-950/40 text-amber-300 border-amber-800/60">
+                          <span className="text-[10px] px-2 py-0.5 rounded border font-medium bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30">
                             Fallback Template
                           </span>
                         )}
@@ -1381,8 +1381,8 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
                         <span
                           className={`text-xs font-mono font-medium ${
                             currentRepurposeVariant.charCount > currentRepurposeVariant.maxChars
-                              ? "text-rose-400"
-                              : "text-amber-400"
+                              ? "text-rose-600 dark:text-rose-400"
+                              : "text-amber-600 dark:text-amber-400"
                           }`}
                         >
                           {currentRepurposeVariant.charCount} / {currentRepurposeVariant.maxChars}{" "}
@@ -1391,7 +1391,7 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
                       )}
                     </div>
 
-                    <div className="p-3.5 rounded bg-slate-900/60 border border-slate-800 text-xs text-slate-200 whitespace-pre-wrap leading-relaxed font-sans">
+                    <div className="p-3.5 rounded bg-surface/60 border border-line text-xs text-fg whitespace-pre-wrap leading-relaxed font-sans">
                       {currentRepurposeVariant.content.body}
                     </div>
 
@@ -1402,13 +1402,13 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
                       loading={auditingChannel === currentRepurposeVariant.channel}
                     />
 
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-800/60">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-line/60">
                       <button
                         onClick={() =>
                           handleSuggestHashtagsForVariant(currentRepurposeVariant, true)
                         }
                         disabled={suggestingTagsChannel === currentRepurposeVariant.channel}
-                        className="text-xs text-indigo-400 hover:text-indigo-300 font-semibold flex items-center gap-1.5 self-start sm:self-auto disabled:opacity-50"
+                        className="text-xs text-accent-fg hover:text-accent-fg font-semibold flex items-center gap-1.5 self-start sm:self-auto disabled:opacity-50"
                       >
                         {suggestingTagsChannel === currentRepurposeVariant.channel ? (
                           <SpinnerIcon className="w-3.5 h-3.5 animate-spin" />
@@ -1426,7 +1426,7 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
                               `repurpose_${currentRepurposeVariant.channel}`
                             )
                           }
-                          className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 transition"
+                          className="px-3 py-1.5 rounded bg-surface-2 hover:bg-line text-xs font-semibold text-fg transition"
                         >
                           {copiedKey === `repurpose_${currentRepurposeVariant.channel}`
                             ? "Copied!"
@@ -1435,7 +1435,7 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
 
                         <button
                           onClick={() => applyToEditor(currentRepurposeVariant.content.body)}
-                          className="px-3.5 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-semibold transition"
+                          className="px-3.5 py-1.5 rounded bg-surface-2 hover:bg-line border border-line text-fg text-xs font-semibold transition"
                         >
                           Use in editor
                         </button>
@@ -1457,7 +1457,7 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
                             </>
                           ) : savedRepurposeVariants[currentRepurposeVariant.channel] ? (
                             <>
-                              <CheckIcon className="w-3.5 h-3.5 text-emerald-300" />
+                              <CheckIcon className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" />
                               <span>Saved</span>
                             </>
                           ) : (
@@ -1479,7 +1479,7 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
         {activeTab === "hashtags" && (
           <div className="space-y-4">
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-fg mb-1">
                 Content or Topic to Analyze
               </label>
               <textarea
@@ -1487,7 +1487,7 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
                 value={tagContent}
                 onChange={(e) => setTagContent(e.target.value)}
                 placeholder="e.g. Sourdough bread, artisanal bakery, fresh morning croissants, organic wheat..."
-                className="w-full px-3.5 py-2.5 rounded-md bg-slate-950 border border-slate-800 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500"
+                className="w-full px-3.5 py-2.5 rounded-md bg-canvas border border-line text-sm text-fg placeholder:text-subtle focus:outline-none focus:border-indigo-500"
               />
             </div>
 
@@ -1501,8 +1501,8 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
             </button>
 
             {generatedTags.length > 0 && (
-              <div className="p-4 rounded-md bg-slate-950 border border-indigo-500/40 space-y-3">
-                <div className="flex items-center justify-between text-xs text-indigo-300 font-semibold">
+              <div className="p-4 rounded-md bg-canvas border border-indigo-500/40 space-y-3">
+                <div className="flex items-center justify-between text-xs text-accent-fg font-semibold">
                   <span>Suggested Hashtags ({generatedTags.length})</span>
                   <button
                     onClick={() => applyToEditor(`\n\n${generatedTags.join(" ")}`)}
@@ -1516,7 +1516,7 @@ export function AIModal({ onInsert, initialContent, onDraftCreated }) {
                     <span
                       key={i}
                       onClick={() => applyToEditor(` ${tag}`)}
-                      className="px-2.5 py-1 rounded bg-indigo-950/60 border border-indigo-800 text-indigo-300 text-xs font-medium cursor-pointer hover:bg-indigo-900/80 transition"
+                      className="px-2.5 py-1 rounded bg-indigo-500/10 border border-indigo-500/30 text-accent-fg text-xs font-medium cursor-pointer hover:bg-indigo-500/20 transition"
                       title="Click to insert"
                     >
                       {tag}

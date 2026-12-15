@@ -31,23 +31,23 @@ import { GuardrailsAuditCard } from "./GuardrailsAuditCard";
 import { isVideoUrl, normalizePlatformId, previewAccountFor, selectedOnPlatform } from "../lib/draftFeed";
 
 const PLATFORMS = [
-  { id: "instagram", label: "Instagram", icon: InstagramIcon, maxChars: 2200, color: "text-pink-400 border-pink-500/40 bg-pink-500/10" },
-  { id: "facebook", label: "Facebook", icon: FacebookIcon, maxChars: 63206, color: "text-blue-500 border-blue-600/40 bg-blue-600/10" },
-  { id: "twitter", label: "Twitter / X", icon: TwitterIcon, maxChars: 280, color: "text-sky-400 border-sky-500/40 bg-sky-500/10" },
-  { id: "linkedin", label: "LinkedIn", icon: LinkedInIcon, maxChars: 3000, color: "text-blue-400 border-blue-500/40 bg-blue-500/10" },
-  { id: "gbp", label: "GBP", icon: GoogleIcon, maxChars: 1500, color: "text-amber-400 border-amber-500/40 bg-amber-500/10" },
+  { id: "instagram", label: "Instagram", icon: InstagramIcon, maxChars: 2200, color: "text-pink-600 dark:text-pink-400 border-pink-500/40 bg-pink-500/10" },
+  { id: "facebook", label: "Facebook", icon: FacebookIcon, maxChars: 63206, color: "text-blue-500 border-blue-500/30 bg-blue-600/10" },
+  { id: "twitter", label: "Twitter / X", icon: TwitterIcon, maxChars: 280, color: "text-sky-600 dark:text-sky-400 border-sky-500/40 bg-sky-500/10" },
+  { id: "linkedin", label: "LinkedIn", icon: LinkedInIcon, maxChars: 3000, color: "text-blue-600 dark:text-blue-400 border-blue-500/40 bg-blue-500/10" },
+  { id: "gbp", label: "GBP", icon: GoogleIcon, maxChars: 1500, color: "text-amber-600 dark:text-amber-400 border-amber-500/40 bg-amber-500/10" },
 ];
 
 const PIPELINE_STATUS_STYLES = {
-  draft: "bg-slate-800 text-slate-300 border-slate-700",
-  pending_approval: "bg-amber-500/10 text-amber-300 border-amber-500/30",
-  approved: "bg-indigo-500/10 text-indigo-300 border-indigo-500/30",
-  changes_requested: "bg-orange-500/10 text-orange-300 border-orange-500/30",
-  rejected: "bg-rose-500/10 text-rose-300 border-rose-500/30",
-  scheduled: "bg-sky-500/10 text-sky-300 border-sky-500/30",
-  publishing: "bg-purple-500/10 text-purple-300 border-purple-500/30",
-  published: "bg-emerald-500/10 text-emerald-300 border-emerald-500/30",
-  failed: "bg-rose-500/10 text-rose-300 border-rose-500/30",
+  draft: "bg-surface-2 text-fg border-line",
+  pending_approval: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30",
+  approved: "bg-indigo-500/10 text-accent-fg border-indigo-500/30",
+  changes_requested: "bg-orange-500/10 text-orange-700 dark:text-orange-300 border-orange-500/30",
+  rejected: "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/30",
+  scheduled: "bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30",
+  publishing: "bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30",
+  published: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
+  failed: "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/30",
 };
 
 function parseYmdDate(dateStr) {
@@ -146,6 +146,8 @@ export function ContentStudio() {
   // A published post shown in place of the Draft Live Feed View (#29).
   const [livePostId, setLivePostId] = useState(null);
   const rightColumnRef = useRef(null);
+  // On desktop the editor column scrolls on its own (the page doesn't).
+  const leftColumnRef = useRef(null);
 
   function showLivePost(postId) {
     setLivePostId(postId);
@@ -826,6 +828,8 @@ export function ContentStudio() {
     restoreSchedule(post.scheduledAt);
     restoreGbpOptions(post.aiMetadata?.gbpOptions);
     setApprovalNote("");
+    // Back to the editor: the column on desktop, the page on phones.
+    leftColumnRef.current?.scrollTo({ top: 0, behavior: "smooth" });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -980,7 +984,7 @@ export function ContentStudio() {
   });
 
   if (!authReady) {
-    return <div className="py-12 text-center text-xs text-slate-500 animate-pulse">Loading studio...</div>;
+    return <div className="py-12 text-center text-xs text-subtle animate-pulse">Loading studio...</div>;
   }
 
   if (!user) {
@@ -992,13 +996,18 @@ export function ContentStudio() {
   }
 
   return (
-    <div className="space-y-6">
+    // Like Home: on desktop the studio fills the space between the navbar and
+    // the footer, and each column scrolls on its own instead of the page.
+    // No fade-in animation here: its leftover transform would trap the
+    // modals' full-screen backdrops inside this box.
+    <div className="flex flex-col gap-5 lg:h-[calc(100dvh-10.75rem-2px)] lg:min-h-[36rem]">
       {/* Studio Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800">
-        <div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">Omnichannel Content Studio</h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Craft, preview, repurpose with AI, and publish to all networks in sync.
+      <header className="shrink-0 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="min-w-0">
+          {currentWorkspace?.name && <p className="text-xs font-medium text-subtle">{currentWorkspace.name}</p>}
+          <h1 className="mt-0.5 text-2xl font-bold text-fg tracking-tight">Content Studio</h1>
+          <p className="mt-1 text-sm text-muted">
+            Write, preview and publish posts, and approve your team&apos;s.
           </p>
         </div>
 
@@ -1006,49 +1015,47 @@ export function ContentStudio() {
           {canWrite && (
             <button
               onClick={handleCreateNew}
-              className="flex items-center gap-1.5 px-3 py-2 rounded bg-slate-900 border border-slate-800 hover:border-slate-700 text-xs font-semibold text-slate-200 transition"
+              className="flex items-center gap-1.5 px-4 py-2.5 rounded-lg gradient-brand text-white text-sm font-semibold shadow-sm shadow-indigo-500/25 hover:opacity-95 transition"
             >
               <PlusIcon className="w-4 h-4" />
-              <span>New Draft</span>
+              <span>New draft</span>
             </button>
           )}
 
           {/* Write with AI sits above the post copy; publishing is under it. */}
           {!canPublish && !sendsForApproval && (
-            <span className="px-3 py-2 rounded-md bg-slate-900 border border-slate-800 text-xs text-slate-400">
+            <span className="px-3 py-2 rounded-lg bg-surface border border-line text-xs text-muted">
               View only: viewers can see posts but not change them
             </span>
           )}
         </div>
-      </div>
+      </header>
 
       {/* Main Studio Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Left Column (7 cols): the editor, read-only for viewers, then the pipeline */}
-        <div className="lg:col-span-7 space-y-6 min-w-0">
+        <div ref={leftColumnRef} className="lg:col-span-7 space-y-5 min-w-0 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
         <fieldset disabled={!canWrite} className="space-y-5 min-w-0">
           {/* Target Accounts Bar — one toggle per connected account, since a
               user can have more than one Page per platform */}
-          <div className="p-4 rounded-lg bg-slate-900/80 border border-slate-800 space-y-2.5">
+          <div className="p-4 rounded-2xl bg-surface border border-line space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                Publish Destinations
-              </span>
+              <h2 className="text-sm font-semibold text-fg">Publish to</h2>
               {canManageAccounts && (
                 <Link
                   href="/dashboard/accounts?connect=1"
-                  className="text-[11px] font-semibold text-indigo-400 hover:text-indigo-300"
+                  className="text-[11px] font-semibold text-accent-fg hover:text-accent-fg"
                 >
                   + Connect Channel
                 </Link>
               )}
             </div>
             {socialAccounts.length === 0 ? (
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-subtle">
                 No accounts connected yet.{" "}
                 {canManageAccounts ? (
                   <>
-                    <Link href="/dashboard/accounts?walkthrough=1" className="text-indigo-400 hover:text-indigo-300">
+                    <Link href="/dashboard/accounts?walkthrough=1" className="text-accent-fg hover:text-accent-fg">
                       Open Setup Walkthrough
                     </Link>
                     .
@@ -1071,8 +1078,8 @@ export function ContentStudio() {
                       onClick={() => toggleAccount(account.id)}
                       className={`flex items-center gap-2 p-2.5 rounded-md border text-xs font-semibold transition-all text-left ${
                         isSelected
-                          ? platformMeta?.color || "text-slate-200 border-slate-600 bg-slate-800/60"
-                          : "border-slate-800 bg-slate-950/40 text-slate-500 hover:border-slate-700 hover:text-slate-300"
+                          ? platformMeta?.color || "text-fg border-subtle/50 bg-surface-2/60"
+                          : "border-line bg-canvas/40 text-subtle hover:border-subtle hover:text-fg"
                       }`}
                     >
                       <Icon className="w-4 h-4 shrink-0" />
@@ -1086,45 +1093,45 @@ export function ContentStudio() {
           </div>
 
           {/* Editor Body */}
-          <div className="p-5 rounded-lg bg-slate-900/80 border border-slate-800 space-y-4">
+          <div className="p-5 rounded-2xl bg-surface border border-line space-y-4">
             {revisingPost && (
-              <div className="p-3 rounded-md bg-orange-500/10 border border-orange-500/30 text-xs text-orange-200 space-y-1">
+              <div className="p-3 rounded-md bg-orange-500/10 border border-orange-500/30 text-xs text-orange-800 dark:text-orange-200 space-y-1">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-semibold">
                     Revising &ldquo;{revisingPost.content?.title || "Untitled post"}&rdquo; for {accountName(revisingPost)}
                   </span>
-                  <button type="button" onClick={handleCreateNew} className="text-orange-300 hover:text-white underline shrink-0">
+                  <button type="button" onClick={handleCreateNew} className="text-orange-700 dark:text-orange-300 hover:text-fg underline shrink-0">
                     Cancel
                   </button>
                 </div>
                 {revisingPost.lastApprovalEvent?.comment && (
-                  <p className="text-orange-100/90">
+                  <p className="text-orange-900/90 dark:text-orange-100/90">
                     {revisingPost.lastApprovalEvent.actorName}: &ldquo;{revisingPost.lastApprovalEvent.comment}&rdquo;
                   </p>
                 )}
               </div>
             )}
             <div>
-              <label className="block text-xs font-medium text-slate-400 mb-1">Campaign Title</label>
+              <label className="block text-xs font-medium text-muted mb-1">Campaign Title</label>
               <input
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g. Q3 AI Platform Launch"
-                className="w-full px-3.5 py-2 rounded-md bg-slate-950 border border-slate-800 text-sm font-semibold text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500"
+                className="w-full px-3.5 py-2 rounded-md bg-canvas border border-line text-sm font-semibold text-fg placeholder:text-subtle focus:outline-none focus:border-indigo-500"
               />
             </div>
 
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-medium text-slate-400">Post Copy</label>
-                <div className="flex items-center gap-3 text-[11px] text-slate-400">
+                <label className="block text-xs font-medium text-muted">Post Copy</label>
+                <div className="flex items-center gap-3 text-[11px] text-muted">
                   <span>{body.length} characters</span>
                   {canUseAi && (
                     <button
                       type="button"
                       onClick={() => setAiModalOpen(true)}
-                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 hover:border-indigo-400 text-xs font-semibold transition"
+                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-indigo-500/15 border border-indigo-500/30 text-accent-fg hover:border-indigo-400 text-xs font-semibold transition"
                     >
                       <SparklesIcon className="w-3.5 h-3.5" />
                       <span>Write with AI</span>
@@ -1140,13 +1147,13 @@ export function ContentStudio() {
                   if (guardrailAudit) setGuardrailAudit(null);
                 }}
                 placeholder='Write your post here or click "Write with AI" to generate captions, hashtags, and variations...'
-                className="w-full px-4 py-3 rounded-md bg-slate-950 border border-slate-800 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 leading-relaxed font-sans"
+                className="w-full px-4 py-3 rounded-md bg-canvas border border-line text-sm text-fg placeholder:text-subtle focus:outline-none focus:border-indigo-500 leading-relaxed font-sans"
               />
 
               {/* Editor: a note to the owner, sent with the post */}
               {sendsForApproval && (
                 <div className="pt-3 space-y-1.5">
-                  <label htmlFor="approval-note" className="block text-xs font-medium text-slate-400">
+                  <label htmlFor="approval-note" className="block text-xs font-medium text-muted">
                     Note to the owner (optional)
                   </label>
                   <textarea
@@ -1156,9 +1163,9 @@ export function ContentStudio() {
                     value={approvalNote}
                     onChange={(e) => setApprovalNote(e.target.value)}
                     placeholder="e.g. Could this go out Friday morning? I used the new menu photo."
-                    className="w-full px-3 py-2 rounded-md bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500"
+                    className="w-full px-3 py-2 rounded-md bg-canvas border border-line text-xs text-fg placeholder:text-subtle focus:outline-none focus:border-indigo-500"
                   />
-                  <p className="text-[10px] text-slate-500">
+                  <p className="text-[10px] text-subtle">
                     The owner approves it, rejects it, or sends it back with a comment. Nothing is published until they approve.
                   </p>
                 </div>
@@ -1172,7 +1179,7 @@ export function ContentStudio() {
                       type="button"
                       onClick={handleSaveDraft}
                       disabled={loading || publishing}
-                      className="px-4 py-2 rounded-md bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition disabled:opacity-60 disabled:cursor-not-allowed"
+                      className="px-4 py-2 rounded-md bg-surface-2 hover:bg-line text-xs font-semibold text-fg transition disabled:opacity-60 disabled:cursor-not-allowed"
                     >
                       {loading ? "Saving…" : "Save as Draft"}
                     </button>
@@ -1222,7 +1229,7 @@ export function ContentStudio() {
                     type="button"
                     onClick={handleCheckGuardrails}
                     disabled={checkingGuardrails || !body.trim()}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 hover:border-slate-700 text-xs font-semibold text-slate-300 disabled:opacity-40 transition"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface border border-line hover:border-subtle text-xs font-semibold text-fg disabled:opacity-40 transition"
                   >
                     <span>🛡️</span>
                     <span>{checkingGuardrails ? "Checking Brand Guardrails..." : "Check Brand Guardrails"}</span>
@@ -1232,8 +1239,8 @@ export function ContentStudio() {
                     <span
                       className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${
                         guardrailAudit.passed
-                          ? "bg-emerald-500/10 text-emerald-300 border border-emerald-500/30"
-                          : "bg-rose-500/10 text-rose-300 border border-rose-500/30"
+                          ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30"
+                          : "bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/30"
                       }`}
                     >
                       Score: {guardrailAudit.score}/100 — {guardrailAudit.passed ? "PASSED" : "ISSUES FLAGGED"}
@@ -1242,41 +1249,41 @@ export function ContentStudio() {
                 </div>
 
                 {guardrailAudit && (
-                  <div className="mt-3 p-3.5 rounded-lg bg-slate-950 border border-slate-800 space-y-2 text-xs">
+                  <div className="mt-3 p-3.5 rounded-lg bg-canvas border border-line space-y-2 text-xs">
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                      <div className="p-2 rounded bg-slate-900/60 border border-slate-800/80">
-                        <span className="text-[10px] uppercase font-bold text-slate-400 block">Tone Match</span>
-                        <span className={guardrailAudit.tone?.passed ? "text-emerald-400 font-semibold" : "text-amber-400 font-semibold"}>
+                      <div className="p-2 rounded bg-surface/60 border border-line/80">
+                        <span className="text-[10px] uppercase font-bold text-muted block">Tone Match</span>
+                        <span className={guardrailAudit.tone?.passed ? "text-emerald-600 dark:text-emerald-400 font-semibold" : "text-amber-600 dark:text-amber-400 font-semibold"}>
                           {guardrailAudit.tone?.passed ? "✓ Matches Profile" : "✗ Tone Drift Detected"}
                         </span>
-                        <p className="text-[10px] text-slate-400 mt-0.5">
+                        <p className="text-[10px] text-muted mt-0.5">
                           Target: {guardrailAudit.tone?.targetTone?.join(", ") || "professional"}
                         </p>
                       </div>
 
-                      <div className="p-2 rounded bg-slate-900/60 border border-slate-800/80">
-                        <span className="text-[10px] uppercase font-bold text-slate-400 block">Banned Claims</span>
-                        <span className={guardrailAudit.bannedClaims?.passed ? "text-emerald-400 font-semibold" : "text-rose-400 font-semibold"}>
+                      <div className="p-2 rounded bg-surface/60 border border-line/80">
+                        <span className="text-[10px] uppercase font-bold text-muted block">Banned Claims</span>
+                        <span className={guardrailAudit.bannedClaims?.passed ? "text-emerald-600 dark:text-emerald-400 font-semibold" : "text-rose-600 dark:text-rose-400 font-semibold"}>
                           {guardrailAudit.bannedClaims?.passed ? "✓ Clear" : `✗ ${guardrailAudit.bannedClaims?.violations?.length} Violation(s)`}
                         </span>
-                        <p className="text-[10px] text-slate-400 mt-0.5">
+                        <p className="text-[10px] text-muted mt-0.5">
                           No unauthorized guarantees or baseline claims
                         </p>
                       </div>
 
-                      <div className="p-2 rounded bg-slate-900/60 border border-slate-800/80">
-                        <span className="text-[10px] uppercase font-bold text-slate-400 block">Disclosures</span>
-                        <span className={guardrailAudit.disclosures?.passed ? "text-emerald-400 font-semibold" : "text-amber-400 font-semibold"}>
+                      <div className="p-2 rounded bg-surface/60 border border-line/80">
+                        <span className="text-[10px] uppercase font-bold text-muted block">Disclosures</span>
+                        <span className={guardrailAudit.disclosures?.passed ? "text-emerald-600 dark:text-emerald-400 font-semibold" : "text-amber-600 dark:text-amber-400 font-semibold"}>
                           {guardrailAudit.disclosures?.passed ? "✓ Clear" : `✗ Missing Disclosures`}
                         </span>
-                        <p className="text-[10px] text-slate-400 mt-0.5">
+                        <p className="text-[10px] text-muted mt-0.5">
                           FTC #ad / #sponsored / legal tags
                         </p>
                       </div>
                     </div>
 
                     {guardrailAudit.violations?.length > 0 && (
-                      <div className="p-2 rounded bg-rose-500/10 border border-rose-500/20 text-rose-300 text-[11px] space-y-1">
+                      <div className="p-2 rounded bg-rose-500/10 border border-rose-500/20 text-rose-700 dark:text-rose-300 text-[11px] space-y-1">
                         <span className="font-bold block">Issues to Resolve:</span>
                         {guardrailAudit.violations.map((v, i) => (
                           <div key={i} className="flex items-start gap-1.5">
@@ -1287,9 +1294,9 @@ export function ContentStudio() {
                       </div>
                     )}
 
-                    <div className="text-[10px] text-slate-400 flex items-center justify-between border-t border-slate-900 pt-1.5">
+                    <div className="text-[10px] text-muted flex items-center justify-between border-t border-line pt-1.5">
                       <span>Approval remains mandatory even when guardrails pass.</span>
-                      <span className="text-indigo-400 font-medium">Safety Net Active</span>
+                      <span className="text-accent-fg font-medium">Safety Net Active</span>
                     </div>
                   </div>
                 )}
@@ -1299,8 +1306,8 @@ export function ContentStudio() {
             {/* Media Attachment */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-medium text-slate-400">Photos or Videos</label>
-                <span className="text-[10px] text-slate-500">{mediaUrls.length}/{MAX_MEDIA} attached</span>
+                <label className="block text-xs font-medium text-muted">Photos or Videos</label>
+                <span className="text-[10px] text-subtle">{mediaUrls.length}/{MAX_MEDIA} attached</span>
               </div>
 
               {mediaUrls.length > 0 && (
@@ -1308,7 +1315,7 @@ export function ContentStudio() {
                   {mediaUrls.map((url, i) => (
                     <div
                       key={i}
-                      className="relative w-16 h-16 rounded-md overflow-hidden bg-slate-900 border border-slate-800 shrink-0"
+                      className="relative w-16 h-16 rounded-md overflow-hidden bg-surface border border-line shrink-0"
                     >
                       {isVideoUrl(url) ? (
                         <video src={url} className="w-full h-full object-cover" muted />
@@ -1317,7 +1324,7 @@ export function ContentStudio() {
                       )}
                       <button
                         onClick={() => handleRemoveMedia(i)}
-                        className="absolute top-0.5 right-0.5 w-4 h-4 rounded bg-slate-950/80 text-slate-300 hover:text-rose-400 text-[10px] leading-none flex items-center justify-center"
+                        className="absolute top-0.5 right-0.5 w-4 h-4 rounded bg-canvas/80 text-fg hover:text-rose-600 dark:hover:text-rose-400 text-[10px] leading-none flex items-center justify-center"
                         title="Remove"
                       >
                         ✕
@@ -1328,11 +1335,11 @@ export function ContentStudio() {
               )}
 
               {mediaUrls.length < MAX_MEDIA ? (
-                <label className="flex flex-col items-center justify-center gap-1.5 py-6 rounded-md bg-slate-950 border border-dashed border-slate-800 hover:border-indigo-500/50 text-slate-400 hover:text-indigo-300 cursor-pointer transition">
+                <label className="flex flex-col items-center justify-center gap-1.5 py-6 rounded-md bg-canvas border border-dashed border-line hover:border-indigo-500/50 text-muted hover:text-accent-fg cursor-pointer transition">
                   <span className="text-xs font-semibold">
                     {uploading ? "Uploading..." : mediaUrls.length > 0 ? "Add another image or video" : "Click to upload an image or video"}
                   </span>
-                  <span className="text-[10px] text-slate-600">JPG, PNG, MP4 up to 25MB each, {MAX_MEDIA} max</span>
+                  <span className="text-[10px] text-subtle">JPG, PNG, MP4 up to 25MB each, {MAX_MEDIA} max</span>
                   <input
                     type="file"
                     accept="image/*,video/*"
@@ -1343,18 +1350,18 @@ export function ContentStudio() {
                   />
                 </label>
               ) : (
-                <p className="text-[10px] text-slate-600 text-center py-1">Maximum of {MAX_MEDIA} files reached</p>
+                <p className="text-[10px] text-subtle text-center py-1">Maximum of {MAX_MEDIA} files reached</p>
               )}
             </div>
 
             {/* Publishing Schedule & Channel Options */}
-            <div className="p-4 rounded-lg bg-slate-950/70 border border-slate-800 space-y-3">
+            <div className="p-4 rounded-lg bg-canvas/70 border border-line space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                  <ClockIcon className="w-3.5 h-3.5 text-indigo-400" />
+                <span className="text-xs font-semibold text-fg flex items-center gap-1.5">
+                  <ClockIcon className="w-3.5 h-3.5 text-accent-fg" />
                   <span>Publishing Schedule</span>
                 </span>
-                <div className="flex items-center gap-1 p-0.5 rounded bg-slate-900 border border-slate-800 self-start sm:self-auto">
+                <div className="flex items-center gap-1 p-0.5 rounded bg-surface border border-line self-start sm:self-auto">
                   <button
                     type="button"
                     onClick={() => setScheduleMode("immediate")}
@@ -1362,7 +1369,7 @@ export function ContentStudio() {
                     className={`px-2.5 py-1 rounded text-[11px] font-semibold transition ${
                       scheduleMode === "immediate"
                         ? "bg-indigo-600 text-white"
-                        : "text-slate-400 hover:text-slate-200"
+                        : "text-muted hover:text-fg"
                     }`}
                   >
                     Right away
@@ -1374,7 +1381,7 @@ export function ContentStudio() {
                     className={`px-2.5 py-1 rounded text-[11px] font-semibold transition ${
                       scheduleMode === "scheduled"
                         ? "bg-indigo-600 text-white"
-                        : "text-slate-400 hover:text-slate-200"
+                        : "text-muted hover:text-fg"
                     }`}
                   >
                     Schedule for Later
@@ -1384,30 +1391,30 @@ export function ContentStudio() {
 
               {scheduleMode === "scheduled" && (
                 <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">
+                  <label className="block text-[11px] text-muted mb-1">
                     Scheduled date &amp; time
                   </label>
                   <input
                     type="datetime-local"
                     value={scheduledAtInput}
                     onChange={(e) => setScheduledAtInput(e.target.value)}
-                    className="w-full sm:w-auto px-3 py-2 rounded-md bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-indigo-500"
+                    className="w-full sm:w-auto px-3 py-2 rounded-md bg-surface border border-line text-xs text-fg focus:outline-none focus:border-indigo-500"
                   />
                 </div>
               )}
 
               {hasGbpSelected && (
-                <div className="pt-3 border-t border-slate-800/80 space-y-3">
+                <div className="pt-3 border-t border-line/80 space-y-3">
                   <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-300">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
                       <GoogleIcon className="w-3.5 h-3.5" />
                       <span>Google Business Profile post options</span>
                     </div>
-                    <span className="text-[10px] text-slate-400">Search &amp; Maps</span>
+                    <span className="text-[10px] text-muted">Search &amp; Maps</span>
                   </div>
 
                   {unverifiedGbpAccount && (
-                    <div className="p-3 rounded-md bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-200">
+                    <div className="p-3 rounded-md bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-800 dark:text-amber-200">
                       <div className="flex items-center gap-2">
                         <span className="text-base">⚠️</span>
                         <span>
@@ -1417,7 +1424,7 @@ export function ContentStudio() {
                       <button
                         type="button"
                         onClick={() => setIsWalkthroughOpen(true)}
-                        className="px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-100 border border-amber-500/40 text-[11px] font-semibold transition shrink-0"
+                        className="px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-900 dark:text-amber-100 border border-amber-500/40 text-[11px] font-semibold transition shrink-0"
                       >
                         Setup Walkthrough →
                       </button>
@@ -1426,13 +1433,13 @@ export function ContentStudio() {
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <div>
-                      <label className="block text-[10px] font-medium text-slate-400 mb-1">
+                      <label className="block text-[10px] font-medium text-muted mb-1">
                         Topic Type (4 GBP post types)
                       </label>
                       <select
                         value={gbpTopicType}
                         onChange={(e) => setGbpTopicType(e.target.value)}
-                        className="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-800 text-xs text-white focus:outline-none focus:border-amber-500"
+                        className="w-full px-2.5 py-1.5 rounded bg-surface border border-line text-xs text-fg focus:outline-none focus:border-amber-500"
                       >
                         <option value="STANDARD">Standard Update</option>
                         <option value="EVENT">Event</option>
@@ -1442,13 +1449,13 @@ export function ContentStudio() {
                     </div>
 
                     <div>
-                      <label className="block text-[10px] font-medium text-slate-400 mb-1">
+                      <label className="block text-[10px] font-medium text-muted mb-1">
                         Call to Action (CTA Button)
                       </label>
                       <select
                         value={gbpCtaAction}
                         onChange={(e) => setGbpCtaAction(e.target.value)}
-                        className="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-800 text-xs text-white focus:outline-none focus:border-amber-500"
+                        className="w-full px-2.5 py-1.5 rounded bg-surface border border-line text-xs text-fg focus:outline-none focus:border-amber-500"
                       >
                         <option value="">None</option>
                         <option value="LEARN_MORE">Learn More</option>
@@ -1461,7 +1468,7 @@ export function ContentStudio() {
                     </div>
 
                     <div>
-                      <label className="block text-[10px] font-medium text-slate-400 mb-1">
+                      <label className="block text-[10px] font-medium text-muted mb-1">
                         CTA Target URL {gbpCtaAction === "CALL" ? "(Not needed for Call)" : ""}
                       </label>
                       <input
@@ -1470,46 +1477,46 @@ export function ContentStudio() {
                         value={gbpCtaUrl}
                         onChange={(e) => setGbpCtaUrl(e.target.value)}
                         placeholder={gbpCtaAction === "CALL" ? "Uses listing phone" : "https://yourbusiness.com/deal"}
-                        className="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-amber-500 disabled:opacity-40"
+                        className="w-full px-2.5 py-1.5 rounded bg-surface border border-line text-xs text-fg placeholder:text-subtle focus:outline-none focus:border-amber-500 disabled:opacity-40"
                       />
                     </div>
                   </div>
 
                   {/* EVENT specific fields */}
                   {gbpTopicType === "EVENT" && (
-                    <div className="p-3 rounded-md bg-slate-950/60 border border-slate-800 space-y-2">
-                      <span className="text-[11px] font-semibold text-amber-300">Event Details</span>
+                    <div className="p-3 rounded-md bg-canvas/60 border border-line space-y-2">
+                      <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">Event Details</span>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                         <div>
-                          <label className="block text-[10px] font-medium text-slate-400 mb-1">Event Title</label>
+                          <label className="block text-[10px] font-medium text-muted mb-1">Event Title</label>
                           <input
                             type="text"
                             value={gbpEventTitle}
                             onChange={(e) => setGbpEventTitle(e.target.value)}
                             placeholder="e.g. Weekend Artisan Tasting"
-                            className="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                            className="w-full px-2.5 py-1.5 rounded bg-surface border border-line text-xs text-fg placeholder:text-subtle focus:outline-none focus:border-amber-500"
                           />
                         </div>
                         <div>
-                          <label className="block text-[10px] font-medium text-slate-400 mb-1">
-                            Start Date <span className="text-amber-400 font-semibold">* (Required for publish)</span>
+                          <label className="block text-[10px] font-medium text-muted mb-1">
+                            Start Date <span className="text-amber-600 dark:text-amber-400 font-semibold">* (Required for publish)</span>
                           </label>
                           <input
                             type="date"
                             value={gbpStartDate}
                             onChange={(e) => setGbpStartDate(e.target.value)}
-                            className="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-800 text-xs text-white focus:outline-none focus:border-amber-500"
+                            className="w-full px-2.5 py-1.5 rounded bg-surface border border-line text-xs text-fg focus:outline-none focus:border-amber-500"
                           />
                         </div>
                         <div>
-                          <label className="block text-[10px] font-medium text-slate-400 mb-1">
-                            End Date <span className="text-amber-400 font-semibold">* (Required for publish)</span>
+                          <label className="block text-[10px] font-medium text-muted mb-1">
+                            End Date <span className="text-amber-600 dark:text-amber-400 font-semibold">* (Required for publish)</span>
                           </label>
                           <input
                             type="date"
                             value={gbpEndDate}
                             onChange={(e) => setGbpEndDate(e.target.value)}
-                            className="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-800 text-xs text-white focus:outline-none focus:border-amber-500"
+                            className="w-full px-2.5 py-1.5 rounded bg-surface border border-line text-xs text-fg focus:outline-none focus:border-amber-500"
                           />
                         </div>
                       </div>
@@ -1518,37 +1525,37 @@ export function ContentStudio() {
 
                   {/* OFFER specific fields */}
                   {gbpTopicType === "OFFER" && (
-                    <div className="p-3 rounded-md bg-slate-950/60 border border-slate-800 space-y-2">
-                      <span className="text-[11px] font-semibold text-amber-300">Offer Details</span>
+                    <div className="p-3 rounded-md bg-canvas/60 border border-line space-y-2">
+                      <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">Offer Details</span>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                         <div>
-                          <label className="block text-[10px] font-medium text-slate-400 mb-1">Coupon Code (optional)</label>
+                          <label className="block text-[10px] font-medium text-muted mb-1">Coupon Code (optional)</label>
                           <input
                             type="text"
                             value={gbpCouponCode}
                             onChange={(e) => setGbpCouponCode(e.target.value)}
                             placeholder="e.g. TASTE20"
-                            className="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                            className="w-full px-2.5 py-1.5 rounded bg-surface border border-line text-xs text-fg placeholder:text-subtle focus:outline-none focus:border-amber-500"
                           />
                         </div>
                         <div>
-                          <label className="block text-[10px] font-medium text-slate-400 mb-1">Redeem Online URL</label>
+                          <label className="block text-[10px] font-medium text-muted mb-1">Redeem Online URL</label>
                           <input
                             type="url"
                             value={gbpRedeemUrl}
                             onChange={(e) => setGbpRedeemUrl(e.target.value)}
                             placeholder="https://yourbusiness.com/redeem"
-                            className="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                            className="w-full px-2.5 py-1.5 rounded bg-surface border border-line text-xs text-fg placeholder:text-subtle focus:outline-none focus:border-amber-500"
                           />
                         </div>
                         <div>
-                          <label className="block text-[10px] font-medium text-slate-400 mb-1">Terms &amp; Conditions</label>
+                          <label className="block text-[10px] font-medium text-muted mb-1">Terms &amp; Conditions</label>
                           <input
                             type="text"
                             value={gbpTerms}
                             onChange={(e) => setGbpTerms(e.target.value)}
                             placeholder="e.g. One per customer. Valid this weekend."
-                            className="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                            className="w-full px-2.5 py-1.5 rounded bg-surface border border-line text-xs text-fg placeholder:text-subtle focus:outline-none focus:border-amber-500"
                           />
                         </div>
                       </div>
@@ -1558,15 +1565,15 @@ export function ContentStudio() {
                   {/* ALERT specific fields */}
                   {gbpTopicType === "ALERT" && (
                     <div className="p-3 rounded-md bg-amber-500/10 border border-amber-500/20 space-y-1.5">
-                      <label className="block text-[10px] font-medium text-amber-300">Alert Type</label>
+                      <label className="block text-[10px] font-medium text-amber-700 dark:text-amber-300">Alert Type</label>
                       <select
                         value={gbpAlertType}
                         onChange={(e) => setGbpAlertType(e.target.value)}
-                        className="w-full sm:w-60 px-2.5 py-1.5 rounded bg-slate-900 border border-slate-800 text-xs text-white focus:outline-none focus:border-amber-500"
+                        className="w-full sm:w-60 px-2.5 py-1.5 rounded bg-surface border border-line text-xs text-fg focus:outline-none focus:border-amber-500"
                       >
                         <option value="COVID_19">COVID-19 / Public Safety Advisory</option>
                       </select>
-                      <p className="text-[10px] text-amber-200/80">
+                      <p className="text-[10px] text-amber-800/80 dark:text-amber-200/80">
                         Alert posts are pinned prominently to your Google Business Profile to inform local customers.
                       </p>
                     </div>
@@ -1579,14 +1586,14 @@ export function ContentStudio() {
         </fieldset>
 
         {/* Publishing Pipeline: beside the right column, outside the fieldset so viewers can still open History */}
-        <div className="p-5 rounded-lg bg-slate-900/80 border border-slate-800 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
+        <div className="p-5 rounded-2xl bg-surface border border-line space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-line">
             <div>
-              <h2 className="text-sm font-bold text-white flex items-center gap-2">
-                <BarChartIcon className="w-4 h-4 text-indigo-400" />
-                <span>Publishing Pipeline</span>
+              <h2 className="text-sm font-semibold text-fg flex items-center gap-2">
+                <BarChartIcon className="w-4 h-4 text-accent-fg" />
+                <span>Publishing pipeline</span>
               </h2>
-              <p className="text-[11px] text-slate-400 mt-0.5">
+              <p className="text-xs text-subtle mt-0.5">
                 Approvals, scheduled posts and published posts across your channels.
               </p>
             </div>
@@ -1611,7 +1618,7 @@ export function ContentStudio() {
                 type="button"
                 onClick={loadPosts}
                 disabled={loadingPosts}
-                className="px-3 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 transition flex items-center gap-1.5"
+                className="px-3 py-1.5 rounded-md bg-surface-2 hover:bg-line text-xs font-semibold text-fg transition flex items-center gap-1.5"
               >
                 <RefreshIcon className={`w-3.5 h-3.5 ${loadingPosts ? "animate-spin" : ""}`} />
                 <span>Refresh</span>
@@ -1638,7 +1645,7 @@ export function ContentStudio() {
                 className={`px-2.5 py-1 rounded text-[11px] font-semibold transition ${
                   pipelineFilter === tab.id
                     ? "bg-indigo-600 text-white"
-                    : "bg-slate-950 border border-slate-800 text-slate-400 hover:text-slate-200"
+                    : "bg-canvas border border-line text-muted hover:text-fg"
                 }`}
               >
                 {tab.label}
@@ -1650,14 +1657,14 @@ export function ContentStudio() {
               too so a pipeline filtered by ?campaignId= says so. */}
           {campaigns.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 text-[11px]">
-              <label htmlFor="pipeline-campaign-filter" className="text-slate-400">
+              <label htmlFor="pipeline-campaign-filter" className="text-muted">
                 Campaign
               </label>
               <select
                 id="pipeline-campaign-filter"
                 value={campaignFilter}
                 onChange={(e) => setCampaignFilter(e.target.value)}
-                className="px-2 py-1 rounded bg-slate-950 border border-slate-800 text-slate-300 focus:outline-none focus:border-indigo-500 max-w-[220px]"
+                className="px-2 py-1 rounded bg-canvas border border-line text-fg focus:outline-none focus:border-indigo-500 max-w-[220px]"
               >
                 <option value="all">All campaigns</option>
                 {campaigns.map((c) => (
@@ -1670,7 +1677,7 @@ export function ContentStudio() {
                 <button
                   type="button"
                   onClick={() => setCampaignFilter("all")}
-                  className="text-indigo-400 hover:text-indigo-300 font-semibold"
+                  className="text-accent-fg hover:text-accent-fg font-semibold"
                 >
                   Show all
                 </button>
@@ -1679,11 +1686,12 @@ export function ContentStudio() {
           )}
 
           {filteredPipelinePosts.length === 0 ? (
-            <div className="py-8 text-center text-xs text-slate-500 border border-dashed border-slate-800 rounded-md">
+            <div className="py-8 text-center text-xs text-subtle border border-dashed border-line rounded-md">
               No posts match these filters. Posts sent for approval, scheduled or published appear here.
             </div>
           ) : (
-            <div className="space-y-3 max-h-[48rem] overflow-y-auto pr-1">
+            // Its own scroll on phones; on desktop the column already scrolls.
+            <div className="space-y-3 max-h-[48rem] overflow-y-auto pr-1 lg:max-h-none lg:overflow-visible lg:pr-0">
               {filteredPipelinePosts.map((post) => {
                 const normChannel = normalizePlatformId(post.channel);
                 const platformMeta = PLATFORMS.find((p) => p.id === normChannel);
@@ -1699,20 +1707,20 @@ export function ContentStudio() {
                   <div
                     key={post.id}
                     id={`pipeline-post-${post.id}`}
-                    className={`p-3.5 rounded-md bg-slate-950 border space-y-2.5 text-xs transition-shadow duration-500 ${
+                    className={`p-3.5 rounded-md bg-canvas border space-y-2.5 text-xs transition-shadow duration-500 ${
                       highlightPostId === post.id
                         ? "border-indigo-400 ring-2 ring-indigo-500/60"
-                        : "border-slate-800"
+                        : "border-line"
                     }`}
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className={`p-1.5 rounded border ${platformMeta?.color || "border-slate-700 text-slate-300"}`}>
+                        <span className={`p-1.5 rounded border ${platformMeta?.color || "border-line text-fg"}`}>
                           <Icon className="w-3.5 h-3.5" />
                         </span>
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
-                            <span className="font-bold text-white truncate">
+                            <span className="font-bold text-fg truncate">
                               {post.content?.title || `${normChannel} Post`}
                             </span>
                             <span
@@ -1721,8 +1729,8 @@ export function ContentStudio() {
                               {post.status.replace(/_/g, " ")}
                             </span>
                           </div>
-                          <p className="text-[11px] text-slate-400 truncate mt-0.5">
-                            <span className="text-slate-500">{accountName(post)}</span>
+                          <p className="text-[11px] text-muted truncate mt-0.5">
+                            <span className="text-subtle">{accountName(post)}</span>
                             {!previewOpen && <> · {post.content?.body}</>}
                           </p>
                         </div>
@@ -1733,7 +1741,7 @@ export function ContentStudio() {
                           <button
                             type="button"
                             onClick={() => handleRevise(post)}
-                            className="px-2.5 py-1 rounded bg-orange-600/20 hover:bg-orange-600/30 border border-orange-500/40 text-orange-200 font-semibold transition"
+                            className="px-2.5 py-1 rounded bg-orange-600/20 hover:bg-orange-600/30 border border-orange-500/40 text-orange-800 dark:text-orange-200 font-semibold transition"
                           >
                             {post.status === "draft" ? "Edit & Submit" : "Revise"}
                           </button>
@@ -1756,14 +1764,14 @@ export function ContentStudio() {
                           type="button"
                           onClick={() => setPreviewByPost((prev) => ({ ...prev, [post.id]: !previewOpen }))}
                           aria-expanded={previewOpen}
-                          className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-semibold transition"
+                          className="px-2.5 py-1 rounded bg-surface-2 hover:bg-line border border-line text-fg font-semibold transition"
                         >
                           {previewOpen ? "Hide post" : "Show post"}
                         </button>
                         <button
                           type="button"
                           onClick={() => handleToggleHistory(post.id)}
-                          className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-semibold transition"
+                          className="px-2.5 py-1 rounded bg-surface-2 hover:bg-line border border-line text-fg font-semibold transition"
                         >
                           {historyByPost[post.id] ? "Hide History" : "History"}
                         </button>
@@ -1772,7 +1780,7 @@ export function ContentStudio() {
                             type="button"
                             onClick={() => showLivePost(post.id)}
                             aria-pressed={livePostId === post.id}
-                            className="px-2.5 py-1 rounded bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/40 text-emerald-300 font-semibold transition"
+                            className="px-2.5 py-1 rounded bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 font-semibold transition"
                           >
                             View live post
                           </button>
@@ -1788,7 +1796,7 @@ export function ContentStudio() {
                         onClick={() => setGuardrailsOpenByPost((prev) => ({ ...prev, [post.id]: !guardrailsOpen }))}
                         aria-expanded={guardrailsOpen}
                         className={`text-[11px] font-semibold hover:underline ${
-                          guardrails.passed ? "text-emerald-300" : "text-rose-300"
+                          guardrails.passed ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300"
                         }`}
                       >
                         {guardrails.passed
@@ -1806,22 +1814,22 @@ export function ContentStudio() {
                     )}
 
                     {post.lastApprovalEvent?.comment && (
-                      <div className="p-2 rounded bg-slate-900/70 border border-slate-800 text-[11px] text-slate-300">
-                        <span className="font-semibold text-slate-200">{post.lastApprovalEvent.actorName}</span>
-                        <span className="text-slate-500"> · {APPROVAL_STEP_WORDS[post.lastApprovalEvent.action]}: </span>
+                      <div className="p-2 rounded bg-surface/70 border border-line text-[11px] text-fg">
+                        <span className="font-semibold text-fg">{post.lastApprovalEvent.actorName}</span>
+                        <span className="text-subtle"> · {APPROVAL_STEP_WORDS[post.lastApprovalEvent.action]}: </span>
                         &ldquo;{post.lastApprovalEvent.comment}&rdquo;
                       </div>
                     )}
 
                     {historyByPost[post.id] && (
-                      <ol className="p-2.5 rounded bg-slate-900/70 border border-slate-800 space-y-1.5 text-[11px]">
+                      <ol className="p-2.5 rounded bg-surface/70 border border-line space-y-1.5 text-[11px]">
                         {historyByPost[post.id].length === 0 ? (
-                          <li className="text-slate-500">No approval steps yet.</li>
+                          <li className="text-subtle">No approval steps yet.</li>
                         ) : (
                           historyByPost[post.id].map((event) => (
-                            <li key={event.id} className="text-slate-300">
-                              <span className="text-slate-500">{new Date(event.timestamp).toLocaleString()} · </span>
-                              <span className="font-semibold text-slate-200">{event.actorName}</span>{" "}
+                            <li key={event.id} className="text-fg">
+                              <span className="text-subtle">{new Date(event.timestamp).toLocaleString()} · </span>
+                              <span className="font-semibold text-fg">{event.actorName}</span>{" "}
                               {HISTORY_WORDS[event.action] || event.action}
                               {event.comment && <>: &ldquo;{event.comment}&rdquo;</>}
                             </li>
@@ -1839,7 +1847,7 @@ export function ContentStudio() {
                           value={reviewComments[post.id] || ""}
                           onChange={(e) => setReviewComments((prev) => ({ ...prev, [post.id]: e.target.value }))}
                           placeholder="Comment for the editor (needed to request changes)"
-                          className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-800 text-[11px] text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                          className="w-full px-2.5 py-1.5 rounded bg-canvas border border-line text-[11px] text-fg placeholder:text-subtle focus:outline-none focus:border-amber-500"
                         />
                         <div className="flex flex-wrap items-center gap-1.5">
                           <button
@@ -1854,7 +1862,7 @@ export function ContentStudio() {
                             type="button"
                             onClick={() => handleReview(post, "request_changes")}
                             disabled={isBusy}
-                            className="px-2.5 py-1 rounded bg-orange-600/20 hover:bg-orange-600/30 border border-orange-500/40 text-orange-200 font-semibold transition disabled:opacity-60"
+                            className="px-2.5 py-1 rounded bg-orange-600/20 hover:bg-orange-600/30 border border-orange-500/40 text-orange-800 dark:text-orange-200 font-semibold transition disabled:opacity-60"
                           >
                             Request changes
                           </button>
@@ -1862,7 +1870,7 @@ export function ContentStudio() {
                             type="button"
                             onClick={() => handleReview(post, "reject")}
                             disabled={isBusy}
-                            className="px-2.5 py-1 rounded bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-200 font-semibold transition disabled:opacity-60"
+                            className="px-2.5 py-1 rounded bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-800 dark:text-rose-200 font-semibold transition disabled:opacity-60"
                           >
                             Reject
                           </button>
@@ -1871,14 +1879,14 @@ export function ContentStudio() {
                     )}
 
                     {post.scheduledAt && (
-                      <div className="text-[11px] text-sky-300 flex items-center gap-1.5">
+                      <div className="text-[11px] text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
                         <ClockIcon className="w-3.5 h-3.5" />
                         <span>Scheduled: {new Date(post.scheduledAt).toLocaleString()}</span>
                       </div>
                     )}
 
                     {post.errorMessage && (
-                      <div className="p-2 rounded bg-rose-500/10 border border-rose-500/20 text-[11px] text-rose-300 break-words [overflow-wrap:anywhere]">
+                      <div className="p-2 rounded bg-rose-500/10 border border-rose-500/20 text-[11px] text-rose-700 dark:text-rose-300 break-words [overflow-wrap:anywhere]">
                         {post.errorMessage}
                       </div>
                     )}
@@ -1894,7 +1902,7 @@ export function ContentStudio() {
         {/* Right Column: Draft Live Feed View, or the published post (5 cols) */}
         <div
           ref={rightColumnRef}
-          className="lg:col-span-5 space-y-4 scroll-mt-24 lg:sticky lg:top-20 lg:self-start lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-1"
+          className="lg:col-span-5 space-y-5 scroll-mt-24 min-w-0 lg:min-h-0 lg:overflow-y-auto lg:pr-1"
         >
           {livePostId ? (
             <PublishedPostPanel
@@ -1904,13 +1912,11 @@ export function ContentStudio() {
               onClose={() => setLivePostId(null)}
             />
           ) : (
-          <div className="p-4 rounded-lg bg-slate-900/80 border border-slate-800 space-y-3">
+          <div className="p-4 rounded-2xl bg-surface border border-line space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider shrink-0">
-                Draft Live Feed View
-              </span>
+              <h2 className="text-sm font-semibold text-fg shrink-0">Live preview</h2>
               {/* Preview platform selector */}
-              <div className="flex flex-wrap items-center gap-1 p-0.5 rounded bg-slate-950 border border-slate-800">
+              <div className="flex flex-wrap items-center gap-1 p-0.5 rounded bg-canvas border border-line">
                 {previewTabs.map((plt) => {
                   const meta = PLATFORMS.find((p) => p.id === plt);
                   // How many selected destinations get the post on this
@@ -1928,7 +1934,7 @@ export function ContentStudio() {
                       className={`px-2 py-1 rounded text-[11px] font-semibold transition ${
                         effectivePreviewPlatform === plt
                           ? "bg-indigo-600 text-white"
-                          : "text-slate-400 hover:text-slate-200"
+                          : "text-muted hover:text-fg"
                       }`}
                     >
                       {meta?.label || plt}
@@ -1940,7 +1946,7 @@ export function ContentStudio() {
             </div>
 
             {/* Feed Card Simulation */}
-            <div className="rounded-md bg-slate-950 border border-slate-800 p-4">
+            <div className="rounded-md bg-canvas border border-line p-4">
               <FeedPostPreview
                 platform={effectivePreviewPlatform}
                 accountName={previewAccount?.displayName}

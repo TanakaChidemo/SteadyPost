@@ -11,8 +11,8 @@ function GuardrailBadge({ guardrails }) {
     <span
       className={`px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0 ${
         guardrails.passed
-          ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
-          : "bg-rose-500/15 text-rose-300 border border-rose-500/30"
+          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30"
+          : "bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30"
       }`}
       title={
         guardrails.passed
@@ -35,17 +35,17 @@ function DraftFeedCard({ draft, platform, account, accounts, isActive, onOpen, o
   return (
     <div
       className={`rounded-md border p-4 space-y-3 ${
-        isActive ? "bg-indigo-950/30 border-indigo-500/50" : "bg-slate-950 border-slate-800"
+        isActive ? "bg-indigo-500/10 border-indigo-500/50" : "bg-canvas border-line"
       }`}
     >
-      <div className="flex items-center justify-between gap-3 pb-2.5 border-b border-slate-800">
+      <div className="flex items-center justify-between gap-3 pb-2.5 border-b border-line">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
-            <span className="text-xs font-semibold text-slate-300 truncate">{title}</span>
+            <span className="text-xs font-semibold text-fg truncate">{title}</span>
             <CampaignTag name={campaignName} />
             <GuardrailBadge guardrails={draft.aiMetadata?.guardrails} />
           </div>
-          {draft.authorName && <div className="text-[10px] text-slate-500 truncate mt-0.5">{draft.authorName}</div>}
+          {draft.authorName && <div className="text-[10px] text-subtle truncate mt-0.5">{draft.authorName}</div>}
         </div>
         <DraftActions draft={draft} isActive={isActive} onOpen={onOpen} onDelete={onDelete} />
       </div>
@@ -74,7 +74,7 @@ function DraftFeedCard({ draft, platform, account, accounts, isActive, onOpen, o
 function CampaignTag({ name }) {
   if (!name) return null;
   return (
-    <span className="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 text-[9px] font-semibold shrink-0 max-w-[110px] truncate">
+    <span className="px-1.5 py-0.5 rounded bg-indigo-500/15 text-accent-fg border border-indigo-500/30 text-[9px] font-semibold shrink-0 max-w-[110px] truncate">
       {name}
     </span>
   );
@@ -85,13 +85,13 @@ function DraftActions({ draft, isActive, onOpen, onDelete }) {
   return (
     <div className="shrink-0 flex items-center gap-2">
       {isActive ? (
-        <span className="text-[11px] font-semibold text-indigo-300">Editing</span>
+        <span className="text-[11px] font-semibold text-accent-fg">Editing</span>
       ) : (
         onOpen && (
           <button
             type="button"
             onClick={() => onOpen(draft)}
-            className="text-[11px] font-semibold text-indigo-400 hover:text-indigo-300"
+            className="text-[11px] font-semibold text-accent-fg hover:text-accent-fg"
           >
             Open in editor
           </button>
@@ -101,7 +101,7 @@ function DraftActions({ draft, isActive, onOpen, onDelete }) {
         <button
           type="button"
           onClick={() => onDelete(draft)}
-          className="text-slate-500 hover:text-rose-400 p-0.5"
+          className="text-subtle hover:text-rose-600 dark:hover:text-rose-400 p-0.5"
           title="Delete draft"
           aria-label="Delete draft"
         >
@@ -140,16 +140,16 @@ export function DraftFeedPanel({
   const deleteFor = (draft) => (onDeleteDraft && canDelete(draft) ? onDeleteDraft : undefined);
 
   return (
-    <div className="p-4 rounded-lg bg-slate-900/80 border border-slate-800 space-y-3">
+    <div className="p-4 rounded-2xl bg-surface border border-line space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider shrink-0">
-          Saved Drafts Feed ({drafts.length})
-        </span>
+        <h2 className="text-sm font-semibold text-fg shrink-0">
+          Saved drafts <span className="text-subtle font-medium">{drafts.length}</span>
+        </h2>
         {campaigns.length > 0 && onCampaignFilterChange && (
           <select
             value={campaignFilter}
             onChange={(e) => onCampaignFilterChange(e.target.value)}
-            className="px-2 py-1 rounded bg-slate-950 border border-slate-800 text-[11px] text-slate-300 focus:outline-none focus:border-indigo-500 max-w-[170px]"
+            className="px-2 py-1 rounded bg-canvas border border-line text-[11px] text-fg focus:outline-none focus:border-indigo-500 max-w-[170px]"
             title="Filter by campaign"
             aria-label="Filter drafts by campaign"
           >
@@ -162,7 +162,7 @@ export function DraftFeedPanel({
           </select>
         )}
         {availablePlatforms.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1 p-0.5 rounded bg-slate-950 border border-slate-800">
+          <div className="flex flex-wrap items-center gap-1 p-0.5 rounded bg-canvas border border-line">
             {availablePlatforms.map((plt) => (
               <button
                 key={plt}
@@ -170,7 +170,7 @@ export function DraftFeedPanel({
                 onClick={() => setSelectedPlatform(plt)}
                 aria-pressed={platform === plt}
                 className={`px-2.5 py-1 rounded text-[11px] font-semibold transition ${
-                  platform === plt ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-slate-200"
+                  platform === plt ? "bg-indigo-600 text-white" : "text-muted hover:text-fg"
                 }`}
               >
                 {platformLabel(plt)}
@@ -181,7 +181,7 @@ export function DraftFeedPanel({
       </div>
 
       {drafts.length === 0 ? (
-        <div className="rounded-md bg-slate-950 border border-slate-800 p-4 py-10 text-center text-xs text-slate-500">
+        <div className="rounded-md bg-canvas border border-line p-4 py-10 text-center text-xs text-subtle">
           {campaignFilter !== "all"
             ? "No drafts in this campaign."
             : "No drafts yet. Drafts saved by anyone on the team appear here as feed posts."}
@@ -206,7 +206,7 @@ export function DraftFeedPanel({
 
       {unplaced.length > 0 && (
         <div className="space-y-2">
-          <span className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
+          <span className="block text-[10px] font-semibold text-subtle uppercase tracking-wider">
             Not in a feed (no destination picked)
           </span>
           {unplaced.map((draft) => (
@@ -214,20 +214,20 @@ export function DraftFeedPanel({
               key={draftId(draft)}
               className={`p-3 rounded-md border flex items-center justify-between gap-2 ${
                 activeDraftId != null && draftId(draft) === activeDraftId
-                  ? "bg-indigo-950/30 border-indigo-500/50"
-                  : "bg-slate-950 border-slate-800"
+                  ? "bg-indigo-500/10 border-indigo-500/50"
+                  : "bg-canvas border-line"
               }`}
             >
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-semibold text-slate-300 truncate">
+                  <span className="text-xs font-semibold text-fg truncate">
                     {draftContent(draft).title || "Untitled post"}
                   </span>
                   <CampaignTag name={campaignName(draft)} />
                   <GuardrailBadge guardrails={draft.aiMetadata?.guardrails} />
                 </div>
-                <div className="text-[10px] text-slate-500 truncate mt-0.5">
-                  {draft.authorName && <span className="text-slate-400">{draft.authorName} · </span>}
+                <div className="text-[10px] text-subtle truncate mt-0.5">
+                  {draft.authorName && <span className="text-muted">{draft.authorName} · </span>}
                   {draftContent(draft).body}
                 </div>
               </div>

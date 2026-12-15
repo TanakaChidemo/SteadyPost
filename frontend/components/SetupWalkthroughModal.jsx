@@ -23,11 +23,11 @@ const PLATFORM_ICONS = {
 };
 
 const PLATFORM_STYLES = {
-  facebook: "text-blue-400 bg-blue-500/10 border-blue-500/30",
-  instagram: "text-pink-400 bg-pink-500/10 border-pink-500/30",
-  gbp: "text-amber-400 bg-amber-500/10 border-amber-500/30",
-  linkedin: "text-sky-400 bg-sky-500/10 border-sky-500/30",
-  twitter: "text-slate-200 bg-slate-500/10 border-slate-500/30",
+  facebook: "text-blue-600 dark:text-blue-400 bg-blue-500/10 border-blue-500/30",
+  instagram: "text-pink-600 dark:text-pink-400 bg-pink-500/10 border-pink-500/30",
+  gbp: "text-amber-600 dark:text-amber-400 bg-amber-500/10 border-amber-500/30",
+  linkedin: "text-sky-600 dark:text-sky-400 bg-sky-500/10 border-sky-500/30",
+  twitter: "text-fg bg-subtle/10 border-subtle/30",
 };
 
 let cachedPlatformGuides = null;
@@ -116,18 +116,18 @@ export function SetupWalkthroughModal({
   if (loadingGuides || !guides) {
     return (
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm"
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
         role="dialog"
         aria-modal="true"
       >
-        <div className="w-full max-w-md p-6 rounded-xl bg-slate-900 border border-slate-800 text-center space-y-3">
-          <div className="text-xs text-slate-400 animate-pulse">
+        <div className="w-full max-w-md p-6 rounded-xl bg-surface border border-line text-center space-y-3">
+          <div className="text-xs text-muted animate-pulse">
             Loading platform setup walkthrough (#08)...
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="px-3 py-1.5 rounded bg-slate-800 text-xs text-slate-300 hover:text-white"
+            className="px-3 py-1.5 rounded bg-surface-2 text-xs text-fg hover:text-fg"
           >
             Close
           </button>
@@ -266,27 +266,27 @@ export function SetupWalkthroughModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="walkthrough-modal-title"
     >
-      <div className="relative w-full max-w-3xl rounded-xl bg-slate-900 border border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+      <div className="relative w-full max-w-3xl rounded-xl bg-surface border border-line shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-950/60">
+        <div className="px-5 py-4 border-b border-line flex items-center justify-between bg-canvas/60">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-indigo-500/10 text-indigo-400 border border-indigo-500/30">
+              <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-indigo-500/10 text-accent-fg border border-indigo-500/30">
                 Setup Walkthrough · #08 (F27)
               </span>
-              <span className="text-[11px] text-slate-400">
-                Steps last checked: <strong className="text-slate-300">{platformGuide.lastChecked}</strong>
+              <span className="text-[11px] text-muted">
+                Steps last checked: <strong className="text-fg">{platformGuide.lastChecked}</strong>
               </span>
               {savingStep && (
-                <span className="text-[10px] text-indigo-400 animate-pulse">Saving progress...</span>
+                <span className="text-[10px] text-accent-fg animate-pulse">Saving progress...</span>
               )}
             </div>
-            <h2 id="walkthrough-modal-title" className="text-base sm:text-lg font-bold text-white mt-1">
+            <h2 id="walkthrough-modal-title" className="text-base sm:text-lg font-bold text-fg mt-1">
               Platform Page & Account Setup Walkthrough
             </h2>
           </div>
@@ -294,14 +294,14 @@ export function SetupWalkthroughModal({
             type="button"
             onClick={onClose}
             aria-label="Close setup walkthrough"
-            className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition"
+            className="p-1.5 rounded-md text-muted hover:text-fg hover:bg-surface-2 transition"
           >
             ✕
           </button>
         </div>
 
         {/* Platform Switcher Tabs */}
-        <div className="flex border-b border-slate-800 bg-slate-950/50 overflow-x-auto px-2 pt-2 gap-1">
+        <div className="flex border-b border-line bg-canvas/50 overflow-x-auto px-2 pt-2 gap-1">
           {PLATFORM_ORDER.map((platKey) => {
             const g = guides[platKey];
             if (!g) return null;
@@ -322,22 +322,22 @@ export function SetupWalkthroughModal({
                 }}
                 className={`px-3 py-2 rounded-t-lg text-xs font-semibold border-b-2 transition flex items-center gap-2 shrink-0 ${
                   isSelected
-                    ? "border-indigo-500 bg-slate-900 text-white"
-                    : "border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-900/40"
+                    ? "border-indigo-500 bg-surface text-fg"
+                    : "border-transparent text-muted hover:text-fg hover:bg-surface-2"
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
                 <span>{g.shortName || g.name}</span>
                 {isDone ? (
-                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px]">
+                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[10px]">
                     ✓
                   </span>
                 ) : isWaiting ? (
-                  <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px]">
+                  <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300 text-[10px]">
                     ⏳
                   </span>
                 ) : hasBlocker ? (
-                  <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[10px]">
+                  <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-700 dark:text-rose-300 text-[10px]">
                     !
                   </span>
                 ) : null}
@@ -347,7 +347,7 @@ export function SetupWalkthroughModal({
         </div>
 
         {/* Stepper Bar — only marks a step with ✓ when it is saved in completedSteps */}
-        <div className="flex border-b border-slate-800 bg-slate-950/30 overflow-x-auto">
+        <div className="flex border-b border-line bg-canvas/30 overflow-x-auto">
           {steps.map((step) => {
             const isCurrent = step.number === activeStep;
             const isCompleted = completedSteps.includes(step.number) || isConnectedDone;
@@ -360,12 +360,12 @@ export function SetupWalkthroughModal({
                 title={isSkipped ? `Step ${step.number} (skipped)` : `Step ${step.number}`}
                 className={`flex-1 min-w-[130px] py-2.5 px-3 text-xs font-semibold border-b-2 transition flex items-center justify-center gap-2 ${
                   isCurrent
-                    ? "border-indigo-500 text-indigo-300 bg-indigo-500/5"
+                    ? "border-indigo-500 text-accent-fg bg-indigo-500/5"
                     : isCompleted
-                    ? "border-emerald-500/50 text-slate-300 hover:text-white"
+                    ? "border-emerald-500/50 text-fg hover:text-fg"
                     : isSkipped
-                    ? "border-amber-500/30 text-slate-400 hover:text-slate-200"
-                    : "border-transparent text-slate-500 hover:text-slate-300"
+                    ? "border-amber-500/30 text-muted hover:text-fg"
+                    : "border-transparent text-subtle hover:text-fg"
                 }`}
               >
                 <span
@@ -374,7 +374,7 @@ export function SetupWalkthroughModal({
                       ? "bg-indigo-600 text-white"
                       : isCompleted
                       ? "bg-emerald-600 text-white"
-                      : "bg-slate-800 text-slate-400"
+                      : "bg-surface-2 text-muted"
                   }`}
                 >
                   {isCompleted ? "✓" : step.number}
@@ -396,8 +396,8 @@ export function SetupWalkthroughModal({
               data-testid="walkthrough-blocker-banner"
               className={`p-3.5 rounded-lg border text-xs space-y-1 ${
                 isWaitingOnPlatform
-                  ? "bg-amber-500/10 border-amber-500/30 text-amber-200"
-                  : "bg-rose-500/10 border-rose-500/30 text-rose-200"
+                  ? "bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-200"
+                  : "bg-rose-500/10 border-rose-500/30 text-rose-800 dark:text-rose-200"
               }`}
             >
               <div className="font-bold flex items-center justify-between">
@@ -406,17 +406,17 @@ export function SetupWalkthroughModal({
                     ? "⏳ Waiting on Platform Review (Normal — Not an Error)"
                     : "⚠️ Detected Setup Requirement"}
                 </span>
-                <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-slate-950/60">
+                <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-canvas/60">
                   {effectiveBlocker}
                 </span>
               </div>
-              <p className="text-slate-200/90 leading-relaxed">{blockerMessage}</p>
+              <p className="text-fg/90 leading-relaxed">{blockerMessage}</p>
             </div>
           )}
 
           {/* Waiting on Google Reassurance Banner */}
           {isWaitingOnPlatform && !blockerMessage && (
-            <div className="p-3.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 space-y-1">
+            <div className="p-3.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-800 dark:text-amber-200 space-y-1">
               <div className="font-bold">⏳ Waiting on Google Business Profile Verification</div>
               <p>
                 Your progress is saved at Step {activeStep}. Google video review typically takes several business days
@@ -426,13 +426,13 @@ export function SetupWalkthroughModal({
           )}
 
           {/* Why This Platform Needs Setup */}
-          <div className="p-3.5 rounded-lg bg-slate-950/60 border border-slate-800/80 text-xs text-slate-300 space-y-1.5">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+          <div className="p-3.5 rounded-lg bg-canvas/60 border border-line/80 text-xs text-fg space-y-1.5">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-muted">
               Why {platformGuide.name} Requires This Setup
             </div>
-            <p className="leading-relaxed text-slate-300">{platformGuide.whyNeeded}</p>
+            <p className="leading-relaxed text-fg">{platformGuide.whyNeeded}</p>
             {platformGuide.openDecisionNote && (
-              <p className="text-[11px] text-indigo-300/90 pt-1 border-t border-slate-800/80">
+              <p className="text-[11px] text-accent-fg/90 pt-1 border-t border-line/80">
                 {platformGuide.openDecisionNote}
               </p>
             )}
@@ -446,32 +446,32 @@ export function SetupWalkthroughModal({
               </span>
               <div className="space-y-1 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-sm sm:text-base font-bold text-white">
+                  <h3 className="text-sm sm:text-base font-bold text-fg">
                     Step {currentStepData.number} of {steps.length}: {currentStepData.title}
                   </h3>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 text-slate-300 border border-slate-700">
+                  <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-surface-2 text-fg border border-line">
                     {currentStepData.badge}
                   </span>
                   {currentStepData.who && (
-                    <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-500/10 text-indigo-300 border border-indigo-500/30">
+                    <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-500/10 text-accent-fg border border-indigo-500/30">
                       Who: {currentStepData.who}
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-slate-400 leading-relaxed">{currentStepData.description}</p>
+                <p className="text-xs text-muted leading-relaxed">{currentStepData.description}</p>
               </div>
             </div>
           )}
 
           {/* Action Checklist */}
           {currentStepData && (
-            <div className="p-4 rounded-lg bg-slate-950/90 border border-slate-800 space-y-3">
+            <div className="p-4 rounded-lg bg-canvas/90 border border-line space-y-3">
               <div className="flex items-center justify-between">
-                <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wide">
+                <h4 className="text-xs font-bold text-fg uppercase tracking-wide">
                   Step-by-Step Instructions
                 </h4>
                 {savedProgress?.lastCheckedAt && (
-                  <span className="text-[10px] text-slate-500">
+                  <span className="text-[10px] text-subtle">
                     Last checked:{" "}
                     {new Date(savedProgress.lastCheckedAt).toLocaleTimeString([], {
                       hour: "2-digit",
@@ -480,10 +480,10 @@ export function SetupWalkthroughModal({
                   </span>
                 )}
               </div>
-              <ol className="space-y-2.5 text-xs text-slate-200">
+              <ol className="space-y-2.5 text-xs text-fg">
                 {currentStepData.instructions.map((item, idx) => (
                   <li key={idx} className="flex items-start gap-2.5">
-                    <span className="w-4 h-4 rounded bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5">
+                    <span className="w-4 h-4 rounded bg-indigo-500/15 border border-indigo-500/30 text-accent-fg flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5">
                       {idx + 1}
                     </span>
                     <span className="leading-relaxed">{item}</span>
@@ -493,13 +493,13 @@ export function SetupWalkthroughModal({
 
               {/* Deep Link for This Step */}
               {currentStepData.linkUrl && (
-                <div className="pt-2 border-t border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                  <span className="text-slate-400">Official platform page for this step:</span>
+                <div className="pt-2 border-t border-line/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                  <span className="text-muted">Official platform page for this step:</span>
                   <a
                     href={currentStepData.linkUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-indigo-400 hover:text-indigo-300 font-semibold"
+                    className="inline-flex items-center gap-1.5 text-accent-fg hover:text-accent-fg font-semibold"
                   >
                     <span>{currentStepData.linkText}</span>
                     <ArrowUpRightIcon className="w-3.5 h-3.5" />
@@ -509,8 +509,8 @@ export function SetupWalkthroughModal({
 
               {/* GBP Waiting on Google Toggle */}
               {currentStepData.supportsWaitingState && canManage && (
-                <div className="pt-2 border-t border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <span className="text-[11px] text-slate-400">
+                <div className="pt-2 border-t border-line/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <span className="text-[11px] text-muted">
                     Submitted your verification video? Google takes 3–5 business days to review.
                   </span>
                   <button
@@ -519,8 +519,8 @@ export function SetupWalkthroughModal({
                     disabled={savingStep}
                     className={`px-3 py-1.5 rounded text-xs font-semibold border transition shrink-0 ${
                       isWaitingOnPlatform
-                        ? "bg-amber-500/20 text-amber-200 border-amber-500/40 hover:bg-amber-500/30"
-                        : "bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700"
+                        ? "bg-amber-500/20 text-amber-800 dark:text-amber-200 border-amber-500/40 hover:bg-amber-500/30"
+                        : "bg-surface-2 text-fg border-line hover:bg-line"
                     }`}
                   >
                     {isWaitingOnPlatform ? "✓ Marked Waiting on Google" : "⏳ Mark as Waiting on Google"}
@@ -535,10 +535,10 @@ export function SetupWalkthroughModal({
             <div
               className={`p-3 rounded-lg border text-xs ${
                 checkFeedback.type === "success"
-                  ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                  ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
                   : checkFeedback.type === "error"
-                  ? "bg-rose-500/10 border-rose-500/30 text-rose-300"
-                  : "bg-indigo-500/10 border-indigo-500/30 text-indigo-200"
+                  ? "bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300"
+                  : "bg-indigo-500/10 border-indigo-500/30 text-accent-fg"
               }`}
             >
               {checkFeedback.text}
@@ -551,8 +551,8 @@ export function SetupWalkthroughModal({
               data-testid="walkthrough-delegation-note"
               className={`p-3.5 rounded-lg border text-xs space-y-1.5 ${
                 viewerRole === "editor"
-                  ? "bg-amber-500/10 border-amber-500/30 text-amber-100"
-                  : "bg-slate-950/50 border-slate-800 text-slate-300"
+                  ? "bg-amber-500/10 border-amber-500/30 text-amber-900 dark:text-amber-100"
+                  : "bg-canvas/50 border-line text-fg"
               }`}
             >
               <div className="font-bold flex items-center justify-between">
@@ -561,15 +561,15 @@ export function SetupWalkthroughModal({
                   {viewerRole === "editor" ? "(You are signed in as an Editor)" : "(Owner & Editor Helpers)"}
                 </span>
               </div>
-              <p className="text-slate-300 leading-relaxed">{platformGuide.delegation.summary}</p>
-              <p className="text-slate-400 leading-relaxed">{platformGuide.delegation.howToDelegate}</p>
+              <p className="text-fg leading-relaxed">{platformGuide.delegation.summary}</p>
+              <p className="text-muted leading-relaxed">{platformGuide.delegation.howToDelegate}</p>
               {platformGuide.delegation.delegateLinkUrl && (
                 <div className="pt-1">
                   <a
                     href={platformGuide.delegation.delegateLinkUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-indigo-400 hover:text-indigo-300 font-semibold text-[11px]"
+                    className="inline-flex items-center gap-1 text-accent-fg hover:text-accent-fg font-semibold text-[11px]"
                   >
                     <span>{platformGuide.delegation.delegateLinkText || "Learn how to assign roles"}</span>
                     <ArrowUpRightIcon className="w-3 h-3" />
@@ -581,7 +581,7 @@ export function SetupWalkthroughModal({
 
           {/* Official References */}
           {Array.isArray(platformGuide.references) && platformGuide.references.length > 0 && (
-            <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400 pt-1">
+            <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted pt-1">
               <span>Verified references ({platformGuide.lastChecked}):</span>
               {platformGuide.references.map((ref, i) => (
                 <a
@@ -589,7 +589,7 @@ export function SetupWalkthroughModal({
                   href={ref.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-slate-300 hover:text-indigo-400 underline underline-offset-2"
+                  className="inline-flex items-center gap-1 text-fg hover:text-accent-fg underline underline-offset-2"
                 >
                   <span>{ref.label}</span>
                   <ArrowUpRightIcon className="w-3 h-3" />
@@ -600,13 +600,13 @@ export function SetupWalkthroughModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="px-5 py-3.5 border-t border-slate-800 bg-slate-950/60 flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div className="px-5 py-3.5 border-t border-line bg-canvas/60 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="flex items-center gap-2 w-full sm:w-auto">
             {activeStep > 1 && (
               <button
                 type="button"
                 onClick={() => persistStepChange(activeStep - 1)}
-                className="px-3 py-2 rounded-md bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 font-semibold transition"
+                className="px-3 py-2 rounded-md bg-surface-2 hover:bg-line text-xs text-fg font-semibold transition"
               >
                 ← Previous Step
               </button>
@@ -619,7 +619,7 @@ export function SetupWalkthroughModal({
                     completedSteps: Array.from(new Set([...completedSteps, activeStep])),
                   })
                 }
-                className="px-4 py-2 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-white font-semibold transition"
+                className="px-4 py-2 rounded-md bg-surface-2 hover:bg-line border border-line text-xs text-fg font-semibold transition"
               >
                 Next Step →
               </button>
@@ -634,7 +634,7 @@ export function SetupWalkthroughModal({
                   onClose();
                   onUseSandbox(selectedPlatform);
                 }}
-                className="px-3 py-2 rounded-md bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 font-semibold border border-slate-700 transition"
+                className="px-3 py-2 rounded-md bg-surface-2 hover:bg-line text-xs text-fg font-semibold border border-line transition"
               >
                 Use Sandbox Mode
               </button>

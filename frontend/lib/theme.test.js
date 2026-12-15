@@ -49,6 +49,7 @@ describe("theme", () => {
 
   it("knows which pages are restyled", () => {
     assert.equal(isThemedRoute("/dashboard"), true);
-    assert.equal(isThemedRoute("/dashboard/content"), false);
+    assert.equal(isThemedRoute("/dashboard/content"), true);
+    assert.equal(isThemedRoute("/dashboard/accounts"), false);
   });
 });
