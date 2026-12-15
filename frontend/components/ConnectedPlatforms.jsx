@@ -13,9 +13,8 @@ export const PLATFORM_META = {
 };
 
 /**
- * One box per connected platform, with the number of connected pages as a
- * badge in its corner, like an app notification. Hovering or focusing a box
- * lists the pages. Platforms with nothing connected aren't shown; with none
+ * One box per connected platform. The green border says it has live
+ * connections; hovering or focusing a box lists the connected pages. Platforms with nothing connected aren't shown; with none
  * at all, nothing is, unless `emptyText` is given.
  */
 export function ConnectedPlatforms({ accounts, emptyText = null, size = "md", className = "" }) {
@@ -35,15 +34,9 @@ export function ConnectedPlatforms({ accounts, emptyText = null, size = "md", cl
             <span
               tabIndex={0}
               aria-label={`${label}: ${pages} connected (${names.join(", ")})`}
-              className={`${box} rounded-lg bg-surface-2 border border-line flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
+              className={`${box} rounded-lg bg-surface-2 border border-emerald-500/70 flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
             >
               <Icon className={`${iconSize} ${color}`} />
-            </span>
-            <span
-              aria-hidden="true"
-              className="absolute -top-1.5 -right-1.5 min-w-[1rem] h-4 px-1 rounded-full bg-emerald-500 text-white text-[9px] font-bold leading-none flex items-center justify-center ring-2 ring-surface tabular-nums"
-            >
-              {names.length}
             </span>
             {/* Which pages are connected, on hover or keyboard focus. */}
             <div

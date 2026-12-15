@@ -207,17 +207,21 @@ export default function DashboardOverviewPage() {
   }
 
   return (
-    <div className="animate-fade-in">
+    // On desktop the page fills exactly the space between the navbar (4rem)
+    // and the footer (2.75rem), less the page padding (4rem) and their two
+    // 1px borders, so it never scrolls: long lists scroll inside their
+    // panels instead. Very short windows fall back to scrolling (min-h).
+    <div className="animate-fade-in flex flex-col gap-5 lg:h-[calc(100dvh-10.75rem-2px)] lg:min-h-[36rem]">
       {/* Header */}
-      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <header className="shrink-0 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="min-w-0">
           <p className="text-xs font-medium text-subtle">
             {[currentWorkspace?.name, now?.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })]
               .filter(Boolean)
               .join(" · ") || "\u00a0"}
           </p>
-          <h1 className="mt-1 text-2xl sm:text-3xl font-bold text-fg tracking-tight">{title}</h1>
-          <p className="mt-1.5 text-sm text-muted">{subtitle}</p>
+          <h1 className="mt-0.5 text-2xl font-bold text-fg tracking-tight">{title}</h1>
+          <p className="mt-1 text-sm text-muted">{subtitle}</p>
         </div>
 
         {canWrite && (
@@ -232,13 +236,9 @@ export default function DashboardOverviewPage() {
         )}
       </header>
 
-      <div className="mt-6 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_22rem] gap-6 items-start">
-        <div className="space-y-6 min-w-0">
-          {/* Stats: stay in view under the navbar while the page scrolls. */}
-          <section
-            aria-label="Post counts"
-            className="lg:sticky lg:top-16 z-10 -mx-1 px-1 py-2 bg-canvas/90 backdrop-blur-md grid grid-cols-2 xl:grid-cols-4 gap-3"
-          >
+      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_22rem] gap-5">
+        <div className="min-w-0 min-h-0 flex flex-col gap-5">
+          <section aria-label="Post counts" className="shrink-0 grid grid-cols-2 xl:grid-cols-4 gap-3">
             {stats.map((stat) => {
               const Icon = STAT_ICONS[stat.key];
               return (
@@ -271,9 +271,10 @@ export default function DashboardOverviewPage() {
             })}
           </section>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+          {/* Takes the height that's left; each list scrolls inside its panel. */}
+          <div className="lg:flex-1 lg:min-h-0 grid grid-cols-1 md:grid-cols-2 gap-5">
             {/* To do: what needs this person, with the button that deals with it. */}
-            <Card title="To do" description="Posts that need someone to act." flush>
+            <Card title="To do" description="Posts that need someone to act." flush fill>
               {!user ? (
                 <EmptyState text="Sign in to see what needs you." />
               ) : loading && !posts.length ? (
@@ -306,7 +307,7 @@ export default function DashboardOverviewPage() {
             </Card>
 
             {/* Up next */}
-            <Card title="Up next" description="Scheduled posts, soonest first." flush>
+            <Card title="Up next" description="Scheduled posts, soonest first." flush fill>
               {!user ? (
                 <EmptyState text="Sign in to see your schedule." />
               ) : loading && !summary ? (
@@ -336,7 +337,7 @@ export default function DashboardOverviewPage() {
 
           {/* Quick post: owner only. Editors are pointed to the studio. */}
           {!canPublish && canWrite && (
-            <div className="p-5 rounded-2xl bg-surface border border-line flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="shrink-0 p-5 rounded-2xl bg-surface border border-line flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h2 className="text-sm font-semibold text-fg">Write in the Content Studio</h2>
                 <p className="mt-1 text-sm text-muted">
@@ -356,6 +357,7 @@ export default function DashboardOverviewPage() {
             <Card
               title="Quick post"
               description="A short update, published straight away."
+              className="shrink-0"
               action={
                 <Link href="/dashboard/content" onClick={requireSignIn} className="text-xs font-semibold text-accent-fg hover:underline">
                   Open full studio →
@@ -434,7 +436,7 @@ export default function DashboardOverviewPage() {
               )}
 
               <textarea
-                rows={3}
+                rows={2}
                 value={quickPost}
                 onChange={(e) => setQuickPost(e.target.value)}
                 aria-label="Post text"
@@ -443,10 +445,10 @@ export default function DashboardOverviewPage() {
                     ? `What's new? This goes to ${quickAccounts.find((a) => a.id === quickAccountId)?.displayName || selectedPlatform?.label}…`
                     : "What's new?"
                 }
-                className="mt-4 w-full px-4 py-3 rounded-xl bg-canvas border border-line text-sm text-fg placeholder:text-subtle focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 resize-y transition"
+                className="mt-3 w-full px-4 py-2.5 rounded-xl bg-canvas border border-line text-sm text-fg placeholder:text-subtle focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 resize-none transition"
               />
 
-              <div className="mt-3 flex items-center justify-between gap-3">
+              <div className="mt-2 flex items-center justify-between gap-3">
                 <span className="text-xs text-subtle tabular-nums">{quickPost.length} characters</span>
                 <button
                   onClick={handleQuickPublish}
@@ -461,9 +463,10 @@ export default function DashboardOverviewPage() {
           )}
         </div>
 
-        {/* Recent activity: a rail that stays in view and scrolls on its own. */}
-        <aside className="lg:sticky lg:top-20 min-w-0">
+        {/* Recent activity: the full height of the page, scrolling on its own. */}
+        <aside className="min-w-0 min-h-0">
           <Card
+            fill
             title="Recent activity"
             description="The latest changes to your posts."
             action={
@@ -474,7 +477,7 @@ export default function DashboardOverviewPage() {
               ) : null
             }
             flush
-            bodyClassName="max-h-[28rem] lg:max-h-[calc(100vh-15rem)] overflow-y-auto"
+            bodyClassName="max-h-[28rem] lg:max-h-none"
           >
             {!user ? (
               <EmptyState text="Sign in to see your posts." />
@@ -511,18 +514,29 @@ export default function DashboardOverviewPage() {
   );
 }
 
-/** A dashboard panel. `flush` drops the body padding for edge-to-edge lists. */
-function Card({ title, description, action, flush = false, bodyClassName = "", children }) {
+/**
+ * A dashboard panel. `flush` drops the body padding for edge-to-edge lists;
+ * `fill` makes it as tall as its slot on desktop, its body scrolling inside.
+ */
+function Card({ title, description, action, flush = false, fill = false, className = "", bodyClassName = "", children }) {
   return (
-    <section className="rounded-2xl bg-surface border border-line overflow-hidden">
-      <div className={`flex items-start justify-between gap-3 px-5 pt-5 ${flush ? "pb-3" : "pb-4"}`}>
+    <section
+      className={`rounded-2xl bg-surface border border-line overflow-hidden flex flex-col ${fill ? "lg:h-full lg:min-h-0" : ""} ${className}`}
+    >
+      <div className={`shrink-0 flex items-start justify-between gap-3 px-5 pt-4 ${flush ? "pb-3" : "pb-3"}`}>
         <div>
           <h2 className="text-sm font-semibold text-fg">{title}</h2>
           {description && <p className="mt-0.5 text-xs text-subtle">{description}</p>}
         </div>
         {action}
       </div>
-      <div className={`${flush ? "border-t border-line" : "px-5 pb-5"} ${bodyClassName}`}>{children}</div>
+      <div
+        className={`${flush ? "border-t border-line" : "px-5 pb-4"} ${
+          fill ? "lg:flex-1 lg:min-h-0 overflow-y-auto" : ""
+        } ${bodyClassName}`}
+      >
+        {children}
+      </div>
     </section>
   );
 }

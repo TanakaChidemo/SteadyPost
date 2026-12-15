@@ -74,7 +74,7 @@ export function Sidebar() {
   const itemIdle = "text-muted hover:bg-surface-2 hover:text-fg";
 
   return (
-    <aside className="w-64 shrink-0 border-r border-line bg-surface/60 p-4 flex flex-col hidden md:flex md:sticky md:top-16 md:self-start h-[calc(100vh-4rem)] overflow-y-auto">
+    <aside className="w-64 shrink-0 border-r border-line bg-surface/60 p-4 flex flex-col hidden md:flex md:sticky md:top-16 md:self-start h-[calc(100vh-4rem-1px)] overflow-y-auto">
       <div className="space-y-6">
         <div>
           <p className="px-3 text-[11px] font-semibold tracking-wider text-subtle uppercase">Menu</p>
