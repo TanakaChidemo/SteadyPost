@@ -133,3 +133,13 @@ export function postLabel(post, max = 70) {
   const text = useBody ? body : title || "Untitled post";
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
+
+/**
+ * Where a post opens in the Content Studio: a draft opens in the editor, any
+ * other post is found in the publishing pipeline.
+ */
+export function postHref(post) {
+  if (!post?.id) return "/dashboard/content";
+  const id = encodeURIComponent(post.id);
+  return post.status === "draft" ? `/dashboard/content?draftId=${id}` : `/dashboard/content?postId=${id}`;
+}

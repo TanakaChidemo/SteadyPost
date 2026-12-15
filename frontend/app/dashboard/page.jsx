@@ -12,10 +12,12 @@ import {
   formatWhen,
   greeting,
   needsAttention,
+  postHref,
   postLabel,
   statusTone,
   timeAgo,
 } from "../../lib/dashboard";
+import { PLATFORM_ORDER } from "../../lib/platforms";
 import {
   InstagramIcon,
   FacebookIcon,
@@ -81,7 +83,10 @@ export default function DashboardOverviewPage() {
   const canReview = Boolean(user) && can(currentWorkspace, "post.review");
 
   const [quickPost, setQuickPost] = useState("");
-  const [quickPlatform, setQuickPlatform] = useState("instagram");
+  // The platform and page a quick post goes to. Only connected platforms can
+  // be picked; the first connected one is picked to start with.
+  const [quickPlatform, setQuickPlatform] = useState(null);
+  const [quickAccountId, setQuickAccountId] = useState(null);
   const [isPublishing, setIsPublishing] = useState(false);
   const [summary, setSummary] = useState(null);
   const [posts, setPosts] = useState([]);
@@ -91,6 +96,24 @@ export default function DashboardOverviewPage() {
   const loadId = useRef(0);
 
   useEffect(() => setNow(new Date()), []);
+
+  // Connected pages for each platform the quick post can go to.
+  const accountsByPlatform = Object.fromEntries(PLATFORM_ORDER.map((key) => [key, []]));
+  for (const account of socialAccounts) {
+    const key = account.platform === "google_business" ? "gbp" : account.platform;
+    accountsByPlatform[key]?.push(account);
+  }
+  const connectedKeys = PLATFORM_ORDER.filter((key) => accountsByPlatform[key].length > 0);
+  const quickAccounts = quickPlatform ? accountsByPlatform[quickPlatform] : [];
+
+  // Keep the quick post on a connected platform and page as accounts load or change.
+  useEffect(() => {
+    const platform = connectedKeys.includes(quickPlatform) ? quickPlatform : connectedKeys[0] || null;
+    if (platform !== quickPlatform) setQuickPlatform(platform);
+    const pages = platform ? accountsByPlatform[platform] : [];
+    if (!pages.some((a) => a.id === quickAccountId)) setQuickAccountId(pages[0]?.id || null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [socialAccounts, quickPlatform]);
 
   useEffect(() => {
     // Wait for auth to be resolved (token restored from localStorage) so this
@@ -129,26 +152,25 @@ export default function DashboardOverviewPage() {
   async function handleQuickPublish() {
     if (!user) return setAuthModalOpen(true);
     if (!quickPost.trim()) return addToast("error", "Write some text to publish");
+    const matchedAccount = quickAccounts.find((a) => a.id === quickAccountId);
+    if (!matchedAccount) return addToast("error", "Connect a channel before publishing");
     setIsPublishing(true);
     try {
       // A business post published through /posts/:id/publish-now, so it shows
       // in the pipeline with its history and metrics (F10).
-      const matchedAccount = socialAccounts.find(
-        (a) => a.platform === quickPlatform || (quickPlatform === "gbp" && a.platform === "google_business")
-      );
       const post = await api.posts.create({
         title: `Quick Post (${quickPlatform})`,
         body: quickPost,
-        channel: matchedAccount?.platform || quickPlatform,
-        ...(matchedAccount ? { socialAccountId: matchedAccount.id } : {}),
+        channel: matchedAccount.platform,
+        socialAccountId: matchedAccount.id,
       });
       const { postId } = await api.posts.publishNow(post.id);
       const result = await api.publish.waitForResult(postId || post.id);
       if (result.status === "published") {
-        addToast("success", `🚀 Published to ${quickPlatform}!`);
+        addToast("success", `🚀 Published to ${matchedAccount.displayName || quickPlatform}!`);
         setQuickPost("");
       } else {
-        addToast("error", `Failed to publish to ${quickPlatform}: ${result.errorMessage || "Publishing did not complete"}`);
+        addToast("error", `Failed to publish to ${matchedAccount.displayName || quickPlatform}: ${result.errorMessage || "Publishing did not complete"}`);
       }
       loadData();
     } catch (err) {
@@ -185,7 +207,7 @@ export default function DashboardOverviewPage() {
   }
 
   return (
-    <div className="max-w-7xl mx-auto animate-fade-in">
+    <div className="animate-fade-in">
       {/* Header */}
       <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="min-w-0">
@@ -272,7 +294,7 @@ export default function DashboardOverviewPage() {
                         <p className="text-xs text-muted truncate">{post.reason}</p>
                       </div>
                       <Link
-                        href="/dashboard/content"
+                        href={postHref(post)}
                         className="shrink-0 px-2.5 py-1 rounded-md bg-surface-2 border border-line text-xs font-semibold text-fg hover:border-accent/50 transition"
                       >
                         {post.action}
@@ -294,12 +316,17 @@ export default function DashboardOverviewPage() {
               ) : (
                 <ul className="divide-y divide-line">
                   {upNext.map((post) => (
-                    <li key={post.id} className="flex items-start gap-3 px-5 py-3.5">
-                      <ChannelBadge channel={post.channel} />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-semibold text-accent-fg">{now ? formatWhen(post.scheduledAt, now) : ""}</p>
-                        <p className="text-sm text-fg truncate">{postLabel(post, 50)}</p>
-                      </div>
+                    <li key={post.id}>
+                      <Link
+                        href={postHref({ ...post, status: "scheduled" })}
+                        className="flex items-start gap-3 px-5 py-3.5 hover:bg-surface-2 transition"
+                      >
+                        <ChannelBadge channel={post.channel} />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-semibold text-accent-fg">{now ? formatWhen(post.scheduledAt, now) : ""}</p>
+                          <p className="text-sm text-fg truncate">{postLabel(post, 50)}</p>
+                        </div>
+                      </Link>
                     </li>
                   ))}
                 </ul>
@@ -338,6 +365,9 @@ export default function DashboardOverviewPage() {
               <div role="radiogroup" aria-label="Platform" className="flex flex-wrap gap-2">
                 {QUICK_PLATFORMS.map((p) => {
                   const Icon = p.icon;
+                  const count = accountsByPlatform[p.id]?.length || 0;
+                  // Signed out, nothing is connected yet but the chips still show what's possible.
+                  const connected = count > 0;
                   const selected = quickPlatform === p.id;
                   return (
                     <button
@@ -345,27 +375,74 @@ export default function DashboardOverviewPage() {
                       type="button"
                       role="radio"
                       aria-checked={selected}
-                      title={p.label}
+                      disabled={Boolean(user) && !connected}
+                      title={
+                        connected
+                          ? `${p.label}: ${accountsByPlatform[p.id].map((a) => a.displayName).join(", ")}`
+                          : `${p.label} isn't connected`
+                      }
                       onClick={() => setQuickPlatform(p.id)}
-                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium transition ${
+                      className={`flex items-center gap-1.5 pl-3 pr-2 py-1.5 rounded-full border text-xs font-medium transition ${
                         selected
                           ? "bg-accent-soft border-accent/40 text-fg"
-                          : "bg-surface border-line text-muted hover:text-fg hover:border-subtle"
+                          : connected
+                            ? "bg-surface border-line text-muted hover:text-fg hover:border-subtle"
+                            : "bg-surface border-line text-subtle opacity-50 cursor-not-allowed"
                       }`}
                     >
-                      <Icon className={`w-3.5 h-3.5 ${selected ? p.color : ""}`} />
+                      <Icon className={`w-3.5 h-3.5 ${connected ? p.color : ""}`} />
                       <span className="hidden sm:inline">{p.label}</span>
+                      <span
+                        className={`min-w-[1.125rem] h-[1.125rem] px-1 rounded-full text-[10px] font-bold flex items-center justify-center tabular-nums ${
+                          connected ? "bg-emerald-500 text-white" : "bg-surface-2 text-subtle"
+                        }`}
+                        aria-label={`${count} connected ${count === 1 ? "page" : "pages"}`}
+                      >
+                        {count}
+                      </span>
                     </button>
                   );
                 })}
               </div>
+
+              {/* Several pages on one platform: choose which one. */}
+              {quickAccounts.length > 1 && (
+                <label className="mt-3 flex items-center gap-2 text-xs text-muted">
+                  <span>Post to</span>
+                  <select
+                    value={quickAccountId || ""}
+                    onChange={(e) => setQuickAccountId(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-lg bg-canvas border border-line text-fg focus:outline-none focus:border-accent"
+                  >
+                    {quickAccounts.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.displayName}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
+              {user && connectedKeys.length === 0 && (
+                <p className="mt-3 text-xs text-muted">
+                  No channels connected yet.{" "}
+                  <Link href="/dashboard/accounts" className="font-semibold text-accent-fg hover:underline">
+                    Connect one
+                  </Link>{" "}
+                  to post from here.
+                </p>
+              )}
 
               <textarea
                 rows={3}
                 value={quickPost}
                 onChange={(e) => setQuickPost(e.target.value)}
                 aria-label="Post text"
-                placeholder={`What's new? This goes to ${selectedPlatform?.label || quickPlatform}…`}
+                placeholder={
+                  quickPlatform
+                    ? `What's new? This goes to ${quickAccounts.find((a) => a.id === quickAccountId)?.displayName || selectedPlatform?.label}…`
+                    : "What's new?"
+                }
                 className="mt-4 w-full px-4 py-3 rounded-xl bg-canvas border border-line text-sm text-fg placeholder:text-subtle focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 resize-y transition"
               />
 
@@ -373,7 +450,7 @@ export default function DashboardOverviewPage() {
                 <span className="text-xs text-subtle tabular-nums">{quickPost.length} characters</span>
                 <button
                   onClick={handleQuickPublish}
-                  disabled={isPublishing}
+                  disabled={isPublishing || (Boolean(user) && !quickAccountId)}
                   className="px-4 py-2 rounded-lg gradient-brand text-white text-sm font-semibold shadow-sm shadow-indigo-500/25 hover:opacity-95 disabled:opacity-60 transition flex items-center gap-1.5"
                 >
                   <SendIcon className="w-4 h-4" />
@@ -397,7 +474,7 @@ export default function DashboardOverviewPage() {
               ) : null
             }
             flush
-            bodyClassName="max-h-[28rem] lg:max-h-[calc(100vh-12rem)] overflow-y-auto"
+            bodyClassName="max-h-[28rem] lg:max-h-[calc(100vh-15rem)] overflow-y-auto"
           >
             {!user ? (
               <EmptyState text="Sign in to see your posts." />
@@ -408,16 +485,21 @@ export default function DashboardOverviewPage() {
             ) : (
               <ul className="divide-y divide-line">
                 {recent.map((post) => (
-                  <li key={post.id} className="flex items-center gap-3 px-5 py-3">
-                    <ChannelBadge channel={post.channel} />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium text-fg truncate">{postLabel(post)}</p>
-                      <p className="text-xs text-subtle truncate">
-                        {post.authorName ? `${post.authorName} · ` : ""}
-                        {now ? timeAgo(post.updatedAt, now) : ""}
-                      </p>
-                    </div>
-                    <StatusPill status={post.status} />
+                  <li key={post.id}>
+                    <Link
+                      href={postHref(post)}
+                      className="flex items-center gap-3 px-5 py-3 hover:bg-surface-2 focus:bg-surface-2 focus:outline-none transition"
+                    >
+                      <ChannelBadge channel={post.channel} />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium text-fg truncate">{postLabel(post)}</p>
+                        <p className="text-xs text-subtle truncate">
+                          {post.authorName ? `${post.authorName} · ` : ""}
+                          {now ? timeAgo(post.updatedAt, now) : ""}
+                        </p>
+                      </div>
+                      <StatusPill status={post.status} />
+                    </Link>
                   </li>
                 ))}
               </ul>

@@ -13,11 +13,17 @@ const LINKS = [
   { href: "/dashboard/team", label: "Team", signIn: true },
 ];
 
+const LEGAL_LINKS = [
+  { href: "/privacy", label: "Privacy" },
+  { href: "/terms", label: "Terms" },
+];
+
 /**
- * The dashboard footer. Its links matter most on phones, where the sidebar
- * is hidden.
+ * The footer. It stays at the bottom of the window (`sticky`); its links
+ * matter most on phones, where the sidebar is hidden. `sections` drops the
+ * app links, for pages outside the dashboard such as Privacy and Terms.
  */
-export function Footer() {
+export function Footer({ sections = true }) {
   const { user, setAuthModalOpen } = useAppStore();
 
   const requireSignIn = (e) => {
@@ -27,24 +33,31 @@ export function Footer() {
   };
 
   return (
-    <footer className="border-t border-line bg-surface/60">
-      <div className="px-4 sm:px-6 lg:px-8 py-5 flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs text-subtle">
+    <footer className="sticky bottom-0 z-20 border-t border-line bg-surface/90 backdrop-blur-md">
+      <div className="px-4 sm:px-6 lg:px-8 py-3 flex flex-col md:flex-row md:items-center justify-between gap-2 md:gap-4 text-xs text-subtle">
         <div className="flex items-center gap-2.5">
-          <span className="w-6 h-6 rounded-lg gradient-brand flex items-center justify-center">
-            <SparklesIcon className="w-3.5 h-3.5 text-white" />
+          <span className="w-5 h-5 rounded-md gradient-brand flex items-center justify-center">
+            <SparklesIcon className="w-3 h-3 text-white" />
           </span>
           <span className="font-semibold text-muted">SteadyPost</span>
           <span>© {new Date().getFullYear()}</span>
-          <span className="hidden sm:inline">· Social media made steady for small businesses</span>
+          <span className="hidden lg:inline">· Social media made steady for small businesses</span>
         </div>
-        <nav aria-label="Footer" className="flex flex-wrap gap-x-5 gap-y-2">
-          {LINKS.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              onClick={link.signIn ? requireSignIn : undefined}
-              className="hover:text-fg transition"
-            >
+        <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+          {sections &&
+            LINKS.map((link) => (
+              <Link
+                key={link.href}
+                href={link.href}
+                onClick={link.signIn ? requireSignIn : undefined}
+                className="hover:text-fg transition"
+              >
+                {link.label}
+              </Link>
+            ))}
+          {sections && <span className="hidden sm:inline w-px h-3 bg-line" aria-hidden="true" />}
+          {LEGAL_LINKS.map((link) => (
+            <Link key={link.href} href={link.href} className="hover:text-fg transition">
               {link.label}
             </Link>
           ))}

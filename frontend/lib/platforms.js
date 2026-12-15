@@ -16,3 +16,19 @@ export function connectedPlatformKeys(items = []) {
   );
   return PLATFORM_ORDER.filter((key) => found.has(key));
 }
+
+/**
+ * Connected pages grouped by platform, in PLATFORM_ORDER:
+ * [{ key: "facebook", names: ["Rosie's Bakery"] }]. Accepts social accounts
+ * or the { platform, displayName } pairs the business list returns.
+ */
+export function groupAccountsByPlatform(accounts = []) {
+  const groups = new Map();
+  for (const account of accounts || []) {
+    const key = ALIASES[account?.platform] || account?.platform;
+    if (!PLATFORM_ORDER.includes(key)) continue;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(account.displayName || account.name || "Unnamed page");
+  }
+  return PLATFORM_ORDER.filter((key) => groups.has(key)).map((key) => ({ key, names: groups.get(key) }));
+}

@@ -128,3 +128,17 @@ describe("postLabel", () => {
     assert.equal(label, "aaaaaaaaa…");
   });
 });
+
+import { postHref } from "./dashboard.js";
+
+describe("postHref", () => {
+  it("opens drafts in the editor and other posts in the pipeline", () => {
+    assert.equal(postHref({ id: "post_1", status: "draft" }), "/dashboard/content?draftId=post_1");
+    assert.equal(postHref({ id: "post_2", status: "pending_approval" }), "/dashboard/content?postId=post_2");
+    assert.equal(postHref({ id: "post_3", status: "published" }), "/dashboard/content?postId=post_3");
+  });
+  it("falls back to the studio without an id", () => {
+    assert.equal(postHref({}), "/dashboard/content");
+    assert.equal(postHref(null), "/dashboard/content");
+  });
+});

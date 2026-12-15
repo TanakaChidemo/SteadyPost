@@ -191,6 +191,10 @@ export function ContentStudio() {
   const [campaigns, setCampaigns] = useState([]);
   const [campaignFilter, setCampaignFilter] = useState("all");
   const [pendingDraftId, setPendingDraftId] = useState(null);
+  // A pipeline post asked for with `?postId=...` (from Home), and the one
+  // briefly highlighted once it's found.
+  const [pendingPostId, setPendingPostId] = useState(null);
+  const [highlightPostId, setHighlightPostId] = useState(null);
   const [postActionId, setPostActionId] = useState(null);
 
   // Editor: the note sent with a post, and the post being revised after the
@@ -330,9 +334,44 @@ export function ContentStudio() {
     const params = new URLSearchParams(window.location.search);
     const cid = params.get("campaignId");
     const did = params.get("draftId");
+    const pid = params.get("postId");
     if (cid) setCampaignFilter(cid);
     if (did) setPendingDraftId(did);
+    if (pid) setPendingPostId(pid);
   }, []);
+
+  // Show a post asked for via `?postId=...` once the pipeline has loaded:
+  // clear the filters that could hide it, open its preview and highlight it.
+  useEffect(() => {
+    if (!pendingPostId || pipelinePosts.length === 0) return;
+    setPendingPostId(null);
+    if (!pipelinePosts.some((p) => p.id === pendingPostId)) {
+      addToast("info", "That post is no longer in the pipeline.");
+      return;
+    }
+    setPipelineFilter("all");
+    setCampaignFilter("all");
+    setPreviewByPost((prev) => ({ ...prev, [pendingPostId]: true }));
+    setHighlightPostId(pendingPostId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingPostId, pipelinePosts]);
+
+  // Scroll to the highlighted post, then let the highlight fade. The scroll
+  // waits a moment: Next.js scrolls a newly opened page to the top, which
+  // would undo a scroll made straight away.
+  useEffect(() => {
+    if (!highlightPostId) return undefined;
+    const scrollTimer = setTimeout(() => {
+      document
+        .getElementById(`pipeline-post-${highlightPostId}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 400);
+    const fadeTimer = setTimeout(() => setHighlightPostId(null), 4000);
+    return () => {
+      clearTimeout(scrollTimer);
+      clearTimeout(fadeTimer);
+    };
+  }, [highlightPostId]);
 
   // Reset campaign filter when switching between workspaces so the new venture's drafts aren't hidden.
   useEffect(() => {
@@ -1659,7 +1698,12 @@ export function ContentStudio() {
                 return (
                   <div
                     key={post.id}
-                    className="p-3.5 rounded-md bg-slate-950 border border-slate-800 space-y-2.5 text-xs"
+                    id={`pipeline-post-${post.id}`}
+                    className={`p-3.5 rounded-md bg-slate-950 border space-y-2.5 text-xs transition-shadow duration-500 ${
+                      highlightPostId === post.id
+                        ? "border-indigo-400 ring-2 ring-indigo-500/60"
+                        : "border-slate-800"
+                    }`}
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">

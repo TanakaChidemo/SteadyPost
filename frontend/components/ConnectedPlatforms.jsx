@@ -2,9 +2,9 @@
 
 import React from "react";
 import { FacebookIcon, InstagramIcon, TwitterIcon, LinkedInIcon, GoogleIcon } from "./Icons";
-import { connectedPlatformKeys } from "../lib/platforms";
+import { groupAccountsByPlatform } from "../lib/platforms";
 
-const PLATFORM_META = {
+export const PLATFORM_META = {
   facebook: { label: "Facebook", icon: FacebookIcon, color: "text-blue-500" },
   instagram: { label: "Instagram", icon: InstagramIcon, color: "text-pink-500" },
   twitter: { label: "Twitter / X", icon: TwitterIcon, color: "text-sky-500" },
@@ -13,34 +13,57 @@ const PLATFORM_META = {
 };
 
 /**
- * A business's connected platforms: one icon each and, in green, how many.
- * Platforms that aren't connected aren't shown; with none, nothing is shown
- * unless `emptyText` is given.
+ * One box per connected platform, with the number of connected pages as a
+ * badge in its corner, like an app notification. Hovering or focusing a box
+ * lists the pages. Platforms with nothing connected aren't shown; with none
+ * at all, nothing is, unless `emptyText` is given.
  */
-export function ConnectedPlatforms({ platforms, emptyText = null, className = "" }) {
-  const keys = connectedPlatformKeys(platforms);
-  if (keys.length === 0) {
+export function ConnectedPlatforms({ accounts, emptyText = null, size = "md", className = "" }) {
+  const groups = groupAccountsByPlatform(accounts);
+  if (groups.length === 0) {
     return emptyText ? <span className={`text-[10px] text-subtle ${className}`}>{emptyText}</span> : null;
   }
-  const names = keys.map((k) => PLATFORM_META[k].label).join(", ");
+  const box = size === "sm" ? "w-6 h-6" : "w-7 h-7";
+  const iconSize = size === "sm" ? "w-3 h-3" : "w-3.5 h-3.5";
   return (
-    <span
-      className={`inline-flex items-center gap-1.5 ${className}`}
-      title={`Connected: ${names}`}
-      aria-label={`${keys.length} connected ${keys.length === 1 ? "platform" : "platforms"}: ${names}`}
-    >
-      <span className="inline-flex items-center gap-0.5" aria-hidden="true">
-        {keys.map((key) => {
-          const { icon: Icon, color } = PLATFORM_META[key];
-          return <Icon key={key} className={`w-3.5 h-3.5 ${color}`} />;
-        })}
-      </span>
-      <span
-        aria-hidden="true"
-        className="min-w-[1.125rem] h-[1.125rem] px-1 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold flex items-center justify-center tabular-nums"
-      >
-        {keys.length}
-      </span>
-    </span>
+    <ul className={`flex items-center gap-2 ${className}`} aria-label="Connected platforms">
+      {groups.map(({ key, names }) => {
+        const { label, icon: Icon, color } = PLATFORM_META[key];
+        const pages = `${names.length} ${names.length === 1 ? "page" : "pages"}`;
+        return (
+          <li key={key} className="relative group">
+            <span
+              tabIndex={0}
+              aria-label={`${label}: ${pages} connected (${names.join(", ")})`}
+              className={`${box} rounded-lg bg-surface-2 border border-line flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
+            >
+              <Icon className={`${iconSize} ${color}`} />
+            </span>
+            <span
+              aria-hidden="true"
+              className="absolute -top-1.5 -right-1.5 min-w-[1rem] h-4 px-1 rounded-full bg-emerald-500 text-white text-[9px] font-bold leading-none flex items-center justify-center ring-2 ring-surface tabular-nums"
+            >
+              {names.length}
+            </span>
+            {/* Which pages are connected, on hover or keyboard focus. */}
+            <div
+              role="tooltip"
+              className="pointer-events-none absolute left-1/2 -translate-x-1/2 top-full mt-2 z-50 hidden group-hover:block group-focus-within:block w-max max-w-[16rem] rounded-lg border border-line bg-surface shadow-xl shadow-black/20 px-3 py-2 text-left"
+            >
+              <p className="text-[11px] font-semibold text-fg">
+                {label} · {pages} connected
+              </p>
+              <ul className="mt-1 space-y-0.5">
+                {names.map((name, i) => (
+                  <li key={`${name}-${i}`} className="text-[11px] text-muted truncate">
+                    {name}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

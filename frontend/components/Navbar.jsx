@@ -40,57 +40,61 @@ export function Navbar() {
 
   return (
     <>
-      <header className="sticky top-0 z-30 h-16 w-full border-b border-line bg-surface/85 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <Link href="/dashboard" className="flex items-center gap-2.5 group">
-            <div className="w-9 h-9 rounded-xl gradient-brand flex items-center justify-center shadow-sm shadow-indigo-500/30">
-              <SparklesIcon className="w-5 h-5 text-white" />
-            </div>
-            <div>
-              <span className="font-bold text-lg text-fg tracking-tight">SteadyPost</span>
-            </div>
-          </Link>
-
-          {/* Workspace / Business Venture Selector */}
-          {user && <WorkspaceSelector />}
-        </div>
-
-      <div className="flex items-center gap-3">
-        {/* Create Post Action (signed out, it asks you to sign in instead; viewers can't write posts).
-            Hidden in the Content Studio, where it would only link to the page you're on. */}
-        {!onContentStudio && (!user || can(currentWorkspace, "post.write")) && (
-        <Link
-          href="/dashboard/content"
-          onClick={(e) => {
-            if (!user) {
-              e.preventDefault();
-              setAuthModalOpen(true);
-            }
-          }}
-          className="flex items-center gap-1.5 px-4 py-2 rounded-lg gradient-brand text-white text-xs font-semibold shadow-sm shadow-indigo-500/25 hover:opacity-95 transition"
-        >
-          <PlusIcon className="w-4 h-4" />
-          <span>New Post</span>
-        </Link>
-        )}
-
-        <ThemeToggle />
-
-        {/* User Account / Auth */}
-        {user ? (
-          <div className="pl-2 border-l border-line">
-            <UserMenu showBusinessProfile />
+      {/* The bar's contents share the page's width: the logo sits over the
+          sidebar and everything else over the page, with the same padding. */}
+      <header className="sticky top-0 z-30 w-full border-b border-line bg-surface/85 backdrop-blur-md">
+        <div className="max-w-[1600px] mx-auto h-16 flex items-center">
+          <div className="md:w-64 shrink-0 pl-4 pr-2 md:pr-4">
+            <Link href="/dashboard" className="flex items-center gap-2.5">
+              <span className="w-9 h-9 rounded-xl gradient-brand flex items-center justify-center shadow-sm shadow-indigo-500/30">
+                <SparklesIcon className="w-5 h-5 text-white" />
+              </span>
+              <span className="hidden sm:inline font-bold text-lg text-fg tracking-tight">SteadyPost</span>
+            </Link>
           </div>
-        ) : (
-          <button
-            onClick={() => setAuthModalOpen(true)}
-            className="text-xs px-3.5 py-2 rounded-lg bg-surface-2 border border-line hover:border-subtle text-fg font-semibold transition"
-          >
-            Sign In
-          </button>
-        )}
-      </div>
-    </header>
+
+          <div className="flex-1 min-w-0 flex items-center justify-between gap-3 px-2 sm:px-6 lg:px-8">
+            {/* Workspace / Business Venture Selector */}
+            <div className="min-w-0">{user && <WorkspaceSelector />}</div>
+
+            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+              {/* Create Post Action (signed out, it asks you to sign in instead; viewers can't write posts).
+                  Hidden in the Content Studio, where it would only link to the page you're on. */}
+              {!onContentStudio && (!user || can(currentWorkspace, "post.write")) && (
+                <Link
+                  href="/dashboard/content"
+                  onClick={(e) => {
+                    if (!user) {
+                      e.preventDefault();
+                      setAuthModalOpen(true);
+                    }
+                  }}
+                  className="flex items-center gap-1.5 h-9 px-3 sm:px-4 rounded-lg gradient-brand text-white text-xs font-semibold shadow-sm shadow-indigo-500/25 hover:opacity-95 transition"
+                >
+                  <PlusIcon className="w-4 h-4" />
+                  <span className="hidden sm:inline">New Post</span>
+                </Link>
+              )}
+
+              <ThemeToggle />
+
+              {/* User Account / Auth */}
+              {user ? (
+                <div className="pl-2 sm:pl-3 border-l border-line">
+                  <UserMenu showBusinessProfile />
+                </div>
+              ) : (
+                <button
+                  onClick={() => setAuthModalOpen(true)}
+                  className="text-xs h-9 px-3.5 rounded-lg bg-surface-2 border border-line hover:border-subtle text-fg font-semibold transition"
+                >
+                  Sign In
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      </header>
     <BusinessProfileModal />
     <OnboardingWizard />
     </>

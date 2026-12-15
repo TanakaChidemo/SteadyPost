@@ -2,8 +2,9 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import { useAppStore } from "../lib/store";
-import { CheckIcon, GearIcon, PlusIcon, StoreIcon } from "./Icons";
+import { CheckIcon, GearIcon, PlusIcon } from "./Icons";
 import { ConnectedPlatforms } from "./ConnectedPlatforms";
+import { BusinessAvatar } from "./BusinessAvatar";
 
 export function WorkspaceSelector() {
   const {
@@ -39,9 +40,11 @@ export function WorkspaceSelector() {
   const businesses = workspaces.filter((ws) => ws.role === "owner");
   const teams = workspaces.filter((ws) => ws.role !== "owner");
 
-  // The open business's platforms come from its live account list, so a
-  // channel connected a moment ago shows straight away; the others' from the list.
-  const platformsFor = (ws) => ((ws.id || ws._id) === currentId ? socialAccounts : ws.connectedPlatforms);
+  // The open business's pages come from its live account list, so a page
+  // connected a moment ago shows straight away; the others' from the business list.
+  const accountsFor = (ws) => ((ws.id || ws._id) === currentId ? socialAccounts : ws.connectedAccounts);
+  // A long list scrolls; a short one doesn't, so the page lists on hover aren't cut off.
+  const listScrolls = workspaces.length > 6;
 
   function select(wsId) {
     if (wsId !== currentId) switchWorkspace(wsId);
@@ -54,31 +57,23 @@ export function WorkspaceSelector() {
   }
 
   return (
-    <div className="relative" ref={dropdownRef}>
-      {/* Active Workspace / Profile Trigger Button */}
+    <div className="relative flex items-center gap-3" ref={dropdownRef}>
+      {/* The open business: logo (or placeholder) and name on one line. */}
       <button
         onClick={() => {
           if (!isOpen) fetchWorkspaces();
           setIsOpen(!isOpen);
         }}
-        className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-surface-2 border border-line hover:border-subtle text-xs text-fg transition group"
+        aria-haspopup="menu"
+        aria-expanded={isOpen}
+        className="flex items-center gap-2 h-9 pl-1.5 pr-2.5 rounded-lg bg-surface-2 border border-line hover:border-subtle text-sm text-fg transition"
       >
-        <div className="w-6 h-6 rounded-md bg-accent-soft border border-accent/25 flex items-center justify-center text-accent-fg">
-          <StoreIcon className="w-3.5 h-3.5" />
-        </div>
-        <div className="text-left max-w-[130px] sm:max-w-[180px] truncate">
-          <div className="font-semibold truncate text-fg">
-            {currentWorkspace?.name || "Select Profile"}
-          </div>
-          {currentWorkspace?.businessType && (
-            <div className="text-[10px] text-subtle truncate -mt-0.5">
-              {currentWorkspace.businessType}
-            </div>
-          )}
-        </div>
-        <ConnectedPlatforms platforms={socialAccounts} className="ml-1" />
+        <BusinessAvatar business={currentWorkspace} />
+        <span className="font-semibold truncate max-w-[9rem] sm:max-w-[14rem]">
+          {currentWorkspace?.name || "Select business"}
+        </span>
         {currentRole !== "owner" && (
-          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-surface border border-line text-muted capitalize ml-0.5">
+          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-surface border border-line text-muted capitalize">
             {currentRole}
           </span>
         )}
@@ -87,24 +82,27 @@ export function WorkspaceSelector() {
           fill="none"
           viewBox="0 0 24 24"
           stroke="currentColor"
+          aria-hidden="true"
         >
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
         </svg>
       </button>
 
+      {/* Its connected platforms, outside the button so each can be hovered. */}
+      <ConnectedPlatforms accounts={socialAccounts} className="hidden sm:flex" />
+
       {/* Dropdown Menu */}
       {isOpen && (
-        <div className="absolute left-0 mt-2 w-80 rounded-xl bg-surface border border-line shadow-2xl shadow-black/20 p-2 z-50 animate-in fade-in zoom-in-95 duration-100">
-          <div className="max-h-80 overflow-y-auto py-1 space-y-3">
+        <div className="absolute left-0 top-full mt-2 w-[22rem] rounded-xl bg-surface border border-line shadow-2xl shadow-black/20 p-2 z-50 animate-fade-in">
+          <div className={`py-1 space-y-3 ${listScrolls ? "max-h-80 overflow-y-auto" : ""}`}>
             {businesses.length > 0 && (
               <Section title="My Businesses">
                 {businesses.map((ws) => (
                   <WorkspaceRow
                     key={ws.id || ws._id}
                     ws={ws}
-                    detail={ws.businessType}
                     isActive={(ws.id || ws._id) === currentId}
-                    platforms={platformsFor(ws)}
+                    accounts={accountsFor(ws)}
                     onSelect={select}
                     onSettings={openSettings}
                   />
@@ -119,7 +117,7 @@ export function WorkspaceSelector() {
                     ws={ws}
                     detail={[ws.ownerName && `${ws.ownerName}'s`, capitalise(ws.role)].filter(Boolean).join(" · ")}
                     isActive={(ws.id || ws._id) === currentId}
-                    platforms={platformsFor(ws)}
+                    accounts={accountsFor(ws)}
                     onSelect={select}
                     onSettings={openSettings}
                   />
@@ -158,38 +156,39 @@ function Section({ title, children }) {
   );
 }
 
-/** One business in the menu. The gear shows on the active one, if the user may edit its settings. */
-function WorkspaceRow({ ws, detail, isActive, platforms, onSelect, onSettings }) {
+/**
+ * One business in the menu: logo, name, its connected platforms, and a tick
+ * on the open one. The gear shows on the open one, if the user may edit its settings.
+ * `detail` is only for teams (whose business, and the user's role).
+ */
+function WorkspaceRow({ ws, detail, isActive, accounts, onSelect, onSettings }) {
   const wsId = ws.id || ws._id;
   const canEdit = (ws.permissions || []).includes("profile.update");
 
   return (
     <div
-      className={`flex items-center rounded-lg text-xs transition ${
-        isActive ? "bg-accent-soft text-accent-fg border border-accent/25" : "text-muted hover:bg-surface-2 border border-transparent"
+      className={`flex items-center gap-2 rounded-lg text-xs transition border ${
+        isActive ? "bg-accent-soft border-accent/25" : "border-transparent hover:bg-surface-2"
       }`}
     >
       <button
         onClick={() => onSelect(wsId)}
         aria-current={isActive ? "true" : undefined}
-        className="flex-1 min-w-0 flex items-center justify-between pl-2.5 pr-1 py-2 text-left"
+        className="flex-1 min-w-0 flex items-center gap-2 pl-2 py-2 text-left"
       >
-        <div className="min-w-0">
-          <div className="font-medium truncate text-fg">{ws.name || "Untitled business"}</div>
-          {detail && <div className="text-[10px] text-subtle truncate">{detail}</div>}
-        </div>
-        <span className="flex items-center gap-2 shrink-0 ml-2">
-          <ConnectedPlatforms platforms={platforms} emptyText="No channels" />
-          {isActive ? (
-            <>
-              <CheckIcon className="w-3.5 h-3.5 text-accent-fg" />
-              <span className="sr-only">Open now</span>
-            </>
-          ) : (
-            <span className="w-3.5" aria-hidden="true" />
-          )}
+        <BusinessAvatar business={ws} />
+        <span className="min-w-0">
+          <span className="block font-medium truncate text-fg">{ws.name || "Untitled business"}</span>
+          {detail && <span className="block text-[10px] text-subtle truncate">{detail}</span>}
         </span>
+        {isActive && (
+          <>
+            <CheckIcon className="w-3.5 h-3.5 shrink-0 text-accent-fg" />
+            <span className="sr-only">Open now</span>
+          </>
+        )}
       </button>
+      <ConnectedPlatforms accounts={accounts} size="sm" emptyText="No channels" className="shrink-0" />
       {isActive && canEdit ? (
         <button
           type="button"
@@ -201,7 +200,7 @@ function WorkspaceRow({ ws, detail, isActive, platforms, onSelect, onSettings })
           <GearIcon className="w-3.5 h-3.5" />
         </button>
       ) : (
-        // Same width as the gear, so the statuses line up.
+        // Same width as the gear, so the platforms line up.
         <span className="shrink-0 w-[30px] mr-1" aria-hidden="true" />
       )}
     </div>
