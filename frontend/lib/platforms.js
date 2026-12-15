@@ -32,3 +32,16 @@ export function groupAccountsByPlatform(accounts = []) {
   }
   return PLATFORM_ORDER.filter((key) => groups.has(key)).map((key) => ({ key, names: groups.get(key) }));
 }
+
+/**
+ * The networks the AI helper starts with: the ones the post is going to, else
+ * every connected one. With nothing connected it suggests Facebook, so there
+ * is always something to write for.
+ */
+export function aiStartPlatforms(connected = [], selected = []) {
+  const ok = connectedPlatformKeys(connected);
+  const chosen = connectedPlatformKeys(selected).filter((key) => ok.includes(key));
+  if (chosen.length > 0) return chosen;
+  if (ok.length > 0) return ok;
+  return ["facebook"];
+}

@@ -6,14 +6,14 @@ import { LIMITS } from "../lib/profileOptions";
 // Inputs shared by the onboarding wizard and the profile editor. 16px text on
 // phones stops iOS zooming into the field; it drops to the app's 12px from sm.
 export const inputClass =
-  "w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-base sm:text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 disabled:opacity-60 disabled:cursor-not-allowed";
+  "w-full px-3 py-2 rounded-lg bg-canvas border border-line text-base sm:text-xs text-fg placeholder:text-subtle focus:outline-none focus:border-indigo-500 disabled:opacity-60 disabled:cursor-not-allowed";
 
 export function Field({ label, hint, children }) {
   return (
     <div>
-      <label className="block text-xs font-medium text-slate-300 mb-1">{label}</label>
+      <label className="block text-xs font-medium text-fg mb-1">{label}</label>
       {children}
-      {hint && <p className="text-[11px] text-slate-500 mt-1">{hint}</p>}
+      {hint && <p className="text-[11px] text-subtle mt-1">{hint}</p>}
     </div>
   );
 }
@@ -35,7 +35,7 @@ export function ChipPicker({ options, selected, onChange, activeClass = "bg-indi
           className={`px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-md text-xs sm:text-[11px] font-medium transition ${
             selected.includes(key)
               ? activeClass
-              : "bg-slate-900 text-slate-400 border border-slate-800 hover:border-slate-700"
+              : "bg-canvas text-muted border border-line hover:border-subtle"
           }`}
         >
           {label}
@@ -105,14 +105,14 @@ export function LocationFields({ value, onChange }) {
  */
 export function NameSuggestion({ name, onUse }) {
   return (
-    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-400">
+    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted">
       <span>
-        Your website calls you <span className="font-semibold text-slate-200">{name}</span>.
+        Your website calls you <span className="font-semibold text-fg">{name}</span>.
       </span>
       <button
         type="button"
         onClick={onUse}
-        className="px-2 py-1 sm:py-0.5 rounded-md border border-indigo-500/40 bg-indigo-500/10 text-indigo-300 font-medium hover:bg-indigo-500/20 transition"
+        className="px-2 py-1 sm:py-0.5 rounded-md border border-indigo-500/40 bg-indigo-500/10 text-accent-fg font-medium hover:bg-indigo-500/20 transition"
       >
         Use this name
       </button>

@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { connectedPlatformKeys } from "./platforms.js";
+import { aiStartPlatforms, connectedPlatformKeys } from "./platforms.js";
 
 describe("connectedPlatformKeys", () => {
   it("lists each platform once, in the app's order", () => {
@@ -42,5 +42,18 @@ describe("groupAccountsByPlatform", () => {
       { key: "linkedin", names: ["Unnamed page"] },
     ]);
     assert.deepEqual(groupAccountsByPlatform(null), []);
+  });
+});
+
+describe("aiStartPlatforms", () => {
+  it("starts with the platforms the post goes to", () => {
+    assert.deepEqual(aiStartPlatforms(["facebook", "instagram"], ["instagram"]), ["instagram"]);
+  });
+  it("ignores selected platforms that aren't connected", () => {
+    assert.deepEqual(aiStartPlatforms(["facebook"], ["instagram", "facebook"]), ["facebook"]);
+  });
+  it("falls back to everything connected, then to Facebook", () => {
+    assert.deepEqual(aiStartPlatforms([{ platform: "google_business" }, { platform: "facebook" }], []), ["facebook", "gbp"]);
+    assert.deepEqual(aiStartPlatforms([], ["instagram"]), ["facebook"]);
   });
 });

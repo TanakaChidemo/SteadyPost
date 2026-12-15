@@ -120,7 +120,7 @@ export function SetupWalkthroughModal({
         role="dialog"
         aria-modal="true"
       >
-        <div className="w-full max-w-md p-6 rounded-xl bg-surface border border-line text-center space-y-3">
+        <div className="w-full max-w-md p-6 rounded-2xl bg-surface border border-line text-center space-y-3">
           <div className="text-xs text-muted animate-pulse">
             Loading platform setup walkthrough (#08)...
           </div>
@@ -271,13 +271,13 @@ export function SetupWalkthroughModal({
       aria-modal="true"
       aria-labelledby="walkthrough-modal-title"
     >
-      <div className="relative w-full max-w-3xl rounded-xl bg-surface border border-line shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+      <div className="relative w-full max-w-3xl rounded-2xl bg-surface border border-line shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
         {/* Header */}
         <div className="px-5 py-4 border-b border-line flex items-center justify-between bg-canvas/60">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-indigo-500/10 text-accent-fg border border-indigo-500/30">
-                Setup Walkthrough · #08 (F27)
+              <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-500/10 text-accent-fg border border-indigo-500/30">
+                Setup guide
               </span>
               <span className="text-[11px] text-muted">
                 Steps last checked: <strong className="text-fg">{platformGuide.lastChecked}</strong>
@@ -406,7 +406,7 @@ export function SetupWalkthroughModal({
                     ? "⏳ Waiting on Platform Review (Normal — Not an Error)"
                     : "⚠️ Detected Setup Requirement"}
                 </span>
-                <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-canvas/60">
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-canvas/60">
                   {effectiveBlocker}
                 </span>
               </div>
@@ -427,8 +427,8 @@ export function SetupWalkthroughModal({
 
           {/* Why This Platform Needs Setup */}
           <div className="p-3.5 rounded-lg bg-canvas/60 border border-line/80 text-xs text-fg space-y-1.5">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-muted">
-              Why {platformGuide.name} Requires This Setup
+            <div className="text-sm font-semibold text-fg">
+              Why {platformGuide.name} needs this
             </div>
             <p className="leading-relaxed text-fg">{platformGuide.whyNeeded}</p>
             {platformGuide.openDecisionNote && (
@@ -467,8 +467,8 @@ export function SetupWalkthroughModal({
           {currentStepData && (
             <div className="p-4 rounded-lg bg-canvas/90 border border-line space-y-3">
               <div className="flex items-center justify-between">
-                <h4 className="text-xs font-bold text-fg uppercase tracking-wide">
-                  Step-by-Step Instructions
+                <h4 className="text-sm font-semibold text-fg">
+                  Steps
                 </h4>
                 {savedProgress?.lastCheckedAt && (
                   <span className="text-[10px] text-subtle">

@@ -226,43 +226,43 @@ export function OnboardingWizard({ prefill = null }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-stretch sm:items-center justify-center bg-black/75 backdrop-blur-sm sm:p-4">
+    <div className="fixed inset-0 z-50 flex items-stretch sm:items-center justify-center bg-black/50 backdrop-blur-sm sm:p-4">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="onboarding-title"
-        className="w-full sm:max-w-xl flex flex-col bg-slate-950 sm:rounded-2xl border-slate-800 sm:border shadow-2xl max-h-full"
+        className="w-full sm:max-w-xl flex flex-col bg-surface sm:rounded-2xl border-line sm:border shadow-2xl max-h-full"
       >
         {/* Header with progress */}
-        <div className="px-5 sm:px-6 pt-5 pb-4 border-b border-slate-800/80">
+        <div className="px-5 sm:px-6 pt-5 pb-4 border-b border-line/80">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-indigo-300">
+              <p className="text-xs font-semibold text-accent-fg">
                 {mode === "create" ? "New business profile" : "Set up your business"} · Step {step + 1} of{" "}
                 {STEPS.length}
               </p>
-              <h2 id="onboarding-title" className="text-lg sm:text-base font-bold text-white mt-1">
+              <h2 id="onboarding-title" className="text-lg sm:text-base font-bold text-fg mt-1">
                 {current.title}
               </h2>
-              <p className="text-xs text-slate-400 mt-0.5">{current.intro}</p>
+              <p className="text-xs text-muted mt-0.5">{current.intro}</p>
             </div>
             <button
               type="button"
               onClick={close}
-              className="shrink-0 text-xs text-slate-400 hover:text-white px-2 py-1 rounded-md hover:bg-slate-900 transition"
+              className="shrink-0 text-xs text-muted hover:text-fg px-2 py-1 rounded-md hover:bg-surface-2 transition"
             >
               {mode === "create" ? "Cancel" : "Finish later"}
             </button>
           </div>
           <div className="flex gap-1.5 mt-4" aria-hidden="true">
             {STEPS.map((s, i) => (
-              <div key={s.id} className={`h-1 flex-1 rounded-full ${i <= step ? "bg-indigo-500" : "bg-slate-800"}`} />
+              <div key={s.id} className={`h-1 flex-1 rounded-full ${i <= step ? "bg-indigo-500" : "bg-surface-2"}`} />
             ))}
           </div>
         </div>
 
         {loading ? (
-          <div className="flex-1 py-16 text-center text-xs text-slate-500 animate-pulse">Loading your profile...</div>
+          <div className="flex-1 py-16 text-center text-xs text-subtle animate-pulse">Loading your profile...</div>
         ) : (
           <form onSubmit={next} className="flex-1 flex flex-col min-h-0">
             <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-4">
@@ -282,7 +282,7 @@ export function OnboardingWizard({ prefill = null }) {
               {current.id === "business" && (
                 <>
                   {site.error && site.asleep ? (
-                    <div className="text-xs text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2 space-y-2">
+                    <div className="text-xs text-amber-800 dark:text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2 space-y-2">
                       <p>
                         Your website took too long to respond. It may have been asleep: some hosts pause sites
                         that haven&apos;t had visitors, and our visit wakes them up, so trying again usually works.
@@ -296,16 +296,16 @@ export function OnboardingWizard({ prefill = null }) {
                         >
                           {reading ? "Trying again..." : "Try again"}
                         </button>
-                        <span className="text-amber-200/80">or fill in your details below.</span>
+                        <span className="text-amber-800/80 dark:text-amber-200/80">or fill in your details below.</span>
                       </div>
                     </div>
                   ) : site.error ? (
-                    <p className="text-xs text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2">
+                    <p className="text-xs text-amber-800 dark:text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2">
                       We couldn&apos;t read your website: {site.error}. Fill in your details below instead, or
                       go back and check the address.
                     </p>
                   ) : site.filled.length > 0 ? (
-                    <p className="text-xs text-emerald-200 bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-3 py-2">
+                    <p className="text-xs text-emerald-800 dark:text-emerald-200 bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-3 py-2">
                       Filled in from your website: {site.filled.join(", ")}. Check it and change anything that&apos;s
                       not right.
                     </p>
@@ -401,12 +401,12 @@ export function OnboardingWizard({ prefill = null }) {
                           }
                           className={`flex items-center justify-between px-3 py-3 rounded-lg border text-sm sm:text-xs transition ${
                             selected
-                              ? "border-indigo-500 bg-indigo-600/15 text-white"
-                              : "border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700"
+                              ? "border-indigo-500 bg-indigo-600/15 text-fg"
+                              : "border-line bg-canvas text-fg hover:border-subtle"
                           }`}
                         >
                           <span className="font-medium">{label}</span>
-                          <span className="text-[11px] text-slate-400">
+                          <span className="text-[11px] text-muted">
                             {connected.has(key) ? "Connected" : selected ? "Selected" : "Not used"}
                           </span>
                         </button>
@@ -417,19 +417,19 @@ export function OnboardingWizard({ prefill = null }) {
               )}
 
               {error && (
-                <p role="alert" className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2">
+                <p role="alert" className="text-xs text-rose-700 dark:text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2">
                   {error}
                 </p>
               )}
             </div>
 
             {/* Actions */}
-            <div className="px-5 sm:px-6 py-4 border-t border-slate-800/80 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div className="px-5 sm:px-6 py-4 border-t border-line/80 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2">
               <button
                 type="button"
                 onClick={() => setStep(step - 1)}
                 disabled={step === 0 || saving}
-                className="px-4 py-2.5 sm:py-2 rounded-lg text-xs text-slate-300 hover:bg-slate-900 transition disabled:invisible"
+                className="px-4 py-2.5 sm:py-2 rounded-lg text-xs text-fg hover:bg-surface-2 transition disabled:invisible"
               >
                 ← Back
               </button>
@@ -442,7 +442,7 @@ export function OnboardingWizard({ prefill = null }) {
                       setSite(NO_SITE);
                       setStep(1);
                     }}
-                    className="px-4 py-2.5 sm:py-2 rounded-lg border border-slate-800 text-xs text-slate-300 hover:bg-slate-900 transition"
+                    className="px-4 py-2.5 sm:py-2 rounded-lg border border-line text-xs text-fg hover:bg-surface-2 transition"
                   >
                     I don&apos;t have one
                   </button>
@@ -452,7 +452,7 @@ export function OnboardingWizard({ prefill = null }) {
                     type="button"
                     onClick={() => finish(true)}
                     disabled={saving}
-                    className="px-4 py-2.5 sm:py-2 rounded-lg border border-indigo-500/40 bg-indigo-500/10 text-indigo-300 text-xs font-medium hover:bg-indigo-500/20 transition disabled:opacity-50"
+                    className="px-4 py-2.5 sm:py-2 rounded-lg border border-indigo-500/40 bg-indigo-500/10 text-accent-fg text-xs font-medium hover:bg-indigo-500/20 transition disabled:opacity-50"
                   >
                     Finish & connect accounts
                   </button>

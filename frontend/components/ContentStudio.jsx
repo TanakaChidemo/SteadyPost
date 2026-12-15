@@ -1042,7 +1042,7 @@ export function ContentStudio() {
             </button>
           )}
 
-          {/* Write with AI and publishing sit under the post copy. */}
+          {/* Enhance with AI and publishing sit under the post copy. */}
           {!canPublish && !sendsForApproval && (
             <span className="px-3 py-2 rounded-lg bg-surface border border-line text-xs text-muted">
               View only: viewers can see posts but not change them
@@ -1155,7 +1155,7 @@ export function ContentStudio() {
                   setBody(e.target.value);
                   if (guardrailAudit) setGuardrailAudit(null);
                 }}
-                placeholder='Write your post here, or use "Write with AI" below. A photo or video on its own is fine too.'
+                placeholder='Write your post here, or use "Enhance with AI" below. A photo or video on its own is fine too.'
                 className="w-full px-4 py-3 rounded-md bg-canvas border border-line text-sm text-fg placeholder:text-subtle focus:outline-none focus:border-indigo-500 leading-relaxed font-sans"
               />
 
@@ -1191,7 +1191,7 @@ export function ContentStudio() {
                     className="flex items-center gap-1.5 px-3 py-2 rounded-md bg-indigo-500/15 border border-indigo-500/30 text-accent-fg hover:border-indigo-400 text-xs font-semibold transition whitespace-nowrap"
                   >
                     <SparklesIcon className="w-3.5 h-3.5" />
-                    <span>Write with AI</span>
+                    <span>Enhance with AI</span>
                   </button>
                 )}
                 <button
@@ -1940,6 +1940,8 @@ export function ContentStudio() {
 
       {/* AI Assistant Modal */}
       <AIModal
+        connectedPlatforms={socialAccounts}
+        selectedPlatforms={selectedPlatforms}
         initialContent={body}
         onInsert={(text) => setBody((prev) => (prev ? `${prev}\n\n${text}` : text))}
         onDraftCreated={() => {

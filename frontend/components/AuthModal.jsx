@@ -47,33 +47,33 @@ export function AuthModal() {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80">
-      <div className="relative w-full max-w-md p-6 rounded-lg bg-slate-900 border border-slate-800">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+      <div className="relative w-full max-w-md p-6 rounded-2xl bg-surface border border-line shadow-2xl">
         <button
           onClick={() => setAuthModalOpen(false)}
-          className="absolute top-4 right-4 text-slate-400 hover:text-white text-lg p-1"
+          className="absolute top-4 right-4 text-muted hover:text-fg text-lg p-1"
         >
           ✕
         </button>
 
         <div className="text-center mb-6">
           <div className="w-12 h-12 mx-auto rounded-lg gradient-brand flex items-center justify-center mb-3">
-            <SparklesIcon className="w-6 h-6 text-white" />
+            <SparklesIcon className="w-6 h-6 text-fg" />
           </div>
-          <h2 className="text-xl font-bold text-white">
+          <h2 className="text-xl font-bold text-fg">
             {isRegister ? "Create your Account" : "Sign In to SteadyPost"}
           </h2>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-muted mt-1">
             AI Copywriting & Instant Publishing to Instagram & Facebook
           </p>
         </div>
 
-        <div className="flex mb-5 rounded-md bg-slate-950 border border-slate-800 p-1">
+        <div className="flex mb-5 rounded-md bg-canvas border border-line p-1">
           <button
             type="button"
             onClick={() => setIsRegister(false)}
             className={`flex-1 py-2 rounded text-xs font-semibold transition ${
-              !isRegister ? "bg-slate-800 text-white" : "text-slate-400 hover:text-slate-200"
+              !isRegister ? "bg-surface-2 text-fg" : "text-muted hover:text-fg"
             }`}
           >
             Sign In
@@ -82,7 +82,7 @@ export function AuthModal() {
             type="button"
             onClick={() => setIsRegister(true)}
             className={`flex-1 py-2 rounded text-xs font-semibold transition ${
-              isRegister ? "bg-slate-800 text-white" : "text-slate-400 hover:text-slate-200"
+              isRegister ? "bg-surface-2 text-fg" : "text-muted hover:text-fg"
             }`}
           >
             Sign Up
@@ -92,7 +92,7 @@ export function AuthModal() {
         <button
           onClick={handleGoogleLogin}
           disabled={loading}
-          className="w-full mb-3 py-2.5 px-4 rounded-md bg-white hover:bg-slate-100 text-slate-800 text-xs font-semibold flex items-center justify-center gap-2 transition"
+          className="w-full mb-3 py-2.5 px-4 rounded-md bg-white hover:bg-slate-100 text-slate-800 border border-line text-xs font-semibold flex items-center justify-center gap-2 transition"
         >
           <svg className="w-4 h-4" viewBox="0 0 48 48" aria-hidden="true">
             <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3c-1.6 4.6-6 8-11.3 8-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.1 8 3l5.7-5.7C34.6 6 29.6 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.7-.4-3.5z" />
@@ -103,48 +103,48 @@ export function AuthModal() {
           <span>Continue with Google</span>
         </button>
 
-        <div className="flex items-center my-3 text-slate-600 text-xs">
-          <div className="flex-1 border-t border-slate-800" />
+        <div className="flex items-center my-3 text-subtle text-xs">
+          <div className="flex-1 border-t border-line" />
           <span className="px-3">or continue with email</span>
-          <div className="flex-1 border-t border-slate-800" />
+          <div className="flex-1 border-t border-line" />
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3.5">
           {isRegister && (
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">Full Name</label>
+              <label className="block text-xs font-medium text-fg mb-1">Full Name</label>
               <input
                 type="text"
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Tanaka Chidemo"
-                className="w-full px-3.5 py-2 rounded-md bg-slate-950 border border-slate-800 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                className="w-full px-3.5 py-2 rounded-md bg-canvas border border-line text-sm text-fg placeholder:text-subtle focus:outline-none focus:border-indigo-500"
               />
             </div>
           )}
 
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1">Email Address</label>
+            <label className="block text-xs font-medium text-fg mb-1">Email Address</label>
             <input
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@company.com"
-              className="w-full px-3.5 py-2 rounded-md bg-slate-950 border border-slate-800 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+              className="w-full px-3.5 py-2 rounded-md bg-canvas border border-line text-sm text-fg placeholder:text-subtle focus:outline-none focus:border-indigo-500"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1">Password</label>
+            <label className="block text-xs font-medium text-fg mb-1">Password</label>
             <input
               type="password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="w-full px-3.5 py-2 rounded-md bg-slate-950 border border-slate-800 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+              className="w-full px-3.5 py-2 rounded-md bg-canvas border border-line text-sm text-fg placeholder:text-subtle focus:outline-none focus:border-indigo-500"
             />
           </div>
 
