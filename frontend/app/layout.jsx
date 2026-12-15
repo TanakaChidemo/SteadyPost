@@ -4,6 +4,13 @@ import { AuthModal } from "../components/AuthModal";
 import { AuthHydrator } from "../components/AuthHydrator";
 import { DEFAULT_THEME, THEME_INIT_SCRIPT } from "../lib/theme";
 
+// viewport-fit=cover lets the phone tab bar pad itself above the iPhone home indicator.
+export const viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
+
 export const metadata = {
   title: "SteadyPost - AI Content Studio for Instagram & Facebook",
   description:

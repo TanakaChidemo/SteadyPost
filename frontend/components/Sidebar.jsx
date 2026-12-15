@@ -21,12 +21,13 @@ import { api } from "../lib/apiClient";
 import { can } from "../lib/roles";
 
 // `signIn`: signed out, the link asks you to sign in instead of opening the page.
-const NAV_ITEMS = [
-  { href: "/dashboard", label: "Home", icon: HomeIcon },
-  { href: "/dashboard/campaigns", label: "Campaigns", icon: CalendarIcon, badge: "AI", signIn: true },
-  { href: "/dashboard/content", label: "Content Studio", icon: SparklesIcon, badge: "AI", signIn: true },
-  { href: "/dashboard/accounts", label: "Social Accounts", icon: UsersIcon, signIn: true },
-  { href: "/dashboard/team", label: "Team", icon: TeamIcon, signIn: true },
+// `short`: the label in the phone tab bar (MobileNav).
+export const NAV_ITEMS = [
+  { href: "/dashboard", label: "Home", short: "Home", icon: HomeIcon },
+  { href: "/dashboard/campaigns", label: "Campaigns", short: "Campaigns", icon: CalendarIcon, badge: "AI", signIn: true },
+  { href: "/dashboard/content", label: "Content Studio", short: "Studio", icon: SparklesIcon, badge: "AI", signIn: true },
+  { href: "/dashboard/accounts", label: "Social Accounts", short: "Accounts", icon: UsersIcon, signIn: true },
+  { href: "/dashboard/team", label: "Team", short: "Team", icon: TeamIcon, signIn: true },
 ];
 
 export function Sidebar() {

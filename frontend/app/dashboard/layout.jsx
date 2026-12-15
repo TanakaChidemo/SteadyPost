@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Navbar } from "../../components/Navbar";
 import { Sidebar } from "../../components/Sidebar";
 import { Footer } from "../../components/Footer";
+import { MobileNav } from "../../components/MobileNav";
 import { isThemedRoute } from "../../lib/theme";
 
 export default function DashboardLayout({ children }) {
@@ -16,7 +17,8 @@ export default function DashboardLayout({ children }) {
       <Navbar />
       <div className="flex-1 flex max-w-[1600px] w-full mx-auto">
         <Sidebar />
-        <div className="flex-1 min-w-0 flex flex-col">
+        {/* On phones, room at the bottom for the tab bar. */}
+        <div className="flex-1 min-w-0 flex flex-col pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0">
           {/* overflow-x-clip, not overflow-auto: a scroll container here would stop
               the sidebar and the studio's right column from staying in place. */}
           <main
@@ -29,6 +31,7 @@ export default function DashboardLayout({ children }) {
           <Footer />
         </div>
       </div>
+      <MobileNav />
     </div>
   );
 }

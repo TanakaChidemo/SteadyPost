@@ -13,7 +13,9 @@ import { UserMenu } from "./UserMenu";
 import { ThemeToggle } from "./ThemeToggle";
 
 export function Navbar() {
-  const onContentStudio = usePathname() === "/dashboard/content";
+  // "New Post" only on Home: the Content Studio is where posts are written,
+  // Campaigns has its own planner, and the other pages aren't about posting.
+  const showNewPost = usePathname() === "/dashboard";
   const {
     user,
     setAuthModalOpen,
@@ -58,9 +60,8 @@ export function Navbar() {
             <div className="min-w-0">{user && <WorkspaceSelector />}</div>
 
             <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-              {/* Create Post Action (signed out, it asks you to sign in instead; viewers can't write posts).
-                  Hidden in the Content Studio, where it would only link to the page you're on. */}
-              {!onContentStudio && (!user || can(currentWorkspace, "post.write")) && (
+              {/* New Post, on Home only (signed out, it asks you to sign in instead; viewers can't write posts). */}
+              {showNewPost && (!user || can(currentWorkspace, "post.write")) && (
                 <Link
                   href="/dashboard/content"
                   onClick={(e) => {
@@ -72,7 +73,7 @@ export function Navbar() {
                   className="flex items-center gap-1.5 h-9 px-3 sm:px-4 rounded-lg gradient-brand text-white text-xs font-semibold shadow-sm shadow-indigo-500/25 hover:opacity-95 transition"
                 >
                   <PlusIcon className="w-4 h-4" />
-                  <span className="hidden sm:inline">New Post</span>
+                  <span className="hidden sm:inline">New post</span>
                 </Link>
               )}
 

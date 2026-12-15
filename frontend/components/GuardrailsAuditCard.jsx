@@ -71,7 +71,7 @@ export function GuardrailsAuditCard({ report, onReaudit, loading }) {
     <div className="p-3.5 rounded-lg bg-canvas border border-line space-y-2 text-xs">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="text-emerald-600 dark:text-emerald-400">🛡️</span>
+          <span className="text-emerald-700 dark:text-emerald-400">🛡️</span>
           <span className="font-bold text-fg text-xs">Brand Guardrails & Voice Audit (F09)</span>
         </div>
         <div className="flex items-center gap-2">
@@ -98,7 +98,7 @@ export function GuardrailsAuditCard({ report, onReaudit, loading }) {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-[11px]">
         <div className="p-2 rounded bg-surface/60 border border-line">
           <span className="text-[10px] uppercase font-bold text-muted block">Tone Match</span>
-          <span className={report.tone?.passed ? "text-emerald-600 dark:text-emerald-400 font-semibold" : "text-amber-600 dark:text-amber-400 font-semibold"}>
+          <span className={report.tone?.passed ? "text-emerald-700 dark:text-emerald-400 font-semibold" : "text-amber-700 dark:text-amber-400 font-semibold"}>
             {report.tone?.passed ? "✓ Matches Tone" : "✗ Tone Drift Detected"}
           </span>
           <span className="text-muted block text-[10px]">
@@ -108,7 +108,7 @@ export function GuardrailsAuditCard({ report, onReaudit, loading }) {
 
         <div className="p-2 rounded bg-surface/60 border border-line">
           <span className="text-[10px] uppercase font-bold text-muted block">Banned Claims</span>
-          <span className={report.bannedClaims?.passed ? "text-emerald-600 dark:text-emerald-400 font-semibold" : "text-rose-600 dark:text-rose-400 font-semibold"}>
+          <span className={report.bannedClaims?.passed ? "text-emerald-700 dark:text-emerald-400 font-semibold" : "text-rose-600 dark:text-rose-400 font-semibold"}>
             {report.bannedClaims?.passed ? "✓ Clear" : `✗ ${report.bannedClaims?.violations?.length} Violation(s)`}
           </span>
           <span className="text-muted block text-[10px]">
@@ -118,7 +118,7 @@ export function GuardrailsAuditCard({ report, onReaudit, loading }) {
 
         <div className="p-2 rounded bg-surface/60 border border-line">
           <span className="text-[10px] uppercase font-bold text-muted block">Disclosures</span>
-          <span className={report.disclosures?.passed ? "text-emerald-600 dark:text-emerald-400 font-semibold" : "text-amber-600 dark:text-amber-400 font-semibold"}>
+          <span className={report.disclosures?.passed ? "text-emerald-700 dark:text-emerald-400 font-semibold" : "text-amber-700 dark:text-amber-400 font-semibold"}>
             {report.disclosures?.passed ? "✓ Clear" : "✗ Missing Disclosures"}
           </span>
           <span className="text-muted block text-[10px]">

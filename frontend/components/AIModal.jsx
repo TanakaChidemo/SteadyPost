@@ -38,7 +38,7 @@ const AVAILABLE_CHANNELS = [
     label: "Twitter / X",
     icon: TwitterIcon,
     maxChars: 280,
-    color: "text-sky-600 dark:text-sky-400 border-sky-500/40 bg-sky-500/10",
+    color: "text-sky-700 dark:text-sky-400 border-sky-500/40 bg-sky-500/10",
   },
   {
     id: "linkedin",
@@ -52,7 +52,7 @@ const AVAILABLE_CHANNELS = [
     label: "Google Business",
     icon: GoogleIcon,
     maxChars: 1500,
-    color: "text-amber-600 dark:text-amber-400 border-amber-500/40 bg-amber-500/10",
+    color: "text-amber-700 dark:text-amber-400 border-amber-500/40 bg-amber-500/10",
   },
 ];
 
@@ -604,7 +604,7 @@ export function AIModal({ onInsert, initialContent, onDraftCreated, connectedPla
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-      <div className="relative w-full max-w-4xl p-6 rounded-2xl bg-surface border border-line max-h-[92vh] overflow-y-auto shadow-2xl">
+      <div className="relative w-full max-w-4xl p-4 sm:p-6 rounded-2xl bg-surface border border-line max-h-[92vh] overflow-y-auto shadow-2xl">
         <button
           onClick={() => setAiModalOpen(false)}
           className="absolute top-4 right-4 text-muted hover:text-fg text-lg p-1"
@@ -829,7 +829,7 @@ export function AIModal({ onInsert, initialContent, onDraftCreated, connectedPla
                             className={`text-xs font-mono font-medium ${
                               currentWriteVariant.charCount > currentWriteVariant.maxChars
                                 ? "text-rose-600 dark:text-rose-400"
-                                : "text-amber-600 dark:text-amber-400"
+                                : "text-amber-700 dark:text-amber-400"
                             }`}
                           >
                             {currentWriteVariant.charCount} / {currentWriteVariant.maxChars} chars
@@ -1042,7 +1042,7 @@ export function AIModal({ onInsert, initialContent, onDraftCreated, connectedPla
 
                     const providerTheme = {
                       groq: {
-                        badge: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30",
+                        badge: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30",
                         accent: "border-emerald-500/40",
                         icon: "⚡",
                         name: "Groq",
@@ -1054,7 +1054,7 @@ export function AIModal({ onInsert, initialContent, onDraftCreated, connectedPla
                         name: "OpenRouter",
                       },
                       gemini: {
-                        badge: "bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/30",
+                        badge: "bg-sky-500/10 text-sky-700 dark:text-sky-400 border-sky-500/30",
                         accent: "border-sky-500/40",
                         icon: "✨",
                         name: "Google Gemini",
@@ -1422,7 +1422,7 @@ export function AIModal({ onInsert, initialContent, onDraftCreated, connectedPla
                           className={`text-xs font-mono font-medium ${
                             currentRepurposeVariant.charCount > currentRepurposeVariant.maxChars
                               ? "text-rose-600 dark:text-rose-400"
-                              : "text-amber-600 dark:text-amber-400"
+                              : "text-amber-700 dark:text-amber-400"
                           }`}
                         >
                           {currentRepurposeVariant.charCount} / {currentRepurposeVariant.maxChars}{" "}

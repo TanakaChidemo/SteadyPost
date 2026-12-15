@@ -238,7 +238,7 @@ export function BusinessProfileModal() {
   return (
     <div className="fixed inset-0 z-50 flex bg-black/50 backdrop-blur-sm p-4 overflow-y-auto">
       {/* m-auto rather than items-center: centred when it fits, scrollable from the top when it doesn't */}
-      <div className="m-auto w-full max-w-xl rounded-2xl bg-surface border border-line shadow-2xl p-6 relative animate-in fade-in zoom-in-95 duration-100">
+      <div className="m-auto w-full max-w-xl rounded-2xl bg-surface border border-line shadow-2xl p-4 sm:p-6 relative animate-in fade-in zoom-in-95 duration-100">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 pb-4 border-b border-line/80 mb-5">
           <div className="flex items-center gap-3 min-w-0">
@@ -261,7 +261,7 @@ export function BusinessProfileModal() {
               title="Add another business"
             >
               <PlusIcon className="w-3.5 h-3.5" />
-              <span>New business</span>
+              <span className="sr-only sm:not-sr-only">New business</span>
             </button>
             <button
               onClick={() => setBusinessProfileOpen(false)}
@@ -283,7 +283,8 @@ export function BusinessProfileModal() {
                 : "text-muted hover:text-fg"
             }`}
           >
-            Brand and audience
+            <span className="sm:hidden">Brand</span>
+            <span className="hidden sm:inline">Brand and audience</span>
           </button>
           {canManage && (
           <button
@@ -558,7 +559,7 @@ export function BusinessProfileModal() {
                   <div className="flex items-center justify-between border-b border-line pb-2">
                     <div>
                       <div className="flex items-center gap-1.5">
-                        <span className="text-emerald-600 dark:text-emerald-400">🛡️</span>
+                        <span className="text-emerald-700 dark:text-emerald-400">🛡️</span>
                         <h4 className="text-sm font-semibold text-fg">Try your guardrails</h4>
                       </div>
                       <p className="text-[11px] text-muted">Paste a draft or a news headline to see how your rules treat it.</p>
@@ -644,19 +645,19 @@ export function BusinessProfileModal() {
                         <div className="grid grid-cols-2 gap-2 text-[11px]">
                           <div>
                             <span className="text-muted">Tone match:</span>{" "}
-                            <span className={draftTestResult.tone?.passed ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}>
+                            <span className={draftTestResult.tone?.passed ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}>
                               {draftTestResult.tone?.passed ? "✓ Matches" : "✗ Diverges"} ({draftTestResult.tone?.detectedTone || "neutral"})
                             </span>
                           </div>
                           <div>
                             <span className="text-muted">Claims to avoid:</span>{" "}
-                            <span className={draftTestResult.bannedClaims?.passed ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}>
+                            <span className={draftTestResult.bannedClaims?.passed ? "text-emerald-700 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}>
                               {draftTestResult.bannedClaims?.passed ? "✓ Clear" : `✗ Flagged (${draftTestResult.bannedClaims?.violations?.length})`}
                             </span>
                           </div>
                           <div>
                             <span className="text-muted">Disclosures:</span>{" "}
-                            <span className={draftTestResult.disclosures?.passed ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}>
+                            <span className={draftTestResult.disclosures?.passed ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}>
                               {draftTestResult.disclosures?.passed ? "✓ Clear" : `✗ Missing (${draftTestResult.disclosures?.missing?.length})`}
                             </span>
                           </div>
@@ -774,7 +775,7 @@ export function BusinessProfileModal() {
                             <strong>Reason:</strong> {trendTestResult.reason} (Category: {trendTestResult.category})
                           </div>
                         ) : (
-                          <div className="text-[11px] text-emerald-600 dark:text-emerald-400">
+                          <div className="text-[11px] text-emerald-700 dark:text-emerald-400">
                             ✓ No sensitive tragedy or controversy detected. Pre-draft check cleared.
                           </div>
                         )}

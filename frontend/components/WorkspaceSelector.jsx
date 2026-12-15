@@ -57,7 +57,7 @@ export function WorkspaceSelector() {
   }
 
   return (
-    <div className="relative flex items-center gap-3" ref={dropdownRef}>
+    <div className="relative flex items-center gap-3 min-w-0" ref={dropdownRef}>
       {/* The open business: logo (or placeholder) and name on one line. */}
       <button
         onClick={() => {
@@ -66,10 +66,10 @@ export function WorkspaceSelector() {
         }}
         aria-haspopup="menu"
         aria-expanded={isOpen}
-        className="flex items-center gap-2 h-9 pl-1.5 pr-2.5 rounded-lg bg-surface-2 border border-line hover:border-subtle text-sm text-fg transition"
+        className="flex items-center gap-2 h-9 min-w-0 max-w-full pl-1.5 pr-2.5 rounded-lg bg-surface-2 border border-line hover:border-subtle text-sm text-fg transition"
       >
         <BusinessAvatar business={currentWorkspace} />
-        <span className="font-semibold truncate max-w-[9rem] sm:max-w-[14rem]">
+        <span className="min-w-0 font-semibold truncate max-w-[14rem]">
           {currentWorkspace?.name || "Select business"}
         </span>
         {currentRole !== "owner" && (
@@ -78,7 +78,7 @@ export function WorkspaceSelector() {
           </span>
         )}
         <svg
-          className={`w-3.5 h-3.5 text-subtle transition-transform ${isOpen ? "rotate-180" : ""}`}
+          className={`w-3.5 h-3.5 shrink-0 text-subtle transition-transform ${isOpen ? "rotate-180" : ""}`}
           fill="none"
           viewBox="0 0 24 24"
           stroke="currentColor"
@@ -93,10 +93,10 @@ export function WorkspaceSelector() {
 
       {/* Dropdown Menu */}
       {isOpen && (
-        <div className="absolute left-0 top-full mt-2 w-[22rem] rounded-xl bg-surface border border-line shadow-2xl shadow-black/20 p-2 z-50 animate-fade-in">
+        <div className="fixed inset-x-3 top-[4.25rem] sm:absolute sm:inset-x-auto sm:left-0 sm:top-full sm:mt-2 sm:w-[22rem] rounded-xl bg-surface border border-line shadow-2xl shadow-black/20 p-2 z-50 animate-fade-in">
           <div className={`py-1 space-y-3 ${listScrolls ? "max-h-80 overflow-y-auto" : ""}`}>
             {businesses.length > 0 && (
-              <Section title="My Businesses">
+              <Section title="Your businesses">
                 {businesses.map((ws) => (
                   <WorkspaceRow
                     key={ws.id || ws._id}
@@ -110,7 +110,7 @@ export function WorkspaceSelector() {
               </Section>
             )}
             {teams.length > 0 && (
-              <Section title="My Teams">
+              <Section title="Businesses you help with">
                 {teams.map((ws) => (
                   <WorkspaceRow
                     key={ws.id || ws._id}
@@ -150,7 +150,7 @@ const capitalise = (word = "") => word.charAt(0).toUpperCase() + word.slice(1);
 function Section({ title, children }) {
   return (
     <div>
-      <p className="px-2.5 pb-1 text-[11px] font-semibold text-subtle uppercase tracking-wider">{title}</p>
+      <p className="px-2.5 pb-1 text-xs font-medium text-subtle">{title}</p>
       <div className="space-y-1">{children}</div>
     </div>
   );

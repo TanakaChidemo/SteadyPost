@@ -38,9 +38,9 @@ import { isVideoUrl, normalizePlatformId, previewAccountFor, selectedOnPlatform 
 const PLATFORMS = [
   { id: "instagram", label: "Instagram", icon: InstagramIcon, maxChars: 2200, color: "text-pink-600 dark:text-pink-400 border-pink-500/40 bg-pink-500/10" },
   { id: "facebook", label: "Facebook", icon: FacebookIcon, maxChars: 63206, color: "text-blue-500 border-blue-500/30 bg-blue-600/10" },
-  { id: "twitter", label: "Twitter / X", icon: TwitterIcon, maxChars: 280, color: "text-sky-600 dark:text-sky-400 border-sky-500/40 bg-sky-500/10" },
+  { id: "twitter", label: "Twitter / X", icon: TwitterIcon, maxChars: 280, color: "text-sky-700 dark:text-sky-400 border-sky-500/40 bg-sky-500/10" },
   { id: "linkedin", label: "LinkedIn", icon: LinkedInIcon, maxChars: 3000, color: "text-blue-600 dark:text-blue-400 border-blue-500/40 bg-blue-500/10" },
-  { id: "gbp", label: "GBP", icon: GoogleIcon, maxChars: 1500, color: "text-amber-600 dark:text-amber-400 border-amber-500/40 bg-amber-500/10" },
+  { id: "gbp", label: "GBP", icon: GoogleIcon, maxChars: 1500, color: "text-amber-700 dark:text-amber-400 border-amber-500/40 bg-amber-500/10" },
 ];
 
 const PIPELINE_STATUS_STYLES = {
@@ -1205,14 +1205,15 @@ export function ContentStudio() {
                   <span>{checkingGuardrails ? "Checking…" : "Guardrails"}</span>
                 </button>
 
-                <div className="flex-1" />
+                {/* Phones: helpers on one row, saving and sending on the next. */}
+                <div className="basis-full h-0 sm:basis-auto sm:h-auto sm:flex-1" />
 
                 {!revisingPost && (
                   <button
                     type="button"
                     onClick={handleSaveDraft}
                     disabled={loading || publishing || !hasContent}
-                    className="px-3 py-2 rounded-md bg-surface-2 hover:bg-line border border-line text-xs font-semibold text-fg transition disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                    className="flex-1 sm:flex-none px-3 py-2 rounded-md bg-surface-2 hover:bg-line border border-line text-xs font-semibold text-fg transition disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
                   >
                     {loading ? "Saving…" : "Save draft"}
                   </button>
@@ -1220,6 +1221,7 @@ export function ContentStudio() {
                 {sendsForApproval && (
                   <>
                     <ScheduleButton
+                      className="flex-1 sm:flex-none"
                       label="Submit for later"
                       confirmLabel="Submit for approval"
                       initial={scheduledAtInput}
@@ -1231,7 +1233,7 @@ export function ContentStudio() {
                       type="button"
                       onClick={() => handleSubmitForApproval()}
                       disabled={loading || submitting || !hasContent}
-                      className="flex items-center gap-1.5 px-3.5 py-2 rounded-md gradient-brand text-white text-xs font-semibold hover:opacity-95 transition disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                      className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md gradient-brand text-white text-xs font-semibold hover:opacity-95 transition disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
                     >
                       <SendIcon className="w-3.5 h-3.5" />
                       <span>{submitting ? "Sending…" : revisingPost ? "Resubmit" : "Submit for approval"}</span>
@@ -1241,6 +1243,7 @@ export function ContentStudio() {
                 {canPublish && !revisingPost && (
                   <>
                     <ScheduleButton
+                      className="flex-1 sm:flex-none"
                       label="Publish later"
                       confirmLabel="Schedule post"
                       initial={scheduledAtInput}
@@ -1252,7 +1255,7 @@ export function ContentStudio() {
                       type="button"
                       onClick={() => handlePublishNow()}
                       disabled={loading || publishing || !hasContent}
-                      className="flex items-center gap-1.5 px-3.5 py-2 rounded-md gradient-brand text-white text-xs font-semibold hover:opacity-95 transition disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                      className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md gradient-brand text-white text-xs font-semibold hover:opacity-95 transition disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
                     >
                       {publishing ? (
                         <>
@@ -1295,7 +1298,7 @@ export function ContentStudio() {
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       <div className="p-2 rounded bg-surface/60 border border-line/80">
                         <span className="text-[10px] uppercase font-bold text-muted block">Tone Match</span>
-                        <span className={guardrailAudit.tone?.passed ? "text-emerald-600 dark:text-emerald-400 font-semibold" : "text-amber-600 dark:text-amber-400 font-semibold"}>
+                        <span className={guardrailAudit.tone?.passed ? "text-emerald-700 dark:text-emerald-400 font-semibold" : "text-amber-700 dark:text-amber-400 font-semibold"}>
                           {guardrailAudit.tone?.passed ? "✓ Matches Profile" : "✗ Tone Drift Detected"}
                         </span>
                         <p className="text-[10px] text-muted mt-0.5">
@@ -1305,7 +1308,7 @@ export function ContentStudio() {
 
                       <div className="p-2 rounded bg-surface/60 border border-line/80">
                         <span className="text-[10px] uppercase font-bold text-muted block">Banned Claims</span>
-                        <span className={guardrailAudit.bannedClaims?.passed ? "text-emerald-600 dark:text-emerald-400 font-semibold" : "text-rose-600 dark:text-rose-400 font-semibold"}>
+                        <span className={guardrailAudit.bannedClaims?.passed ? "text-emerald-700 dark:text-emerald-400 font-semibold" : "text-rose-600 dark:text-rose-400 font-semibold"}>
                           {guardrailAudit.bannedClaims?.passed ? "✓ Clear" : `✗ ${guardrailAudit.bannedClaims?.violations?.length} Violation(s)`}
                         </span>
                         <p className="text-[10px] text-muted mt-0.5">
@@ -1315,7 +1318,7 @@ export function ContentStudio() {
 
                       <div className="p-2 rounded bg-surface/60 border border-line/80">
                         <span className="text-[10px] uppercase font-bold text-muted block">Disclosures</span>
-                        <span className={guardrailAudit.disclosures?.passed ? "text-emerald-600 dark:text-emerald-400 font-semibold" : "text-amber-600 dark:text-amber-400 font-semibold"}>
+                        <span className={guardrailAudit.disclosures?.passed ? "text-emerald-700 dark:text-emerald-400 font-semibold" : "text-amber-700 dark:text-amber-400 font-semibold"}>
                           {guardrailAudit.disclosures?.passed ? "✓ Clear" : `✗ Missing Disclosures`}
                         </span>
                         <p className="text-[10px] text-muted mt-0.5">
@@ -1494,7 +1497,7 @@ export function ContentStudio() {
                         </div>
                         <div>
                           <label className="block text-[10px] font-medium text-muted mb-1">
-                            Start Date <span className="text-amber-600 dark:text-amber-400 font-semibold">* (Required for publish)</span>
+                            Start Date <span className="text-amber-700 dark:text-amber-400 font-semibold">* (Required for publish)</span>
                           </label>
                           <input
                             type="date"
@@ -1505,7 +1508,7 @@ export function ContentStudio() {
                         </div>
                         <div>
                           <label className="block text-[10px] font-medium text-muted mb-1">
-                            End Date <span className="text-amber-600 dark:text-amber-400 font-semibold">* (Required for publish)</span>
+                            End Date <span className="text-amber-700 dark:text-amber-400 font-semibold">* (Required for publish)</span>
                           </label>
                           <input
                             type="date"

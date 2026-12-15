@@ -33,8 +33,9 @@ export function Footer({ sections = true }) {
   };
 
   return (
-    <footer className="sticky bottom-0 z-20 border-t border-line bg-surface/90 backdrop-blur-md">
-      {/* A fixed height on desktop: Home sizes itself to fit above it. */}
+    <footer className="md:sticky md:bottom-0 z-20 border-t border-line bg-surface/90 backdrop-blur-md">
+      {/* A fixed height on desktop: Home sizes itself to fit above it. On
+          phones it ends the page, and the tab bar has the page links. */}
       <div className="px-4 sm:px-6 lg:px-8 py-3 md:py-0 md:h-11 flex flex-col md:flex-row md:items-center justify-between gap-2 md:gap-4 text-xs text-subtle">
         <div className="flex items-center gap-2.5">
           <span className="w-5 h-5 rounded-md gradient-brand flex items-center justify-center">
@@ -51,12 +52,12 @@ export function Footer({ sections = true }) {
                 key={link.href}
                 href={link.href}
                 onClick={link.signIn ? requireSignIn : undefined}
-                className="hover:text-fg transition"
+                className="hidden md:inline hover:text-fg transition"
               >
                 {link.label}
               </Link>
             ))}
-          {sections && <span className="hidden sm:inline w-px h-3 bg-line" aria-hidden="true" />}
+          {sections && <span className="hidden md:inline w-px h-3 bg-line" aria-hidden="true" />}
           {LEGAL_LINKS.map((link) => (
             <Link key={link.href} href={link.href} className="hover:text-fg transition">
               {link.label}

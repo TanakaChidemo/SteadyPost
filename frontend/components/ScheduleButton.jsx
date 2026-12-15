@@ -9,7 +9,7 @@ import { nextHourLocal, scheduleError } from "../lib/postList";
  * `onConfirm(iso, localValue)`. `initial` is a datetime-local value to start
  * from, such as a draft's saved time.
  */
-export function ScheduleButton({ label = "Publish later", confirmLabel = "Schedule", initial = "", disabled = false, busy = false, onConfirm }) {
+export function ScheduleButton({ className = "", label = "Publish later", confirmLabel = "Schedule", initial = "", disabled = false, busy = false, onConfirm }) {
   const [open, setOpen] = useState(false);
   const [when, setWhen] = useState("");
   const [error, setError] = useState("");
@@ -46,19 +46,19 @@ export function ScheduleButton({ label = "Publish later", confirmLabel = "Schedu
   }
 
   return (
-    <div ref={boxRef} className="relative">
+    <div ref={boxRef} className={`relative ${className}`}>
       <button
         type="button"
         onClick={toggle}
         disabled={disabled || busy}
         aria-expanded={open}
-        className="flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-surface-2 hover:bg-line border border-line text-xs font-semibold text-fg transition disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+        className="w-full flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md bg-surface-2 hover:bg-line border border-line text-xs font-semibold text-fg transition disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
       >
         <ClockIcon className="w-3.5 h-3.5" />
         <span>{label}</span>
       </button>
       {open && (
-        <div className="absolute right-0 top-full mt-1.5 z-30 w-64 p-3 rounded-lg bg-surface border border-line shadow-xl shadow-black/20 space-y-2">
+        <div className="absolute left-1/2 -translate-x-1/2 sm:left-auto sm:right-0 sm:translate-x-0 top-full mt-1.5 z-30 w-64 p-3 rounded-lg bg-surface border border-line shadow-xl shadow-black/20 space-y-2">
           <label htmlFor="publish-later-at" className="block text-[11px] font-medium text-muted">
             Publish on
           </label>

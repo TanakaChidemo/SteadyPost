@@ -25,8 +25,8 @@ const PLATFORM_ICONS = {
 const PLATFORM_STYLES = {
   facebook: "text-blue-600 dark:text-blue-400 bg-blue-500/10 border-blue-500/30",
   instagram: "text-pink-600 dark:text-pink-400 bg-pink-500/10 border-pink-500/30",
-  gbp: "text-amber-600 dark:text-amber-400 bg-amber-500/10 border-amber-500/30",
-  linkedin: "text-sky-600 dark:text-sky-400 bg-sky-500/10 border-sky-500/30",
+  gbp: "text-amber-700 dark:text-amber-400 bg-amber-500/10 border-amber-500/30",
+  linkedin: "text-sky-700 dark:text-sky-400 bg-sky-500/10 border-sky-500/30",
   twitter: "text-fg bg-subtle/10 border-subtle/30",
 };
 

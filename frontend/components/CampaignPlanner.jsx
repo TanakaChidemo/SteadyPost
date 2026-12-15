@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { format } from "date-fns";
 import { useAppStore } from "../lib/store";
@@ -172,6 +172,7 @@ export function CampaignPlanner() {
 
   // Workspace data
   const [campaigns, setCampaigns] = useState([]);
+  const detailRef = useRef(null);
   const [loadingList, setLoadingList] = useState(false);
   const [statusFilter, setStatusFilter] = useState("all");
   const [selectedCampaignId, setSelectedCampaignId] = useState(null);
@@ -1068,6 +1069,10 @@ export function CampaignPlanner() {
                     setSelectedCampaignId(camp.id);
                     setMode("detail");
                     loadCampaignDetail(camp.id);
+                    // On phones the campaign opens below the list: bring it into view.
+                    if (window.innerWidth < 1024) {
+                      setTimeout(() => detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+                    }
                   }}
                   className={`w-full text-left p-3 rounded-lg border transition space-y-2 ${
                     isSelected
@@ -1111,7 +1116,7 @@ export function CampaignPlanner() {
         </div>
 
         {/* Right column: the planner, or the campaign that's open */}
-        <div className="lg:col-span-8 space-y-4 min-w-0 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
+        <div ref={detailRef} className="scroll-mt-20 lg:col-span-8 space-y-4 min-w-0 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
           {mode === "builder" && canWrite && (
             <>
               {/* Goal-to-Campaign Form */}
@@ -1155,13 +1160,14 @@ export function CampaignPlanner() {
                     placeholder='e.g. "Promote our new weekend espresso tasting class and fill 15 spots by Sunday"'
                     className="w-full px-3.5 py-2.5 rounded-md bg-canvas border border-line text-sm text-fg placeholder:text-subtle focus:outline-none focus:border-indigo-500"
                   />
-                  <div className="flex flex-wrap gap-1.5">
+                  {/* On phones, one row to swipe through rather than a tall stack. */}
+                  <div className="no-scrollbar flex gap-1.5 overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap sm:overflow-visible">
                     {GOAL_PRESETS.map((preset) => (
                       <button
                         key={preset}
                         type="button"
                         onClick={() => setGoal(preset)}
-                        className="px-2.5 py-1 rounded-full bg-canvas border border-line text-[11px] text-muted hover:text-accent-fg hover:border-indigo-500/40 transition"
+                        className="shrink-0 whitespace-nowrap sm:whitespace-normal px-2.5 py-1 rounded-full bg-canvas border border-line text-[11px] text-muted hover:text-accent-fg hover:border-indigo-500/40 transition"
                       >
                         {preset}
                       </button>
@@ -1208,7 +1214,7 @@ export function CampaignPlanner() {
                 </div>
 
                 {/* Schedule Window, Cadence & Tone */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                   <div className="space-y-1">
                     <label className="block text-[11px] font-semibold text-muted">Starts</label>
                     <input
@@ -1518,7 +1524,7 @@ export function CampaignPlanner() {
                       <span className="text-muted">
                         Drafts: <strong className="text-fg">{selectedCampaign.postStats?.draft || 0}</strong>
                       </span>
-                      <span className="text-amber-600 dark:text-amber-400">
+                      <span className="text-amber-700 dark:text-amber-400">
                         Awaiting approval: <strong>{selectedCampaign.postStats?.pending_approval || 0}</strong>
                       </span>
                       <span className="text-accent-fg">
@@ -1527,7 +1533,7 @@ export function CampaignPlanner() {
                       <span className="text-sky-700 dark:text-sky-300">
                         Scheduled: <strong>{selectedCampaign.postStats?.scheduled || 0}</strong>
                       </span>
-                      <span className="text-emerald-600 dark:text-emerald-400">
+                      <span className="text-emerald-700 dark:text-emerald-400">
                         Published: <strong>{selectedCampaign.postStats?.published || 0}</strong>
                       </span>
                     </div>
