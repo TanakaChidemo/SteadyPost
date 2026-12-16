@@ -8,6 +8,11 @@ const { requirePermission } = require("../middleware/requirePermission");
 const router = express.Router();
 router.use(requireAuth, resolveWorkspace);
 
+router.get(
+  "/models",
+  requirePermission("ai.use"),
+  aiController.getModels
+);
 router.post(
   "/generate-caption",
   requirePermission("ai.use"),

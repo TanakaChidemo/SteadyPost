@@ -1,4 +1,5 @@
 const { getLlmAdapter, llmAdapterRegistry } = require("./llm/llmAdapterRegistry");
+const { llmModelRouter } = require("./llm/modelRouter");
 
 const PLATFORM_SPECS = {
   twitter: {
@@ -152,7 +153,9 @@ async function adaptIdeaToChannels({
   tone = "professional",
   businessProfile = null,
   sourcePost = null,
+  workspaceId = null,
   llmProvider = undefined,
+  modelProvider = undefined,
 }) {
   const allowed = ["twitter", "linkedin", "instagram", "facebook", "gbp", "google_business"];
   let targetChannels = ["instagram", "facebook"];
@@ -182,10 +185,19 @@ async function adaptIdeaToChannels({
     throw err;
   }
 
+  const routing = await llmModelRouter.resolveModelSelection({
+    workspaceId,
+    modelProvider,
+    adapterProvider: llmProvider,
+  });
+
   const aiPayload = {
     idea,
     channels: targetChannels,
     tone,
+    modelProvider: routing.modelProvider,
+    selectionMode: routing.selectionMode,
+    fallbackProviders: routing.fallbackProviders,
     businessProfile: businessProfile
       ? {
           businessType: businessProfile.businessType,
@@ -253,11 +265,21 @@ async function adaptIdeaToChannels({
       });
     });
 
+    const activeProvider = aiResult.provider || mergedVariants[0]?.provider || routing.modelProvider;
     return {
       idea,
       tone,
       sourcePostId: sourcePost?.id || sourcePost?._id || null,
       variants: mergedVariants,
+      provider: activeProvider,
+      label: aiResult.label || llmModelRouter.getProviderLabel(activeProvider),
+      model: aiResult.model || mergedVariants[0]?.model || "template-fallback",
+      requestedProvider: aiResult.requestedProvider || routing.requestedProvider,
+      selectionMode: aiResult.selectionMode || routing.selectionMode,
+      fallbackUsed: Boolean(aiResult.fallbackUsed),
+      fallbackNotice: aiResult.fallbackNotice || null,
+      nextProvider: routing.nextProvider,
+      nextProviderLabel: routing.nextProviderLabel,
     };
   }
 
@@ -272,11 +294,21 @@ async function adaptIdeaToChannels({
     })
   );
 
+  const requestedLabel = llmModelRouter.getProviderLabel(routing.requestedProvider);
   return {
     idea,
     tone,
     sourcePostId: sourcePost?.id || sourcePost?._id || null,
     variants,
+    provider: "template",
+    label: "Template Fallback",
+    model: "template-fallback",
+    requestedProvider: routing.requestedProvider,
+    selectionMode: routing.selectionMode,
+    fallbackUsed: true,
+    fallbackNotice: `${requestedLabel} was unavailable — using built-in template fallback.`,
+    nextProvider: routing.nextProvider,
+    nextProviderLabel: routing.nextProviderLabel,
   };
 }
 

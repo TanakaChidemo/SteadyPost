@@ -129,10 +129,18 @@ paths:
       responses:
         "204": { description: Deleted }
 
+  /ai/models:
+    get:
+      tags: [AI]
+      summary: List available LLM model providers and the workspace's next round-robin provider
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Model availability and round-robin status }
+
   /ai/generate-caption:
     post:
       tags: [AI]
-      summary: Generate an AI caption for a topic + platform
+      summary: Generate an AI caption for a topic + platform (single-model round-robin or manual override)
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -145,6 +153,10 @@ paths:
                 topic: { type: string }
                 platform: { type: string }
                 tone: { type: string }
+                modelProvider:
+                  type: string
+                  enum: [auto, groq, openrouter, gemini]
+                  description: Optional model selection ('auto' rotates round-robin)
       responses:
         "200": { description: Generated caption }
 
@@ -180,6 +192,9 @@ paths:
                 idea: { type: string }
                 channels: { type: array, items: { type: string } }
                 tone: { type: string }
+                modelProvider:
+                  type: string
+                  enum: [auto, groq, openrouter, gemini]
       responses:
         "200": { description: Platform-native variants }
 

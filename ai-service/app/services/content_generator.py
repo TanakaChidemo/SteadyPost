@@ -1,10 +1,16 @@
 import json
-import os
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from dotenv import load_dotenv
-from openai import OpenAI
+
+from app.services.llm_providers import (
+    create_client,
+    execute_with_failover,
+    is_configured as _is_configured,
+    is_provider_configured,
+    PRIMARY_PROVIDER_IDS,
+)
 
 load_dotenv()
 
@@ -17,187 +23,16 @@ PLATFORM_CONSTRAINTS = {
 }
 
 
-def _is_configured(key: str | None) -> bool:
-    """Validate whether an API key has been set with a real value."""
-    if not key:
-        return False
-    k = key.strip()
-    return bool(k and not k.startswith("your_") and k != "placeholder")
-
-
 def _get_active_model_and_client():
-    """Return the first configured (client, model_name, provider_name) tuple for secondary tasks."""
-    groq_key = os.getenv("GROQ_API_KEY")
-    if _is_configured(groq_key):
-        try:
-            model = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
-            client = OpenAI(
-                api_key=groq_key,
-                base_url="https://api.groq.com/openai/v1",
-                timeout=12.0,
-            )
-            return client, model, "groq"
-        except Exception:
-            pass
-
-    openrouter_key = os.getenv("OPENROUTER_API_KEY")
-    if _is_configured(openrouter_key):
-        try:
-            model = os.getenv("OPENROUTER_MODEL", "openrouter/auto")
-            return (
-                OpenAI(
-                    api_key=openrouter_key,
-                    base_url="https://openrouter.ai/api/v1",
-                    default_headers={
-                        "HTTP-Referer": "http://localhost:3000",
-                        "X-Title": "SteadyPost",
-                    },
-                    timeout=12.0,
-                ),
-                model,
-                "openrouter",
-            )
-        except Exception:
-            pass
-
-    gemini_key = os.getenv("GEMINI_API_KEY")
-    if _is_configured(gemini_key):
-        try:
-            model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
-            return (
-                OpenAI(
-                    api_key=gemini_key,
-                    base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
-                    timeout=12.0,
-                ),
-                model,
-                "gemini",
-            )
-        except Exception:
-            pass
-
-    openai_key = os.getenv("OPENAI_API_KEY")
-    if _is_configured(openai_key):
-        try:
-            return OpenAI(api_key=openai_key, timeout=12.0), "gpt-4o-mini", "openai"
-        except Exception:
-            pass
-
+    """Return the first configured (client, model_name, provider_name) tuple (legacy helper)."""
+    for pid in (*PRIMARY_PROVIDER_IDS, "openai"):
+        if is_provider_configured(pid):
+            try:
+                client, model, _label = create_client(pid)
+                return client, model, pid
+            except Exception:
+                continue
     return None, None, None
-
-
-def _generate_with_groq(messages: list) -> dict:
-    key = os.getenv("GROQ_API_KEY")
-    model = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
-    if not _is_configured(key):
-        return {
-            "provider": "groq",
-            "label": "Groq",
-            "model": model,
-            "caption": None,
-            "status": "not_configured",
-            "error": "GROQ_API_KEY is not configured in ai-service/.env",
-        }
-    try:
-        client = OpenAI(api_key=key, base_url="https://api.groq.com/openai/v1", timeout=12.0)
-        res = client.chat.completions.create(model=model, messages=messages, temperature=0.8)
-        caption = res.choices[0].message.content.strip()
-        return {
-            "provider": "groq",
-            "label": "Groq",
-            "model": model,
-            "caption": caption,
-            "status": "success",
-            "error": None,
-        }
-    except Exception as e:
-        return {
-            "provider": "groq",
-            "label": "Groq",
-            "model": model,
-            "caption": None,
-            "status": "error",
-            "error": str(e),
-        }
-
-
-def _generate_with_openrouter(messages: list) -> dict:
-    key = os.getenv("OPENROUTER_API_KEY")
-    model = os.getenv("OPENROUTER_MODEL", "openrouter/auto")
-    if not _is_configured(key):
-        return {
-            "provider": "openrouter",
-            "label": "OpenRouter",
-            "model": model,
-            "caption": None,
-            "status": "not_configured",
-            "error": "OPENROUTER_API_KEY is not configured in ai-service/.env",
-        }
-    try:
-        client = OpenAI(
-            api_key=key,
-            base_url="https://openrouter.ai/api/v1",
-            default_headers={"HTTP-Referer": "http://localhost:3000", "X-Title": "SteadyPost"},
-            timeout=14.0,
-        )
-        res = client.chat.completions.create(model=model, messages=messages, temperature=0.8)
-        caption = res.choices[0].message.content.strip()
-        return {
-            "provider": "openrouter",
-            "label": "OpenRouter",
-            "model": model,
-            "caption": caption,
-            "status": "success",
-            "error": None,
-        }
-    except Exception as e:
-        return {
-            "provider": "openrouter",
-            "label": "OpenRouter",
-            "model": model,
-            "caption": None,
-            "status": "error",
-            "error": str(e),
-        }
-
-
-def _generate_with_gemini(messages: list) -> dict:
-    key = os.getenv("GEMINI_API_KEY")
-    model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
-    if not _is_configured(key):
-        return {
-            "provider": "gemini",
-            "label": "Google Gemini",
-            "model": model,
-            "caption": None,
-            "status": "not_configured",
-            "error": "GEMINI_API_KEY is not configured in ai-service/.env",
-        }
-    try:
-        client = OpenAI(
-            api_key=key,
-            base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
-            timeout=12.0,
-        )
-        res = client.chat.completions.create(model=model, messages=messages, temperature=0.8)
-        caption = res.choices[0].message.content.strip()
-        return {
-            "provider": "gemini",
-            "label": "Google Gemini",
-            "model": model,
-            "caption": caption,
-            "status": "success",
-            "error": None,
-        }
-    except Exception as e:
-        return {
-            "provider": "gemini",
-            "label": "Google Gemini",
-            "model": model,
-            "caption": None,
-            "status": "error",
-            "error": str(e),
-        }
 
 
 def _local_template_caption(topic: str, platform: str = "instagram", tone: str = "casual") -> str:
@@ -217,6 +52,8 @@ def _local_template_caption(topic: str, platform: str = "instagram", tone: str =
             f"We are diving deep into {topic}! 💡 What has been your experience so far? "
             "Drop your insights below!"
         )
+    elif platform == "gbp":
+        return f"📍 {topic}\n\nVisit or message us today to learn more!"
     else:  # Instagram
         return (
             f"✨ Exploring {topic}\n\nTransforming ideas into high-impact results takes the "
@@ -225,93 +62,157 @@ def _local_template_caption(topic: str, platform: str = "instagram", tone: str =
         )
 
 
-def generate_caption(topic: str, platform: str = "instagram", tone: str = "casual") -> dict:
+def _format_profile_context(business_profile: dict | None) -> str:
+    if not business_profile or not isinstance(business_profile, dict):
+        return ""
+    b_type = business_profile.get("businessType", "")
+    b_aud = business_profile.get("audience", "")
+    b_off = business_profile.get("offer", "")
+    parts = []
+    if b_type:
+        parts.append(f"Business={b_type}")
+    if b_aud:
+        parts.append(f"Audience={b_aud}")
+    if b_off:
+        parts.append(f"Offer={b_off}")
+    return f" Context: {', '.join(parts)}." if parts else ""
+
+
+def generate_caption(
+    topic: str,
+    platform: str = "instagram",
+    tone: str = "casual",
+    model_provider: str | None = None,
+    selection_mode: str | None = None,
+    fallback_providers: list[str] | None = None,
+    business_profile: dict | None = None,
+) -> dict:
     constraint = PLATFORM_CONSTRAINTS.get(platform, "general social media best practices")
+    profile_context = _format_profile_context(business_profile)
     messages = [
         {
             "role": "system",
             "content": (
                 f"You are a social media copywriter. Write for {platform}: "
-                f"{constraint}. Tone: {tone}."
+                f"{constraint}. Tone: {tone}.{profile_context}"
             ),
         },
         {"role": "user", "content": f"Write a caption about: {topic}"},
     ]
 
-    providers = [
-        ("groq", _generate_with_groq),
-        ("openrouter", _generate_with_openrouter),
-        ("gemini", _generate_with_gemini),
-    ]
+    def _invoke(client, model_name, _provider_id, _label):
+        res = client.chat.completions.create(
+            model=model_name,
+            messages=messages,
+            temperature=0.8,
+        )
+        caption = (res.choices[0].message.content or "").strip()
+        return caption or None
 
-    candidates_by_name = {}
-    with ThreadPoolExecutor(max_workers=3) as executor:
-        future_to_name = {executor.submit(fn, messages): name for name, fn in providers}
-        for future in as_completed(future_to_name):
-            name = future_to_name[future]
-            try:
-                candidates_by_name[name] = future.result()
-            except Exception as err:
-                candidates_by_name[name] = {
-                    "provider": name,
-                    "label": name.capitalize(),
-                    "model": "unknown",
-                    "caption": None,
-                    "status": "error",
-                    "error": str(err),
-                }
-
-    # Ensure consistent order: Groq, OpenRouter, Gemini
-    candidates = [candidates_by_name[name] for name, _ in providers if name in candidates_by_name]
-
-    # Select the first successfully generated caption for backward compatibility
-    successful_candidate = next(
-        (c for c in candidates if c.get("status") == "success" and c.get("caption")),
-        None,
+    caption, meta = execute_with_failover(
+        _invoke,
+        model_provider=model_provider,
+        fallback_providers=fallback_providers,
+        selection_mode=selection_mode,
     )
 
-    if successful_candidate:
-        primary_caption = successful_candidate["caption"]
-        primary_model = successful_candidate["model"]
-    else:
-        primary_caption = _local_template_caption(topic, platform, tone)
-        primary_model = "local-template-fallback"
+    if caption:
+        candidate = {
+            "provider": meta["provider"],
+            "label": meta["label"],
+            "model": meta["model"],
+            "caption": caption,
+            "status": "success",
+            "error": None,
+        }
+        return {
+            "platform": platform,
+            "tone": tone,
+            "caption": caption,
+            "provider": meta["provider"],
+            "label": meta["label"],
+            "model": meta["model"],
+            "requestedProvider": meta["requestedProvider"],
+            "selectionMode": meta["selectionMode"],
+            "fallbackUsed": meta["fallbackUsed"],
+            "fallbackNotice": meta["fallbackNotice"],
+            "attemptedProviders": meta["attemptedProviders"],
+            "candidates": [candidate],
+        }
 
+    fallback_caption = _local_template_caption(topic, platform, tone)
+    fallback_candidate = {
+        "provider": "template",
+        "label": "Template Fallback",
+        "model": "local-template-fallback",
+        "caption": fallback_caption,
+        "status": "success",
+        "error": None,
+    }
     return {
         "platform": platform,
         "tone": tone,
-        "caption": primary_caption,
-        "model": primary_model,
-        "candidates": candidates,
+        "caption": fallback_caption,
+        "provider": "template",
+        "label": "Template Fallback",
+        "model": "local-template-fallback",
+        "requestedProvider": meta["requestedProvider"],
+        "selectionMode": meta["selectionMode"],
+        "fallbackUsed": True,
+        "fallbackNotice": meta["fallbackNotice"],
+        "attemptedProviders": meta["attemptedProviders"],
+        "candidates": [fallback_candidate],
     }
 
 
-def generate_hashtags(content: str, platform: str = "instagram", max_tags: int = 10) -> dict:
-    client, model_name = _get_active_model_and_client()
+def generate_hashtags(
+    content: str,
+    platform: str = "instagram",
+    max_tags: int = 10,
+    model_provider: str | None = None,
+    selection_mode: str | None = None,
+    fallback_providers: list[str] | None = None,
+) -> dict:
+    def _invoke(client, model_name, _provider_id, _label):
+        response = client.chat.completions.create(
+            model=model_name,
+            messages=[
+                {
+                    "role": "system",
+                    "content": f"Generate up to {max_tags} relevant, non-generic hashtags "
+                    f"for {platform}. Return only the hashtags, space-separated, no "
+                    "explanation.",
+                },
+                {"role": "user", "content": content},
+            ],
+            temperature=0.6,
+        )
+        raw = (response.choices[0].message.content or "").strip()
+        hashtags = re.findall(r"#\w+", raw)[:max_tags]
+        return hashtags if hashtags else None
 
-    if client:
-        try:
-            response = client.chat.completions.create(
-                model=model_name,
-                messages=[
-                    {
-                        "role": "system",
-                        "content": f"Generate up to {max_tags} relevant, non-generic hashtags "
-                        f"for {platform}. Return only the hashtags, space-separated, no "
-                        "explanation.",
-                    },
-                    {"role": "user", "content": content},
-                ],
-                temperature=0.6,
-            )
-            raw = response.choices[0].message.content.strip()
-            hashtags = re.findall(r"#\w+", raw)[:max_tags]
-            if hashtags:
-                return {"platform": platform, "hashtags": hashtags, "model": model_name}
-        except Exception:
-            pass
+    hashtags, meta = execute_with_failover(
+        _invoke,
+        model_provider=model_provider,
+        fallback_providers=fallback_providers,
+        selection_mode=selection_mode,
+    )
 
-    # Clean words and build tags
+    if hashtags:
+        return {
+            "platform": platform,
+            "hashtags": hashtags,
+            "provider": meta["provider"],
+            "label": meta["label"],
+            "model": meta["model"],
+            "requestedProvider": meta["requestedProvider"],
+            "selectionMode": meta["selectionMode"],
+            "fallbackUsed": meta["fallbackUsed"],
+            "fallbackNotice": meta["fallbackNotice"],
+            "attemptedProviders": meta["attemptedProviders"],
+        }
+
+    # Deterministic local fallback
     words = re.findall(r"[A-Za-z0-9]{4,}", content)
     derived = [f"#{w.capitalize()}" for w in words[:4]]
     defaults = [
@@ -325,35 +226,72 @@ def generate_hashtags(content: str, platform: str = "instagram", max_tags: int =
     ]
     unique_tags = list(dict.fromkeys(derived + defaults))[:max_tags]
 
-    return {"platform": platform, "hashtags": unique_tags, "model": "local-ai-engine"}
+    return {
+        "platform": platform,
+        "hashtags": unique_tags,
+        "provider": "template",
+        "label": "Template Fallback",
+        "model": "local-ai-engine",
+        "requestedProvider": meta["requestedProvider"],
+        "selectionMode": meta["selectionMode"],
+        "fallbackUsed": True,
+        "fallbackNotice": meta["fallbackNotice"],
+        "attemptedProviders": meta["attemptedProviders"],
+    }
 
 
-def repurpose_content(content: str, source_platform: str, target_platforms: list) -> dict:
-    client, model_name = _get_active_model_and_client()
+def repurpose_content(
+    content: str,
+    source_platform: str,
+    target_platforms: list,
+    model_provider: str | None = None,
+    selection_mode: str | None = None,
+    fallback_providers: list[str] | None = None,
+) -> dict:
+    def _invoke(client, model_name, _provider_id, _label):
+        repurposed_map = {}
+        for target in target_platforms:
+            constraint = PLATFORM_CONSTRAINTS.get(target, "general social media best practices")
+            response = client.chat.completions.create(
+                model=model_name,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": f"Rewrite the given {source_platform} post for "
+                        f"{target}: {constraint}. Preserve the core message and intent.",
+                    },
+                    {"role": "user", "content": content},
+                ],
+                temperature=0.7,
+            )
+            text = (response.choices[0].message.content or "").strip()
+            if not text:
+                return None
+            repurposed_map[target] = text
+        return repurposed_map
+
+    repurposed, meta = execute_with_failover(
+        _invoke,
+        model_provider=model_provider,
+        fallback_providers=fallback_providers,
+        selection_mode=selection_mode,
+    )
+
+    if repurposed:
+        return {
+            "sourcePlatform": source_platform,
+            "repurposed": repurposed,
+            "provider": meta["provider"],
+            "label": meta["label"],
+            "model": meta["model"],
+            "requestedProvider": meta["requestedProvider"],
+            "selectionMode": meta["selectionMode"],
+            "fallbackUsed": meta["fallbackUsed"],
+            "fallbackNotice": meta["fallbackNotice"],
+            "attemptedProviders": meta["attemptedProviders"],
+        }
+
     results = {}
-
-    if client:
-        try:
-            for target in target_platforms:
-                constraint = PLATFORM_CONSTRAINTS.get(target, "general social media best practices")
-                response = client.chat.completions.create(
-                    model=model_name,
-                    messages=[
-                        {
-                            "role": "system",
-                            "content": f"Rewrite the given {source_platform} post for "
-                            f"{target}: {constraint}. Preserve the core message and intent.",
-                        },
-                        {"role": "user", "content": content},
-                    ],
-                    temperature=0.7,
-                )
-                results[target] = response.choices[0].message.content.strip()
-
-            return {"sourcePlatform": source_platform, "repurposed": results, "model": model_name}
-        except Exception:
-            pass
-
     for target in target_platforms:
         if target == "twitter":
             trimmed = content[:260] + ("..." if len(content) > 260 else "")
@@ -369,10 +307,23 @@ def repurpose_content(content: str, source_platform: str, target_platforms: list
             )
         elif target == "facebook":
             results[target] = f"{content}\n\nWhat are your thoughts on this? Share below!"
+        elif target in ("gbp", "google_business"):
+            results[target] = f"📍 {content}\n\nVisit or contact us today to learn more!"
         else:
             results[target] = content
 
-    return {"sourcePlatform": source_platform, "repurposed": results, "model": "local-ai-engine"}
+    return {
+        "sourcePlatform": source_platform,
+        "repurposed": results,
+        "provider": "template",
+        "label": "Template Fallback",
+        "model": "local-ai-engine",
+        "requestedProvider": meta["requestedProvider"],
+        "selectionMode": meta["selectionMode"],
+        "fallbackUsed": True,
+        "fallbackNotice": meta["fallbackNotice"],
+        "attemptedProviders": meta["attemptedProviders"],
+    }
 
 
 PLATFORM_LIMITS = {
@@ -416,7 +367,7 @@ def _build_fallback_variant(ch: str, idea: str, tone: str) -> str:
     return cleaned
 
 
-def _generate_single_channel_variant(
+def _generate_single_channel_variant_strict(
     ch: str,
     idea: str,
     tone: str,
@@ -424,45 +375,33 @@ def _generate_single_channel_variant(
     source_post: dict | None,
     client,
     model_name: str,
-    provider_name: str | None = None,
+    provider_name: str,
 ) -> dict:
     constraint = PLATFORM_CONSTRAINTS.get(ch, "concise and platform-native")
     title = f"{ch.capitalize()} Post: {idea[:30]}"
-    body = None
-    is_ai = False
+    system_prompt = (
+        f"You are an expert social media copywriter. Write a platform-native post "
+        f"for {ch} based on the given idea. Requirements: {constraint}. "
+        f"Tone: {tone}.{profile_context} Return ONLY the post body text without "
+        f"any meta commentary or markdown quotes."
+    )
+    user_prompt = f"Idea to adapt:\n{idea}"
+    if source_post and source_post.get("body"):
+        user_prompt += f"\n\nSource post reference:\n{source_post['body']}"
 
-    if client:
-        try:
-            system_prompt = (
-                f"You are an expert social media copywriter. Write a platform-native post "
-                f"for {ch} based on the given idea. Requirements: {constraint}. "
-                f"Tone: {tone}.{profile_context} Return ONLY the post body text without "
-                f"any meta commentary or markdown quotes."
-            )
-            user_prompt = f"Idea to adapt:\n{idea}"
-            if source_post and source_post.get("body"):
-                user_prompt += f"\n\nSource post reference:\n{source_post['body']}"
+    res = client.chat.completions.create(
+        model=model_name,
+        messages=[
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        temperature=0.7,
+    )
+    raw_body = (res.choices[0].message.content or "").strip()
+    if not raw_body:
+        raise RuntimeError(f"Empty variant response for channel '{ch}'")
 
-            res = client.chat.completions.create(
-                model=model_name,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
-                ],
-                temperature=0.7,
-            )
-            raw_body = res.choices[0].message.content.strip()
-            if raw_body:
-                body = _clamp_to_platform_limit(raw_body, ch)
-                is_ai = True
-        except Exception:
-            body = None
-            is_ai = False
-
-    if not body:
-        body = _build_fallback_variant(ch, idea, tone)
-        is_ai = False
-
+    body = _clamp_to_platform_limit(raw_body, ch)
     tags = re.findall(r"#\w+", body)
     return {
         "channel": ch,
@@ -473,8 +412,8 @@ def _generate_single_channel_variant(
             "mediaUrls": [],
         },
         "tone": tone,
-        "provider": (provider_name or "ai") if is_ai else "template",
-        "model": model_name if is_ai else "template-fallback",
+        "provider": provider_name,
+        "model": model_name,
     }
 
 
@@ -484,6 +423,9 @@ def generate_variants(
     tone: str = "casual",
     business_profile: dict | None = None,
     source_post: dict | None = None,
+    model_provider: str | None = None,
+    selection_mode: str | None = None,
+    fallback_providers: list[str] | None = None,
 ) -> dict:
     allowed = ["twitter", "linkedin", "instagram", "facebook", "gbp"]
     if channels is not None:
@@ -492,6 +434,8 @@ def generate_variants(
         for ch in channels:
             if isinstance(ch, str):
                 c = ch.lower().strip()
+                if c == "google_business":
+                    c = "gbp"
                 if c in allowed and c not in seen:
                     seen.add(c)
                     clean_channels.append(c)
@@ -502,63 +446,82 @@ def generate_variants(
         channels = ["instagram", "facebook"]
 
     idea = idea.strip()[:5000]
-    client, model_name, provider_name = _get_active_model_and_client()
+    profile_context = _format_profile_context(business_profile)
 
-    profile_context = ""
-    if business_profile:
-        b_type = business_profile.get("businessType", "")
-        b_aud = business_profile.get("audience", "")
-        b_off = business_profile.get("offer", "")
-        profile_context = (
-            f" Context: Business={b_type}, Audience={b_aud}, Offer={b_off}."
+    def _invoke(client, model_name, provider_name, _label):
+        variants_by_channel = {}
+        with ThreadPoolExecutor(max_workers=min(len(channels), 4)) as executor:
+            futures = {
+                executor.submit(
+                    _generate_single_channel_variant_strict,
+                    ch,
+                    idea,
+                    tone,
+                    profile_context,
+                    source_post,
+                    client,
+                    model_name,
+                    provider_name,
+                ): ch
+                for ch in channels
+            }
+            for future in as_completed(futures):
+                ch = futures[future]
+                variants_by_channel[ch] = future.result()
+        return [variants_by_channel[ch] for ch in channels]
+
+    ordered_variants, meta = execute_with_failover(
+        _invoke,
+        model_provider=model_provider,
+        fallback_providers=fallback_providers,
+        selection_mode=selection_mode,
+    )
+
+    if ordered_variants:
+        return {
+            "idea": idea,
+            "tone": tone,
+            "variants": ordered_variants,
+            "provider": meta["provider"],
+            "label": meta["label"],
+            "model": meta["model"],
+            "requestedProvider": meta["requestedProvider"],
+            "selectionMode": meta["selectionMode"],
+            "fallbackUsed": meta["fallbackUsed"],
+            "fallbackNotice": meta["fallbackNotice"],
+            "attemptedProviders": meta["attemptedProviders"],
+        }
+
+    fallback_variants = []
+    for ch in channels:
+        fallback_body = _build_fallback_variant(ch, idea, tone)
+        fallback_variants.append(
+            {
+                "channel": ch,
+                "content": {
+                    "title": f"{ch.capitalize()} Post: {idea[:30]}",
+                    "body": fallback_body,
+                    "hashtags": re.findall(r"#\w+", fallback_body),
+                    "mediaUrls": [],
+                },
+                "tone": tone,
+                "provider": "template",
+                "model": "template-fallback",
+            }
         )
 
-    variants_by_channel = {}
-    with ThreadPoolExecutor(max_workers=min(len(channels), 4)) as executor:
-        futures = {
-            executor.submit(
-                _generate_single_channel_variant,
-                ch,
-                idea,
-                tone,
-                profile_context,
-                source_post,
-                client,
-                model_name,
-                provider_name,
-            ): ch
-            for ch in channels
-        }
-        for future in as_completed(futures):
-            ch = futures[future]
-            try:
-                res = future.result()
-                variants_by_channel[ch] = res
-            except Exception:
-                fallback_body = _build_fallback_variant(ch, idea, tone)
-                variants_by_channel[ch] = {
-                    "channel": ch,
-                    "content": {
-                        "title": f"{ch.capitalize()} Post: {idea[:30]}",
-                        "body": fallback_body,
-                        "hashtags": re.findall(r"#\w+", fallback_body),
-                        "mediaUrls": [],
-                    },
-                    "tone": tone,
-                    "provider": "template",
-                    "model": "template-fallback",
-                }
-
-    ordered_variants = [
-        variants_by_channel[ch] for ch in channels if ch in variants_by_channel
-    ]
-    any_ai = any(v.get("provider") not in ("template", None) for v in ordered_variants)
     return {
         "idea": idea,
         "tone": tone,
-        "variants": ordered_variants,
-        "provider": (provider_name or "ai") if any_ai else "template",
-        "model": model_name if any_ai else "template-fallback",
+        "variants": fallback_variants,
+        "provider": "template",
+        "label": "Template Fallback",
+        "model": "template-fallback",
+        "requestedProvider": meta["requestedProvider"],
+        "selectionMode": meta["selectionMode"],
+        "fallbackUsed": True,
+        "fallbackNotice": meta["fallbackNotice"],
+        "attemptedProviders": meta["attemptedProviders"],
     }
 
 
@@ -602,7 +565,7 @@ def _extract_json_object(raw_text: str) -> dict | None:
     end = text.rfind("}")
     if start != -1 and end > start:
         try:
-            parsed = json.loads(text[start:end + 1])
+            parsed = json.loads(text[start : end + 1])
             if isinstance(parsed, dict):
                 return parsed
         except Exception:
@@ -618,6 +581,7 @@ def _build_fallback_campaign_plan(
     tone: str,
     business_profile: dict | None = None,
     name: str | None = None,
+    meta: dict | None = None,
 ) -> dict:
     bp = business_profile or {}
     offer = (bp.get("offer") or "").strip()
@@ -643,9 +607,6 @@ def _build_fallback_campaign_plan(
         else:
             day_offset = round(idx * span_days / (total_posts - 1))
         suggested_time = DEFAULT_POST_TIMES[idx % len(DEFAULT_POST_TIMES)]
-        idea = f"{phase_name}: {goal}"
-        if offer:
-            idea += f" ({offer})"
         body = _build_fallback_variant(ch, f"{goal} — {phase_angle}", tone)
         tags = re.findall(r"#\w+", body)
         posts.append(
@@ -661,6 +622,7 @@ def _build_fallback_campaign_plan(
             }
         )
 
+    meta = meta or {}
     return {
         "name": campaign_name,
         "goal": goal,
@@ -669,7 +631,13 @@ def _build_fallback_campaign_plan(
         "contentPillars": pillars,
         "posts": posts,
         "provider": "template",
+        "label": "Template Fallback",
         "model": "template-fallback",
+        "requestedProvider": meta.get("requestedProvider"),
+        "selectionMode": meta.get("selectionMode", "round_robin"),
+        "fallbackUsed": True,
+        "fallbackNotice": meta.get("fallbackNotice"),
+        "attemptedProviders": meta.get("attemptedProviders", []),
     }
 
 
@@ -683,6 +651,9 @@ def generate_campaign_plan(
     business_profile: dict | None = None,
     name: str | None = None,
     notes: str | None = None,
+    model_provider: str | None = None,
+    selection_mode: str | None = None,
+    fallback_providers: list[str] | None = None,
 ) -> dict:
     clean_goal = (goal or "").strip()[:2000]
     if not clean_goal:
@@ -715,162 +686,179 @@ def generate_campaign_plan(
         except Exception:
             span_days = 6
 
-    client, model_name, provider_name = _get_active_model_and_client()
-    if client:
-        try:
-            bp = business_profile or {}
-            profile_lines = []
-            if bp.get("businessType"):
-                profile_lines.append(f"Business type: {bp['businessType']}")
-            if bp.get("offer"):
-                profile_lines.append(f"Core offer: {bp['offer']}")
-            if bp.get("audience"):
-                profile_lines.append(f"Target audience: {bp['audience']}")
-            loc = bp.get("location") or {}
-            if isinstance(loc, dict):
-                loc_str = ", ".join(
-                    p for p in [loc.get("city"), loc.get("region"), loc.get("country")] if p
+    bp = business_profile or {}
+    profile_lines = []
+    if bp.get("businessType"):
+        profile_lines.append(f"Business type: {bp['businessType']}")
+    if bp.get("offer"):
+        profile_lines.append(f"Core offer: {bp['offer']}")
+    if bp.get("audience"):
+        profile_lines.append(f"Target audience: {bp['audience']}")
+    loc = bp.get("location") or {}
+    if isinstance(loc, dict):
+        loc_str = ", ".join(
+            p for p in [loc.get("city"), loc.get("region"), loc.get("country")] if p
+        )
+        if loc_str:
+            profile_lines.append(f"Location: {loc_str}")
+    profile_block = (
+        "\nBusiness context:\n- " + "\n- ".join(profile_lines) if profile_lines else ""
+    )
+    notes_block = f"\nAdditional notes: {notes.strip()[:500]}" if notes else ""
+    channel_rules = "\n".join(
+        f"- {ch}: {PLATFORM_CONSTRAINTS.get(ch, 'concise and platform-native')}"
+        for ch in clean_channels
+    )
+
+    system_prompt = (
+        "You are an expert social media strategist for small businesses. "
+        "Turn a business goal into a cohesive, multi-post, multi-channel "
+        "campaign calendar. "
+        "Respond with ONLY valid JSON matching this exact schema:\n"
+        "{\n"
+        '  "name": "Short memorable campaign title",\n'
+        '  "strategySummary": "2-3 sentence campaign arc and rationale",\n'
+        '  "contentPillars": ["Pillar 1", "Pillar 2", "Pillar 3"],\n'
+        '  "posts": [\n'
+        "    {\n"
+        '      "dayOffset": 0,\n'
+        '      "suggestedTime": "09:30",\n'
+        '      "channel": "instagram",\n'
+        '      "pillar": "Announcement & Hook",\n'
+        '      "title": "Short post title",\n'
+        '      "body": "Platform-native post copy ready to publish",\n'
+        '      "hashtags": ["#Tag1", "#Tag2"],\n'
+        '      "callToAction": "Clear next step"\n'
+        "    }\n"
+        "  ]\n"
+        "}\n"
+        "No markdown fences, no commentary outside the JSON."
+    )
+    user_prompt = (
+        f"Campaign goal: {clean_goal}\n"
+        f"Desired campaign name: {name or '(suggest a clear name)'}\n"
+        f"Channels to rotate across: {', '.join(clean_channels)}\n"
+        f"Total posts to plan: {num_posts}\n"
+        f"Campaign window: dayOffset 0 through {span_days} "
+        "(spread posts across the window)\n"
+        f"Tone: {tone}"
+        f"{profile_block}"
+        f"{notes_block}\n\n"
+        f"Channel guidelines:\n{channel_rules}"
+    )
+
+    def _invoke(client, model_name, _provider_name, _label):
+        res = client.chat.completions.create(
+            model=model_name,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            temperature=0.7,
+        )
+        raw_content = res.choices[0].message.content or ""
+        parsed = _extract_json_object(raw_content)
+
+        if not parsed or not isinstance(parsed.get("posts"), list) or len(parsed["posts"]) == 0:
+            return None
+
+        normalized_posts = []
+        for idx, item in enumerate(parsed["posts"][:num_posts]):
+            if not isinstance(item, dict):
+                continue
+            raw_body = str(item.get("body") or "").strip()
+            if not raw_body:
+                continue
+            ch = _normalize_campaign_channel(item.get("channel"))
+            if not ch or ch not in clean_channels:
+                ch = clean_channels[idx % len(clean_channels)]
+
+            try:
+                day_offset = int(item.get("dayOffset", 0))
+            except Exception:
+                day_offset = (
+                    round(idx * span_days / max(1, num_posts - 1)) if num_posts > 1 else 0
                 )
-                if loc_str:
-                    profile_lines.append(f"Location: {loc_str}")
-            profile_block = (
-                "\nBusiness context:\n- " + "\n- ".join(profile_lines)
-                if profile_lines
-                else ""
-            )
-            notes_block = f"\nAdditional notes: {notes.strip()[:500]}" if notes else ""
-            channel_rules = "\n".join(
-                f"- {ch}: {PLATFORM_CONSTRAINTS.get(ch, 'concise and platform-native')}"
-                for ch in clean_channels
-            )
+            day_offset = max(0, min(day_offset, span_days))
 
-            system_prompt = (
-                "You are an expert social media strategist for small businesses. "
-                "Turn a business goal into a cohesive, multi-post, multi-channel "
-                "campaign calendar. "
-                "Respond with ONLY valid JSON matching this exact schema:\n"
-                "{\n"
-                '  "name": "Short memorable campaign title",\n'
-                '  "strategySummary": "2-3 sentence campaign arc and rationale",\n'
-                '  "contentPillars": ["Pillar 1", "Pillar 2", "Pillar 3"],\n'
-                '  "posts": [\n'
-                "    {\n"
-                '      "dayOffset": 0,\n'
-                '      "suggestedTime": "09:30",\n'
-                '      "channel": "instagram",\n'
-                '      "pillar": "Announcement & Hook",\n'
-                '      "title": "Short post title",\n'
-                '      "body": "Platform-native post copy ready to publish",\n'
-                '      "hashtags": ["#Tag1", "#Tag2"],\n'
-                '      "callToAction": "Clear next step"\n'
-                "    }\n"
-                "  ]\n"
-                "}\n"
-                "No markdown fences, no commentary outside the JSON."
-            )
-            user_prompt = (
-                f"Campaign goal: {clean_goal}\n"
-                f"Desired campaign name: {name or '(suggest a clear name)'}\n"
-                f"Channels to rotate across: {', '.join(clean_channels)}\n"
-                f"Total posts to plan: {num_posts}\n"
-                f"Campaign window: dayOffset 0 through {span_days} "
-                "(spread posts across the window)\n"
-                f"Tone: {tone}"
-                f"{profile_block}"
-                f"{notes_block}\n\n"
-                f"Channel guidelines:\n{channel_rules}"
+            default_time = DEFAULT_POST_TIMES[idx % len(DEFAULT_POST_TIMES)]
+            suggested_time = str(item.get("suggestedTime") or default_time).strip()
+            if not re.match(r"^\d{2}:\d{2}$", suggested_time):
+                suggested_time = default_time
+
+            body = _clamp_to_platform_limit(raw_body, ch)
+            raw_tags = item.get("hashtags")
+            if isinstance(raw_tags, list):
+                hashtags = [
+                    t if str(t).startswith("#") else f"#{str(t).lstrip('#')}"
+                    for t in raw_tags
+                    if str(t).strip()
+                ][:10]
+            else:
+                hashtags = re.findall(r"#\w+", body)
+
+            default_pillar = CAMPAIGN_ARC_PHASES[idx % len(CAMPAIGN_ARC_PHASES)][0]
+            pillar = str(item.get("pillar") or default_pillar).strip()[:80]
+            title = str(item.get("title") or f"{pillar} ({ch.upper()})").strip()[:160]
+            cta = str(item.get("callToAction") or "").strip()[:160]
+
+            normalized_posts.append(
+                {
+                    "dayOffset": day_offset,
+                    "suggestedTime": suggested_time,
+                    "channel": ch,
+                    "pillar": pillar,
+                    "title": title,
+                    "body": body,
+                    "hashtags": hashtags,
+                    "callToAction": cta,
+                }
             )
 
-            res = client.chat.completions.create(
-                model=model_name,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
-                ],
-                temperature=0.7,
-            )
-            raw_content = res.choices[0].message.content or ""
-            parsed = _extract_json_object(raw_content)
+        if not normalized_posts:
+            return None
 
-            if parsed and isinstance(parsed.get("posts"), list) and len(parsed["posts"]) > 0:
-                normalized_posts = []
-                for idx, item in enumerate(parsed["posts"][:num_posts]):
-                    if not isinstance(item, dict):
-                        continue
-                    raw_body = str(item.get("body") or "").strip()
-                    if not raw_body:
-                        continue
-                    ch = _normalize_campaign_channel(item.get("channel"))
-                    if not ch or ch not in clean_channels:
-                        ch = clean_channels[idx % len(clean_channels)]
+        raw_pillars = parsed.get("contentPillars")
+        pillars = (
+            [str(p).strip() for p in raw_pillars if str(p).strip()][:6]
+            if isinstance(raw_pillars, list)
+            else list(dict.fromkeys(p["pillar"] for p in normalized_posts))[:4]
+        )
+        resolved_name = name or parsed.get("name") or f"Campaign: {clean_goal[:48]}"
+        return {
+            "name": str(resolved_name).strip()[:120],
+            "strategySummary": str(
+                parsed.get("strategySummary")
+                or f"Multi-channel campaign designed to achieve: {clean_goal}."
+            ).strip()[:1000],
+            "contentPillars": pillars,
+            "posts": normalized_posts,
+        }
 
-                    try:
-                        day_offset = int(item.get("dayOffset", 0))
-                    except Exception:
-                        day_offset = (
-                            round(idx * span_days / max(1, num_posts - 1))
-                            if num_posts > 1
-                            else 0
-                        )
-                    day_offset = max(0, min(day_offset, span_days))
+    plan_result, meta = execute_with_failover(
+        _invoke,
+        model_provider=model_provider,
+        fallback_providers=fallback_providers,
+        selection_mode=selection_mode,
+    )
 
-                    default_time = DEFAULT_POST_TIMES[idx % len(DEFAULT_POST_TIMES)]
-                    suggested_time = str(item.get("suggestedTime") or default_time).strip()
-                    if not re.match(r"^\d{2}:\d{2}$", suggested_time):
-                        suggested_time = default_time
-
-                    body = _clamp_to_platform_limit(raw_body, ch)
-                    raw_tags = item.get("hashtags")
-                    if isinstance(raw_tags, list):
-                        hashtags = [
-                            t if str(t).startswith("#") else f"#{str(t).lstrip('#')}"
-                            for t in raw_tags
-                            if str(t).strip()
-                        ][:10]
-                    else:
-                        hashtags = re.findall(r"#\w+", body)
-
-                    default_pillar = CAMPAIGN_ARC_PHASES[idx % len(CAMPAIGN_ARC_PHASES)][0]
-                    pillar = str(item.get("pillar") or default_pillar).strip()[:80]
-                    title = str(item.get("title") or f"{pillar} ({ch.upper()})").strip()[:160]
-                    cta = str(item.get("callToAction") or "").strip()[:160]
-
-                    normalized_posts.append(
-                        {
-                            "dayOffset": day_offset,
-                            "suggestedTime": suggested_time,
-                            "channel": ch,
-                            "pillar": pillar,
-                            "title": title,
-                            "body": body,
-                            "hashtags": hashtags,
-                            "callToAction": cta,
-                        }
-                    )
-
-                if normalized_posts:
-                    raw_pillars = parsed.get("contentPillars")
-                    pillars = (
-                        [str(p).strip() for p in raw_pillars if str(p).strip()][:6]
-                        if isinstance(raw_pillars, list)
-                        else list(dict.fromkeys(p["pillar"] for p in normalized_posts))[:4]
-                    )
-                    resolved_name = name or parsed.get("name") or f"Campaign: {clean_goal[:48]}"
-                    return {
-                        "name": str(resolved_name).strip()[:120],
-                        "goal": clean_goal,
-                        "tone": tone,
-                        "strategySummary": str(
-                            parsed.get("strategySummary")
-                            or f"Multi-channel campaign designed to achieve: {clean_goal}."
-                        ).strip()[:1000],
-                        "contentPillars": pillars,
-                        "posts": normalized_posts,
-                        "provider": provider_name or "ai",
-                        "model": model_name or "ai",
-                    }
-        except Exception:
-            pass
+    if plan_result:
+        return {
+            "name": plan_result["name"],
+            "goal": clean_goal,
+            "tone": tone,
+            "strategySummary": plan_result["strategySummary"],
+            "contentPillars": plan_result["contentPillars"],
+            "posts": plan_result["posts"],
+            "provider": meta["provider"],
+            "label": meta["label"],
+            "model": meta["model"],
+            "requestedProvider": meta["requestedProvider"],
+            "selectionMode": meta["selectionMode"],
+            "fallbackUsed": meta["fallbackUsed"],
+            "fallbackNotice": meta["fallbackNotice"],
+            "attemptedProviders": meta["attemptedProviders"],
+        }
 
     return _build_fallback_campaign_plan(
         goal=clean_goal,
@@ -880,4 +868,5 @@ def generate_campaign_plan(
         tone=tone,
         business_profile=business_profile,
         name=name,
+        meta=meta,
     )

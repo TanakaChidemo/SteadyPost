@@ -107,6 +107,27 @@ class AiServiceLlmAdapter extends BaseLlmAdapter {
     );
   }
 
+  async getAvailableModels() {
+    let timeoutId;
+    try {
+      const controller = new AbortController();
+      timeoutId = setTimeout(() => controller.abort(), 3000);
+      const res = await fetch(`${this.getBaseUrl()}/generate/models`, {
+        signal: controller.signal,
+      });
+      if (res && res.ok) {
+        return await res.json();
+      }
+    } catch (err) {
+      if (this.logger && typeof this.logger.debug === "function") {
+        this.logger.debug({ err: err.message }, "Could not fetch model list from AI service");
+      }
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+    }
+    return null;
+  }
+
   async healthCheck() {
     let timeoutId;
     try {

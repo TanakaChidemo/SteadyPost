@@ -36,6 +36,7 @@ const planCampaignSchema = z.object({
   tone: z.string().trim().max(60).optional(),
   notes: z.string().trim().max(1000).optional(),
   save: z.boolean().optional(),
+  modelProvider: z.string().optional().nullable(),
 });
 
 const createCampaignSchema = z.object({
@@ -221,6 +222,7 @@ async function plan(req, res) {
     tone,
     notes,
     save = false,
+    modelProvider,
   } = parsed.data;
 
   const [profile, accountMap] = await Promise.all([
@@ -251,6 +253,7 @@ async function plan(req, res) {
       notes,
       businessProfile: profile,
       workspaceId: req.workspaceId,
+      modelProvider,
     });
   } catch (err) {
     return res.status(err.status || 400).json({ error: err.message });

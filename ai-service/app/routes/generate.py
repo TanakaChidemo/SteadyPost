@@ -7,11 +7,36 @@ from app.services.content_generator import (
     generate_variants,
     generate_campaign_plan,
 )
+from app.services.llm_providers import (
+    PRIMARY_PROVIDER_IDS,
+    get_available_models,
+    normalize_model_provider,
+)
 
 generate_bp = Blueprint("generate", __name__)
 
 ALLOWED_CHANNELS = ["twitter", "linkedin", "instagram", "facebook", "gbp"]
 MAX_IDEA_LENGTH = 5000
+
+
+def _extract_routing_params(payload: dict):
+    """Parse and validate optional model routing fields from a JSON payload."""
+    raw_provider = payload.get("modelProvider")
+    model_provider = normalize_model_provider(raw_provider)
+    selection_mode = payload.get("selectionMode")
+    if selection_mode not in ("round_robin", "manual"):
+        selection_mode = None
+    raw_fallbacks = payload.get("fallbackProviders")
+    fallback_providers = raw_fallbacks if isinstance(raw_fallbacks, list) else None
+    return model_provider, selection_mode, fallback_providers
+
+
+@generate_bp.get("/models")
+def list_models():
+    return jsonify(
+        models=get_available_models(),
+        order=list(PRIMARY_PROVIDER_IDS),
+    )
 
 
 @generate_bp.post("/caption")
@@ -20,11 +45,25 @@ def caption():
     topic = payload.get("topic")
     platform = payload.get("platform", "instagram")
     tone = payload.get("tone", "casual")
+    business_profile = payload.get("businessProfile")
 
     if not topic:
         return jsonify(error="`topic` is required"), 400
 
-    result = generate_caption(topic=topic, platform=platform, tone=tone)
+    try:
+        model_provider, selection_mode, fallback_providers = _extract_routing_params(payload)
+    except ValueError as err:
+        return jsonify(error=str(err)), 400
+
+    result = generate_caption(
+        topic=topic,
+        platform=platform,
+        tone=tone,
+        model_provider=model_provider,
+        selection_mode=selection_mode,
+        fallback_providers=fallback_providers,
+        business_profile=business_profile,
+    )
     return jsonify(result)
 
 
@@ -38,7 +77,19 @@ def hashtags():
     if not content:
         return jsonify(error="`content` is required"), 400
 
-    result = generate_hashtags(content=content, platform=platform, max_tags=int(max_tags))
+    try:
+        model_provider, selection_mode, fallback_providers = _extract_routing_params(payload)
+    except ValueError as err:
+        return jsonify(error=str(err)), 400
+
+    result = generate_hashtags(
+        content=content,
+        platform=platform,
+        max_tags=int(max_tags),
+        model_provider=model_provider,
+        selection_mode=selection_mode,
+        fallback_providers=fallback_providers,
+    )
     return jsonify(result)
 
 
@@ -52,10 +103,18 @@ def repurpose():
     if not content or not target_platforms:
         return jsonify(error="`content` and `targetPlatforms` are required"), 400
 
+    try:
+        model_provider, selection_mode, fallback_providers = _extract_routing_params(payload)
+    except ValueError as err:
+        return jsonify(error=str(err)), 400
+
     result = repurpose_content(
         content=content,
         source_platform=source_platform,
         target_platforms=target_platforms,
+        model_provider=model_provider,
+        selection_mode=selection_mode,
+        fallback_providers=fallback_providers,
     )
     return jsonify(result)
 
@@ -81,6 +140,8 @@ def variants():
         for ch in raw_channels:
             if isinstance(ch, str):
                 c = ch.lower().strip()
+                if c == "google_business":
+                    c = "gbp"
                 if c in ALLOWED_CHANNELS and c not in seen:
                     seen.add(c)
                     channels.append(c)
@@ -92,6 +153,11 @@ def variants():
     else:
         channels = ["instagram", "facebook"]
 
+    try:
+        model_provider, selection_mode, fallback_providers = _extract_routing_params(payload)
+    except ValueError as err:
+        return jsonify(error=str(err)), 400
+
     tone = payload.get("tone", "casual")
     business_profile = payload.get("businessProfile")
     source_post = payload.get("sourcePost")
@@ -102,6 +168,9 @@ def variants():
         tone=tone,
         business_profile=business_profile,
         source_post=source_post,
+        model_provider=model_provider,
+        selection_mode=selection_mode,
+        fallback_providers=fallback_providers,
     )
     return jsonify(result)
 
@@ -146,6 +215,11 @@ def campaign_plan():
     except Exception:
         return jsonify(error="`totalPosts` must be a valid integer"), 400
 
+    try:
+        model_provider, selection_mode, fallback_providers = _extract_routing_params(payload)
+    except ValueError as err:
+        return jsonify(error=str(err)), 400
+
     result = generate_campaign_plan(
         goal=goal,
         channels=channels,
@@ -156,5 +230,8 @@ def campaign_plan():
         business_profile=payload.get("businessProfile"),
         name=payload.get("name"),
         notes=payload.get("notes"),
+        model_provider=model_provider,
+        selection_mode=selection_mode,
+        fallback_providers=fallback_providers,
     )
     return jsonify(result)

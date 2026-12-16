@@ -82,6 +82,15 @@ class BaseLlmAdapter {
   }
 
   /**
+   * Fetch available underlying LLM model providers & configuration status.
+   * Returning null tells the model router to use its static provider registry.
+   * @returns {Promise<{models: Array<Object>, order?: Array<string>}|null>}
+   */
+  async getAvailableModels() {
+    return null;
+  }
+
+  /**
    * Verify connectivity / configuration for this LLM provider.
    * @returns {Promise<boolean>}
    */

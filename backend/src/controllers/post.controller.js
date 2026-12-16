@@ -674,6 +674,7 @@ const generateVariantsSchema = z.object({
   campaignId: z.string().optional().nullable(),
   sourcePostId: z.string().optional().nullable(),
   saveAsDrafts: z.boolean().optional(),
+  modelProvider: z.string().optional().nullable(),
 });
 
 async function generateVariants(req, res) {
@@ -682,7 +683,15 @@ async function generateVariants(req, res) {
     return res.status(400).json({ error: "Validation failed", details: parsed.error.issues });
   }
 
-  const { idea, channels, tone, campaignId = null, sourcePostId = null, saveAsDrafts = false } = parsed.data;
+  const {
+    idea,
+    channels,
+    tone,
+    campaignId = null,
+    sourcePostId = null,
+    saveAsDrafts = false,
+    modelProvider,
+  } = parsed.data;
 
   let targetChannels = ["instagram", "facebook"];
   if (Array.isArray(channels)) {
@@ -719,13 +728,20 @@ async function generateVariants(req, res) {
     }
   }
 
-  const adaptationResult = await contentAdaptationService.adaptIdeaToChannels({
-    idea,
-    channels: targetChannels,
-    tone: effectiveTone,
-    businessProfile,
-    sourcePost,
-  });
+  let adaptationResult;
+  try {
+    adaptationResult = await contentAdaptationService.adaptIdeaToChannels({
+      idea,
+      channels: targetChannels,
+      tone: effectiveTone,
+      businessProfile,
+      sourcePost,
+      workspaceId: req.workspaceId,
+      modelProvider,
+    });
+  } catch (err) {
+    return res.status(err.status || 400).json({ error: err.message });
+  }
 
   if (saveAsDrafts && adaptationResult.variants?.length > 0) {
     const createdDrafts = [];
@@ -774,6 +790,7 @@ const repurposePostSchema = z.object({
     .min(1, "At least one target channel is required"),
   tone: z.string().optional(),
   saveAsDrafts: z.boolean().optional(),
+  modelProvider: z.string().optional().nullable(),
 });
 
 async function repurposePost(req, res) {
@@ -787,7 +804,7 @@ async function repurposePost(req, res) {
     return res.status(400).json({ error: "Validation failed", details: parsed.error.issues });
   }
 
-  const { tone, saveAsDrafts = false } = parsed.data;
+  const { tone, saveAsDrafts = false, modelProvider } = parsed.data;
   const targetChannels = [...new Set(parsed.data.targetChannels)];
 
   let effectiveTone = tone;
@@ -802,13 +819,20 @@ async function repurposePost(req, res) {
 
   const ideaText = `${post.content?.title ? post.content.title + ": " : ""}${post.content?.body || ""}`;
 
-  const adaptationResult = await contentAdaptationService.adaptIdeaToChannels({
-    idea: ideaText,
-    channels: targetChannels,
-    tone: effectiveTone,
-    businessProfile,
-    sourcePost: post,
-  });
+  let adaptationResult;
+  try {
+    adaptationResult = await contentAdaptationService.adaptIdeaToChannels({
+      idea: ideaText,
+      channels: targetChannels,
+      tone: effectiveTone,
+      businessProfile,
+      sourcePost: post,
+      workspaceId: req.workspaceId,
+      modelProvider,
+    });
+  } catch (err) {
+    return res.status(err.status || 400).json({ error: err.message });
+  }
 
   if (saveAsDrafts && adaptationResult.variants?.length > 0) {
     const createdDrafts = [];
