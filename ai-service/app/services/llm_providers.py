@@ -157,7 +157,7 @@ def _ring_after(provider_id: str) -> list[str]:
     if provider_id not in PRIMARY_PROVIDER_IDS:
         return list(PRIMARY_PROVIDER_IDS)
     idx = PRIMARY_PROVIDER_IDS.index(provider_id)
-    return list(PRIMARY_PROVIDER_IDS[idx + 1 :]) + list(PRIMARY_PROVIDER_IDS[:idx])
+    return list(PRIMARY_PROVIDER_IDS[idx + 1:]) + list(PRIMARY_PROVIDER_IDS[:idx])
 
 
 def build_attempt_order(

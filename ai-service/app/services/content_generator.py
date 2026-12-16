@@ -7,7 +7,6 @@ from dotenv import load_dotenv
 from app.services.llm_providers import (
     create_client,
     execute_with_failover,
-    is_configured as _is_configured,
     is_provider_configured,
     PRIMARY_PROVIDER_IDS,
 )
@@ -565,7 +564,7 @@ def _extract_json_object(raw_text: str) -> dict | None:
     end = text.rfind("}")
     if start != -1 and end > start:
         try:
-            parsed = json.loads(text[start : end + 1])
+            parsed = json.loads(text[start:end + 1])
             if isinstance(parsed, dict):
                 return parsed
         except Exception:

@@ -51,7 +51,11 @@ def test_caption_manual_model_provider(monkeypatch):
             chat=SimpleNamespace(
                 completions=SimpleNamespace(
                     create=lambda **kwargs: SimpleNamespace(
-                        choices=[SimpleNamespace(message=SimpleNamespace(content=f"Copy from {pid}"))]
+                        choices=[
+                            SimpleNamespace(
+                                message=SimpleNamespace(content=f"Copy from {pid}")
+                            )
+                        ]
                     )
                 )
             )

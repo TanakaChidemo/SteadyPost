@@ -5,7 +5,6 @@ from dotenv import load_dotenv
 from app.services.llm_providers import (
     create_client,
     execute_with_failover,
-    is_configured as _is_configured,
     is_provider_configured,
     PRIMARY_PROVIDER_IDS,
 )
