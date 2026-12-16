@@ -75,7 +75,7 @@ def screen_sensitivity(
                 "like 'killing it', 'crash course', or 'to die for'.\n\n"
                 f"Sensitivity level: {sensitivity_level}\n"
                 f"Topic: {full_text}\n\n"
-                "Respond strictly in JSON format:\n"
+                "Respond strictly in JSON format, with the reason written in English:\n"
                 '{"isSensitive": boolean, "category": string or null, "reason": string or null}'
             )
             response = client.chat.completions.create(
@@ -129,7 +129,8 @@ def evaluate_tone(content: str, target_tones: list, strictness: str = "moderate"
                 f"{', '.join(tones)}.\n"
                 f"Strictness level: {strictness}.\n\n"
                 f"Draft:\n\"\"\"{content}\"\"\"\n\n"
-                "Respond strictly in JSON format with keys:\n"
+                "Respond strictly in JSON format, with the critique and suggestions "
+                "written in English, using keys:\n"
                 '{"passed": bool, "score": float (0.0 to 1.0), "detectedTone": str, '
                 '"critique": str or null, "suggestions": list of str}'
             )

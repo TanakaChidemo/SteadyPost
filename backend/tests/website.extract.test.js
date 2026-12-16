@@ -225,4 +225,34 @@ describe("extractProfile", () => {
     </script>`;
     expect(extractProfile(html, "https://y.example/").fields.logo).toBeNull();
   });
+
+  describe("page language", () => {
+    const page = (lang) => `<!doctype html><html${lang ? ` lang="${lang}"` : ""}><head>
+      <title>Rosie's Bakery</title>
+      <meta name="description" content="Fresh bread and cakes baked every morning.">
+      <script type="application/ld+json">{"@type":"Bakery","name":"Rosie's Bakery","address":{"addressLocality":"Harare","addressCountry":"ZW"}}</script>
+    </head></html>`;
+
+    it.each(["en", "en-GB", "EN-us", null])("uses the name and description of a page in %p", (lang) => {
+      const result = extractProfile(page(lang), "https://rosies.example/");
+      expect(result.fields.name).toBe("Rosie's Bakery");
+      expect(result.fields.description).toBe("Fresh bread and cakes baked every morning.");
+    });
+
+    it("skips the name and description of a page in another language, keeping the rest", () => {
+      const result = extractProfile(page("ar"), "https://rosies.example/");
+      expect(result.language).toBe("ar");
+      expect(result.fields.name).toBeNull();
+      expect(result.fields.description).toBeNull();
+      expect(result.fields.address).toMatchObject({ locality: "Harare" });
+      expect(result.sources.name).toBeUndefined();
+    });
+
+    it("reads the language from a content-language meta tag", () => {
+      const html = page(null).replace("<head>", '<head><meta http-equiv="Content-Language" content="fr-FR">');
+      const result = extractProfile(html, "https://rosies.example/");
+      expect(result.language).toBe("fr-fr");
+      expect(result.fields.description).toBeNull();
+    });
+  });
 });

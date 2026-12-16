@@ -6,6 +6,14 @@ from datetime import datetime
 from dotenv import load_dotenv
 from openai import OpenAI
 
+# The app works in English. Without this, a topic, business profile or source
+# post in another language (e.g. text prefilled from a foreign-language
+# website) leads the model to answer in that language.
+LANGUAGE_RULE = (
+    " Write in English, even if the topic, business details or source text "
+    "are in another language."
+)
+
 load_dotenv()
 
 PLATFORM_CONSTRAINTS = {
@@ -232,7 +240,7 @@ def generate_caption(topic: str, platform: str = "instagram", tone: str = "casua
             "role": "system",
             "content": (
                 f"You are a social media copywriter. Write for {platform}: "
-                f"{constraint}. Tone: {tone}."
+                f"{constraint}. Tone: {tone}." + LANGUAGE_RULE
             ),
         },
         {"role": "user", "content": f"Write a caption about: {topic}"},
@@ -287,7 +295,7 @@ def generate_caption(topic: str, platform: str = "instagram", tone: str = "casua
 
 
 def generate_hashtags(content: str, platform: str = "instagram", max_tags: int = 10) -> dict:
-    client, model_name = _get_active_model_and_client()
+    client, model_name, _provider = _get_active_model_and_client()
 
     if client:
         try:
@@ -298,7 +306,7 @@ def generate_hashtags(content: str, platform: str = "instagram", max_tags: int =
                         "role": "system",
                         "content": f"Generate up to {max_tags} relevant, non-generic hashtags "
                         f"for {platform}. Return only the hashtags, space-separated, no "
-                        "explanation.",
+                        "explanation. Hashtags must be English words.",
                     },
                     {"role": "user", "content": content},
                 ],
@@ -329,7 +337,7 @@ def generate_hashtags(content: str, platform: str = "instagram", max_tags: int =
 
 
 def repurpose_content(content: str, source_platform: str, target_platforms: list) -> dict:
-    client, model_name = _get_active_model_and_client()
+    client, model_name, _provider = _get_active_model_and_client()
     results = {}
 
     if client:
@@ -342,7 +350,8 @@ def repurpose_content(content: str, source_platform: str, target_platforms: list
                         {
                             "role": "system",
                             "content": f"Rewrite the given {source_platform} post for "
-                            f"{target}: {constraint}. Preserve the core message and intent.",
+                            f"{target}: {constraint}. Preserve the core message and intent."
+                            + LANGUAGE_RULE,
                         },
                         {"role": "user", "content": content},
                     ],
@@ -437,7 +446,7 @@ def _generate_single_channel_variant(
                 f"You are an expert social media copywriter. Write a platform-native post "
                 f"for {ch} based on the given idea. Requirements: {constraint}. "
                 f"Tone: {tone}.{profile_context} Return ONLY the post body text without "
-                f"any meta commentary or markdown quotes."
+                f"any meta commentary or markdown quotes." + LANGUAGE_RULE
             )
             user_prompt = f"Idea to adapt:\n{idea}"
             if source_post and source_post.get("body"):
@@ -767,6 +776,8 @@ def generate_campaign_plan(
                 "  ]\n"
                 "}\n"
                 "No markdown fences, no commentary outside the JSON."
+                + LANGUAGE_RULE
+                + " This applies to every text value in the JSON."
             )
             user_prompt = (
                 f"Campaign goal: {clean_goal}\n"

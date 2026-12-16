@@ -135,3 +135,9 @@ describe("websiteReadError", () => {
     assert.equal(websiteReadError(new Error("Network Error")), "we couldn't reach it");
   });
 });
+
+describe("websiteReadError for social profiles", () => {
+  it("says a social profile isn't a website", () => {
+    assert.match(websiteReadError({ response: { data: { code: "SOCIAL_PROFILE" } } }), /social media profile/);
+  });
+});

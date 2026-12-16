@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAppStore } from "../lib/store";
 import { api } from "../lib/apiClient";
 import { can } from "../lib/roles";
-import { normaliseWebsiteUrl, websiteInputProps } from "../lib/websiteUrl";
+import { SOCIAL_PROFILE_MESSAGE, isSocialProfileUrl, normaliseWebsiteUrl, websiteInputProps } from "../lib/websiteUrl";
 import {
   CHANNELS,
   EMPTY_LOCATION,
@@ -178,6 +178,10 @@ export function OnboardingWizard({ prefill = null }) {
     e.preventDefault();
     setError("");
     if (current.id === "website") {
+      if (isSocialProfileUrl(values.websiteUrl)) {
+        setError(SOCIAL_PROFILE_MESSAGE);
+        return;
+      }
       const url = normaliseWebsiteUrl(values.websiteUrl);
       if (url && url !== site.readUrl) await readWebsite(url);
     }
@@ -274,8 +278,12 @@ export function OnboardingWizard({ prefill = null }) {
                     placeholder="e.g. mybusiness.com"
                     value={values.websiteUrl}
                     onChange={setText("websiteUrl")}
+                    aria-invalid={isSocialProfileUrl(values.websiteUrl)}
                     className={inputClass}
                   />
+                  {isSocialProfileUrl(values.websiteUrl) && (
+                    <p className="mt-1 text-[11px] text-rose-300">{SOCIAL_PROFILE_MESSAGE}</p>
+                  )}
                 </Field>
               )}
 
