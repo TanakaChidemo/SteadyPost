@@ -47,12 +47,12 @@ const FEATURES = [
 ];
 
 const TONES = {
-  indigo: "bg-indigo-500/10 border-indigo-500/20 text-indigo-400",
-  purple: "bg-purple-500/10 border-purple-500/20 text-purple-400",
-  emerald: "bg-emerald-500/10 border-emerald-500/20 text-emerald-400",
-  sky: "bg-sky-500/10 border-sky-500/20 text-sky-400",
-  amber: "bg-amber-500/10 border-amber-500/20 text-amber-400",
-  rose: "bg-rose-500/10 border-rose-500/20 text-rose-400",
+  indigo: "bg-indigo-500/10 border-indigo-500/20 text-accent-fg",
+  purple: "bg-purple-500/10 border-purple-500/20 text-purple-600 dark:text-purple-400",
+  emerald: "bg-emerald-500/10 border-emerald-500/20 text-emerald-700 dark:text-emerald-400",
+  sky: "bg-sky-500/10 border-sky-500/20 text-sky-700 dark:text-sky-400",
+  amber: "bg-amber-500/10 border-amber-500/20 text-amber-700 dark:text-amber-400",
+  rose: "bg-rose-500/10 border-rose-500/20 text-rose-600 dark:text-rose-400",
 };
 
 function prefersReducedMotion() {
@@ -80,7 +80,7 @@ export function FeatureCarousel() {
     <section
       aria-roledescription="carousel"
       aria-label="SteadyPost features"
-      className="w-full pt-12 text-left max-w-3xl mx-auto"
+      className="w-full pt-4 lg:pt-2 text-left max-w-3xl mx-auto"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
@@ -108,13 +108,13 @@ export function FeatureCarousel() {
                 aria-hidden={i !== index}
                 className="w-full shrink-0 px-0.5"
               >
-                <div className="p-6 sm:p-8 rounded-lg bg-slate-900/60 border border-slate-800 flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6 min-h-[9rem]">
-                  <div className={`w-12 h-12 shrink-0 rounded-md border flex items-center justify-center ${TONES[f.tone]}`}>
+                <div className="p-5 sm:p-6 rounded-2xl bg-surface border border-line flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6 min-h-[8rem]">
+                  <div className={`w-12 h-12 shrink-0 rounded-xl border flex items-center justify-center ${TONES[f.tone]}`}>
                     <Icon className="w-6 h-6" />
                   </div>
                   <div className="space-y-1.5">
-                    <h3 className="text-base font-bold text-white">{f.title}</h3>
-                    <p className="text-sm text-slate-400 leading-relaxed">{f.text}</p>
+                    <h3 className="text-base font-bold text-fg">{f.title}</h3>
+                    <p className="text-sm text-muted leading-relaxed">{f.text}</p>
                   </div>
                 </div>
               </div>
@@ -128,7 +128,7 @@ export function FeatureCarousel() {
           type="button"
           onClick={() => go(-1)}
           aria-label="Previous feature"
-          className="w-8 h-8 rounded-full border border-slate-800 text-slate-400 hover:text-white hover:border-slate-600 flex items-center justify-center transition"
+          className="w-8 h-8 rounded-full border border-line text-muted hover:text-fg hover:border-subtle flex items-center justify-center transition"
         >
           ‹
         </button>
@@ -140,7 +140,7 @@ export function FeatureCarousel() {
               onClick={() => setIndex(wrapIndex(i, count))}
               aria-label={`Show ${f.title}`}
               aria-current={i === index}
-              className={`h-2 rounded-full transition-all ${i === index ? "w-6 bg-indigo-400" : "w-2 bg-slate-700 hover:bg-slate-500"}`}
+              className={`h-2 rounded-full transition-all ${i === index ? "w-6 bg-indigo-400" : "w-2 bg-line hover:bg-subtle"}`}
             />
           ))}
         </div>
@@ -148,7 +148,7 @@ export function FeatureCarousel() {
           type="button"
           onClick={() => go(1)}
           aria-label="Next feature"
-          className="w-8 h-8 rounded-full border border-slate-800 text-slate-400 hover:text-white hover:border-slate-600 flex items-center justify-center transition"
+          className="w-8 h-8 rounded-full border border-line text-muted hover:text-fg hover:border-subtle flex items-center justify-center transition"
         >
           ›
         </button>

@@ -8,14 +8,14 @@ export { isVideoUrl };
 
 function PostMedia({ url, alt, heightClass, mediaCount, mediaIndex }) {
   return (
-    <div className={`relative rounded-md overflow-hidden border border-slate-800 ${heightClass} bg-slate-900`}>
+    <div className={`relative rounded-md overflow-hidden border border-line ${heightClass} bg-surface`}>
       {isVideoUrl(url) ? (
         <video src={url} controls className="w-full h-full object-cover" />
       ) : (
         <img src={url} alt={alt} className="w-full h-full object-cover" />
       )}
       {mediaCount > 1 && (
-        <span className="absolute top-2 right-2 flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-950/80 text-[10px] text-white">
+        <span className="absolute top-2 right-2 flex items-center gap-1 px-1.5 py-0.5 rounded bg-canvas/80 text-[10px] text-fg">
           <LayersIcon className="w-3 h-3" />
           {mediaIndex + 1}/{mediaCount}
         </span>
@@ -39,7 +39,7 @@ function MediaDots({ mediaCount, mediaIndex, onSelectMedia }) {
           aria-pressed={i === mediaIndex}
         >
           <span
-            className={`block w-1.5 h-1.5 rounded-full ${i === mediaIndex ? "bg-indigo-400" : "bg-slate-700"}`}
+            className={`block w-1.5 h-1.5 rounded-full ${i === mediaIndex ? "bg-indigo-400" : "bg-line"}`}
           />
         </button>
       ))}
@@ -84,16 +84,16 @@ export function FeedPostPreview({
             <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-yellow-400 via-pink-500 to-purple-600 p-0.5">
               <Avatar
                 accountName={accountName}
-                className="w-full h-full rounded-full bg-slate-950 flex items-center justify-center text-[10px] font-bold text-white"
+                className="w-full h-full rounded-full bg-canvas flex items-center justify-center text-[10px] font-bold text-fg"
               />
             </div>
-            <span className="text-xs font-bold text-white">{accountName || "Connect an Instagram account"}</span>
+            <span className="text-xs font-bold text-fg">{accountName || "Connect an Instagram account"}</span>
           </div>
-          <span className="text-slate-500">•••</span>
+          <span className="text-subtle">•••</span>
         </div>
 
         {mediaBlock("Instagram post", "max-h-64") || (
-          <div className="h-44 rounded-md bg-slate-900 border border-slate-800 flex items-center justify-center text-xs text-slate-500">
+          <div className="h-44 rounded-md bg-surface border border-line flex items-center justify-center text-xs text-subtle">
             Upload media for Instagram post
           </div>
         )}
@@ -101,13 +101,13 @@ export function FeedPostPreview({
         {dots}
 
         <div className="space-y-1">
-          <div className="flex items-center gap-3 text-sm text-slate-300">
+          <div className="flex items-center gap-3 text-sm text-fg">
             <span>❤️</span>
             <span>💬</span>
             <span>✈️</span>
           </div>
-          <p className="text-xs text-slate-200 line-clamp-3">
-            <strong className="text-white mr-1.5">{accountName || "your_account"}</strong>
+          <p className="text-xs text-fg line-clamp-3">
+            <strong className="text-fg mr-1.5">{accountName || "your_account"}</strong>
             {text || "Your Instagram caption and hashtags..."}
           </p>
         </div>
@@ -124,19 +124,19 @@ export function FeedPostPreview({
             className="w-9 h-9 rounded-full bg-blue-600 flex items-center justify-center text-white text-xs font-bold"
           />
           <div>
-            <div className="text-xs font-bold text-white">{accountName || "Connect a Facebook Page"}</div>
-            <span className="text-[10px] text-slate-500">Public · Just now</span>
+            <div className="text-xs font-bold text-fg">{accountName || "Connect a Facebook Page"}</div>
+            <span className="text-[10px] text-subtle">Public · Just now</span>
           </div>
         </div>
 
-        <p className="text-xs text-slate-200 whitespace-pre-wrap leading-relaxed">
+        <p className="text-xs text-fg whitespace-pre-wrap leading-relaxed">
           {text || "Your Facebook post copy..."}
         </p>
 
         {mediaBlock("Facebook media", "max-h-56")}
         {dots}
 
-        <div className="flex items-center gap-6 text-[11px] text-slate-500 pt-2 border-t border-slate-800">
+        <div className="flex items-center gap-6 text-[11px] text-subtle pt-2 border-t border-line">
           <span>👍 Like</span>
           <span>💬 Comment</span>
           <span>↗ Share</span>
@@ -150,27 +150,27 @@ export function FeedPostPreview({
       <div className="space-y-3 font-sans">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-full bg-sky-500/20 border border-sky-500/40 flex items-center justify-center text-sky-300">
+            <div className="w-9 h-9 rounded-full bg-sky-500/20 border border-sky-500/40 flex items-center justify-center text-sky-700 dark:text-sky-300">
               <TwitterIcon className="w-4 h-4" />
             </div>
             <div>
-              <div className="text-xs font-bold text-white">{accountName || "Connect a Twitter / X Account"}</div>
-              <span className="text-[10px] text-slate-500">Just now</span>
+              <div className="text-xs font-bold text-fg">{accountName || "Connect a Twitter / X Account"}</div>
+              <span className="text-[10px] text-subtle">Just now</span>
             </div>
           </div>
-          <span className={`text-[10px] font-mono ${text.length > 280 ? "text-rose-400" : "text-slate-400"}`}>
+          <span className={`text-[10px] font-mono ${text.length > 280 ? "text-rose-600 dark:text-rose-400" : "text-muted"}`}>
             {text.length}/280
           </span>
         </div>
 
-        <p className="text-xs text-slate-200 whitespace-pre-wrap leading-relaxed">
+        <p className="text-xs text-fg whitespace-pre-wrap leading-relaxed">
           {text || "Your X / Twitter post copy..."}
         </p>
 
         {mediaBlock("Twitter media", "max-h-52")}
         {dots}
 
-        <div className="flex items-center gap-6 text-[11px] text-slate-500 pt-2 border-t border-slate-800">
+        <div className="flex items-center gap-6 text-[11px] text-subtle pt-2 border-t border-line">
           <span>💬</span>
           <span>🔁</span>
           <span>❤️</span>
@@ -183,23 +183,23 @@ export function FeedPostPreview({
     return (
       <div className="space-y-3 font-sans">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded bg-blue-500/20 border border-blue-500/40 flex items-center justify-center text-blue-300">
+          <div className="w-9 h-9 rounded bg-blue-500/20 border border-blue-500/40 flex items-center justify-center text-blue-700 dark:text-blue-300">
             <LinkedInIcon className="w-4 h-4" />
           </div>
           <div>
-            <div className="text-xs font-bold text-white">{accountName || "Connect a LinkedIn Page"}</div>
-            <span className="text-[10px] text-slate-500">Company Update · Just now</span>
+            <div className="text-xs font-bold text-fg">{accountName || "Connect a LinkedIn Page"}</div>
+            <span className="text-[10px] text-subtle">Company Update · Just now</span>
           </div>
         </div>
 
-        <p className="text-xs text-slate-200 whitespace-pre-wrap leading-relaxed">
+        <p className="text-xs text-fg whitespace-pre-wrap leading-relaxed">
           {text || "Your LinkedIn post copy..."}
         </p>
 
         {mediaBlock("LinkedIn media", "max-h-56")}
         {dots}
 
-        <div className="flex items-center gap-6 text-[11px] text-slate-500 pt-2 border-t border-slate-800">
+        <div className="flex items-center gap-6 text-[11px] text-subtle pt-2 border-t border-line">
           <span>👍 Like</span>
           <span>💬 Comment</span>
           <span>🔁 Repost</span>
@@ -216,30 +216,30 @@ export function FeedPostPreview({
       <div className="space-y-3 font-sans">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-full bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-300">
+            <div className="w-9 h-9 rounded-full bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-700 dark:text-amber-300">
               <GoogleIcon className="w-4 h-4" />
             </div>
             <div>
-              <div className="text-xs font-bold text-white">{accountName || "Connect a Google Business location"}</div>
-              <span className="text-[10px] text-slate-500">Google Search &amp; Maps · Local Post</span>
+              <div className="text-xs font-bold text-fg">{accountName || "Connect a Google Business location"}</div>
+              <span className="text-[10px] text-subtle">Google Search &amp; Maps · Local Post</span>
             </div>
           </div>
-          <span className="px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-[10px] font-bold text-amber-300">
+          <span className="px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-[10px] font-bold text-amber-700 dark:text-amber-300">
             {topicType}
           </span>
         </div>
 
         {topicType === "ALERT" && (
-          <div className="p-2 rounded bg-amber-500/15 border border-amber-500/30 text-[11px] text-amber-300 font-semibold">
+          <div className="p-2 rounded bg-amber-500/15 border border-amber-500/30 text-[11px] text-amber-700 dark:text-amber-300 font-semibold">
             ⚠️ COVID-19 / Public Safety Advisory
           </div>
         )}
 
         {topicType === "EVENT" && (
-          <div className="p-2.5 rounded bg-slate-950 border border-slate-800 space-y-1">
-            <div className="text-xs font-bold text-white">📅 {gbp?.eventTitle || "Local Business Event"}</div>
+          <div className="p-2.5 rounded bg-canvas border border-line space-y-1">
+            <div className="text-xs font-bold text-fg">📅 {gbp?.eventTitle || "Local Business Event"}</div>
             {(gbp?.startDate || gbp?.endDate) && (
-              <div className="text-[10px] text-amber-300 font-medium">
+              <div className="text-[10px] text-amber-700 dark:text-amber-300 font-medium">
                 {[gbp.startDate && `Starts: ${gbp.startDate}`, gbp.endDate && `Ends: ${gbp.endDate}`]
                   .filter(Boolean)
                   .join(" · ")}
@@ -251,32 +251,32 @@ export function FeedPostPreview({
         {topicType === "OFFER" && (
           <div className="p-2.5 rounded bg-amber-500/10 border border-amber-500/30 flex items-center justify-between text-xs">
             <div>
-              <div className="font-bold text-amber-300">Special Promotion</div>
+              <div className="font-bold text-amber-700 dark:text-amber-300">Special Promotion</div>
               {gbp?.couponCode && (
-                <div className="text-[10px] text-slate-300 font-mono mt-0.5">
-                  Promo Code: <strong className="text-white">{gbp.couponCode}</strong>
+                <div className="text-[10px] text-fg font-mono mt-0.5">
+                  Promo Code: <strong className="text-fg">{gbp.couponCode}</strong>
                 </div>
               )}
             </div>
-            {gbp?.redeemUrl && <span className="text-[10px] text-blue-400 font-medium underline">Redeem online</span>}
+            {gbp?.redeemUrl && <span className="text-[10px] text-blue-600 dark:text-blue-400 font-medium underline">Redeem online</span>}
           </div>
         )}
 
         {photoUrl && (
-          <div className="rounded-md overflow-hidden border border-slate-800 max-h-52 bg-slate-900">
+          <div className="rounded-md overflow-hidden border border-line max-h-52 bg-surface">
             <img src={photoUrl} alt="GBP Local Post photo" className="w-full h-full object-cover" />
           </div>
         )}
 
-        <p className="text-xs text-slate-200 whitespace-pre-wrap leading-relaxed">
+        <p className="text-xs text-fg whitespace-pre-wrap leading-relaxed">
           {text || "Your Google Business Profile local update, offer, or announcement..."}
         </p>
 
-        {topicType === "OFFER" && gbp?.terms && <p className="text-[10px] text-slate-500 italic">*{gbp.terms}</p>}
+        {topicType === "OFFER" && gbp?.terms && <p className="text-[10px] text-subtle italic">*{gbp.terms}</p>}
 
         {gbp?.ctaAction && (
           <div className="pt-1">
-            <span className="inline-flex items-center px-3 py-1.5 rounded bg-blue-600/20 border border-blue-500/40 text-blue-300 text-xs font-semibold">
+            <span className="inline-flex items-center px-3 py-1.5 rounded bg-blue-600/20 border border-blue-500/40 text-blue-700 dark:text-blue-300 text-xs font-semibold">
               {GBP_CTA_LABELS[gbp.ctaAction] || gbp.ctaAction}
             </span>
           </div>
@@ -309,7 +309,7 @@ export function PreviewDestinations({ platform, accounts = [], activeId, onSelec
   if (accounts.length < 2) return null;
   return (
     <div className="space-y-1.5">
-      <p className="text-[11px] text-slate-400">
+      <p className="text-[11px] text-muted">
         Same post goes to {accounts.length} {destinationNoun(platform, accounts.length)}:
       </p>
       <div className="flex flex-wrap gap-1.5">
@@ -317,8 +317,8 @@ export function PreviewDestinations({ platform, accounts = [], activeId, onSelec
           const active = account.id === activeId;
           const className = `inline-flex items-center gap-1.5 px-2 py-1 rounded border text-[11px] font-medium ${
             active
-              ? "border-indigo-500/60 bg-indigo-500/15 text-indigo-200"
-              : "border-slate-800 bg-slate-950 text-slate-400"
+              ? "border-indigo-500/60 bg-indigo-500/15 text-accent-fg"
+              : "border-line bg-canvas text-muted"
           }`;
           const label = (
             <>
@@ -333,7 +333,7 @@ export function PreviewDestinations({ platform, accounts = [], activeId, onSelec
               onClick={() => onSelect(account.id)}
               aria-pressed={active}
               title={`Preview as ${account.displayName}`}
-              className={`${className} ${active ? "" : "hover:text-slate-200 hover:border-slate-700"}`}
+              className={`${className} ${active ? "" : "hover:text-fg hover:border-subtle"}`}
             >
               {label}
             </button>

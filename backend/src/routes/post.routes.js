@@ -8,6 +8,7 @@ const router = express.Router();
 router.use(requireAuth, resolveWorkspace);
 
 router.get("/", controller.list);
+router.get("/summary", controller.summary);
 router.post("/", requirePermission("post.write"), controller.create);
 router.get("/top-performing", controller.getTopPerforming);
 router.post("/generate-variants", requirePermission("post.write"), controller.generateVariants);

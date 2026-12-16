@@ -37,8 +37,11 @@ export function platformLabel(platform) {
   return PLATFORM_LABELS[id] || id;
 }
 
+/** A video: a video data URL, a Cloudinary video, or a link to a video file. */
 export function isVideoUrl(url) {
-  return typeof url === "string" && url.startsWith("data:video");
+  if (typeof url !== "string") return false;
+  if (url.startsWith("data:")) return url.startsWith("data:video");
+  return /\/video\/upload\//.test(url) || /\.(mp4|mov|m4v|webm)(\?|#|$)/i.test(url);
 }
 
 /** The media index to show: the selected one if it still exists, otherwise the first. */

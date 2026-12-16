@@ -25,48 +25,48 @@ const META_ERROR_MESSAGES = {
 
 const BLOCKER_SHORT_LABELS = {
   no_facebook_page: "No Facebook Page",
-  missing_page_permissions: "Page Role Needed",
-  non_professional_ig: "Personal IG Account",
-  unlinked_ig: "Link IG to Page",
-  no_gbp_listing: "No GBP Listing",
-  unverified_gbp: "GBP Verification Needed",
+  missing_page_permissions: "Page role needed",
+  non_professional_ig: "Personal Instagram account",
+  unlinked_ig: "Link Instagram to your Page",
+  no_gbp_listing: "No Google listing",
+  unverified_gbp: "Google listing not verified",
 };
 
 const AVAILABLE_CHANNELS = [
   {
     platform: "instagram",
-    name: "Instagram Business",
+    name: "Instagram",
     icon: InstagramIcon,
-    color: "text-pink-400 border-pink-500/30 bg-pink-500/10",
-    description: "Publish photo carousels, reels, and stories with automated hashtags.",
+    color: "text-pink-600 dark:text-pink-400 border-pink-500/30 bg-pink-500/10",
+    description: "Photo carousels, reels and stories, with hashtags written for you.",
   },
   {
     platform: "facebook",
-    name: "Facebook Global Page",
+    name: "Facebook Page",
     icon: FacebookIcon,
-    color: "text-blue-500 border-blue-600/30 bg-blue-600/10",
-    description: "Publish community updates, media assets, and engage your fan base.",
+    color: "text-blue-600 dark:text-blue-400 border-blue-500/30 bg-blue-500/10",
+    description: "Updates, photos and videos for the people who follow your Page.",
   },
   {
     platform: "twitter",
-    name: "Twitter / X Account",
+    name: "X (Twitter)",
     icon: TwitterIcon,
-    color: "text-sky-400 border-sky-500/30 bg-sky-500/10",
-    description: "Publish real-time announcements, short-form insights, and campaign updates.",
+    color: "text-sky-700 dark:text-sky-400 border-sky-500/30 bg-sky-500/10",
+    description: "Quick announcements and short updates.",
   },
   {
     platform: "linkedin",
-    name: "LinkedIn Organization / Profile",
+    name: "LinkedIn",
     icon: LinkedInIcon,
-    color: "text-blue-400 border-blue-500/30 bg-blue-500/10",
-    description: "Publish industry thought leadership, company news, and professional articles.",
+    color: "text-blue-600 dark:text-blue-400 border-blue-500/30 bg-blue-500/10",
+    description: "Company news and posts for a professional audience.",
   },
   {
     platform: "gbp",
-    name: "Google Business Profile (#13)",
+    name: "Google Business Profile",
     icon: GoogleIcon,
-    color: "text-amber-400 border-amber-500/30 bg-amber-500/10",
-    description: "Publish GBP Local Posts with call-to-action buttons, offers, and local search visibility.",
+    color: "text-amber-700 dark:text-amber-400 border-amber-500/30 bg-amber-500/10",
+    description: "Posts and offers on your Google listing, so local searchers see them.",
   },
 ];
 
@@ -75,6 +75,14 @@ export function SocialAccountsManager() {
     useAppStore();
   // Connecting accounts decides where posts go, so only the owner can (F10).
   const manages = can(currentWorkspace, "accounts.manage");
+  // Channels that can publish now (a Google listing must also be verified).
+  const readyCount = AVAILABLE_CHANNELS.filter((ch) =>
+    socialAccounts.some((acc) =>
+      ch.platform === "gbp"
+        ? (acc.platform === "gbp" || acc.platform === "google_business") && Boolean(acc.isVerified)
+        : acc.platform === ch.platform
+    )
+  ).length;
   const viewerRole = currentWorkspace?.role || "viewer";
   const canViewWalkthrough = manages || viewerRole === "editor";
 
@@ -298,7 +306,7 @@ export function SocialAccountsManager() {
   }
 
   if (!authReady) {
-    return <div className="py-12 text-center text-xs text-slate-500 animate-pulse">Loading channels...</div>;
+    return <div className="py-12 text-center text-xs text-subtle animate-pulse">Loading channels...</div>;
   }
 
   if (!user) {
@@ -310,26 +318,28 @@ export function SocialAccountsManager() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800">
-        <div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">Connected Social Channels</h1>
-          <p className="text-xs text-slate-400 mt-0.5">
+      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="min-w-0">
+          {currentWorkspace?.name && <p className="text-xs font-medium text-subtle">{currentWorkspace.name}</p>}
+          <h1 className="mt-0.5 text-2xl font-bold text-fg tracking-tight">Social accounts</h1>
+          <p className="mt-1 text-sm text-muted">
             {manages
-              ? "Manage your authenticated social platforms, token permissions, and publishing routes."
+              ? `Where ${currentWorkspace?.name || "this business"} posts. ${readyCount} of ${AVAILABLE_CHANNELS.length} channels ready to publish.`
               : "The accounts this business posts to. Only the business owner can connect or disconnect them."}
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        {/* Phones: the two buttons share a row at equal width. */}
+        <div className="grid grid-cols-2 sm:flex items-center gap-2 sm:gap-3">
           {canViewWalkthrough && (
             <button
               type="button"
               onClick={() => openWalkthroughFor("facebook")}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-300 hover:text-white transition"
+              className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-surface border border-line hover:border-subtle text-xs font-semibold text-fg transition"
             >
-              <span>Setup Walkthrough (#08)</span>
+              <span>Setup guide</span>
             </button>
           )}
 
@@ -337,17 +347,17 @@ export function SocialAccountsManager() {
             <button
               type="button"
               onClick={() => setIsConnectModalOpen(true)}
-              className="flex items-center gap-2 px-4 py-2 rounded-md gradient-brand text-white text-xs font-semibold hover:opacity-95 transition"
+              className="flex items-center justify-center gap-2 px-4 py-2 rounded-lg gradient-brand text-white text-xs font-semibold hover:opacity-95 transition whitespace-nowrap"
             >
               <PlusIcon className="w-4 h-4" />
-              <span>Connect New Channel</span>
+              <span>Connect a channel</span>
             </button>
           )}
         </div>
-      </div>
+      </header>
 
       {/* Channel Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         {AVAILABLE_CHANNELS.map((ch) => {
           const Icon = ch.icon;
           const connectedAccounts = socialAccounts.filter(
@@ -366,44 +376,45 @@ export function SocialAccountsManager() {
           return (
             <div
               key={ch.platform}
-              className="p-5 rounded-lg bg-slate-900/80 border border-slate-800 space-y-4 flex flex-col justify-between"
+              className="p-4 rounded-2xl bg-surface border border-line space-y-4 flex flex-col justify-between min-w-0"
             >
               <div className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-3">
-                    <span className={`p-2.5 rounded-md border ${ch.color}`}>
+                {/* The status badge drops under the name when there isn't room beside it. */}
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex items-center gap-3 min-w-0 flex-1 basis-48">
+                    <span className={`w-10 h-10 flex items-center justify-center rounded-xl border shrink-0 ${ch.color}`}>
                       <Icon className="w-5 h-5" />
                     </span>
-                    <div>
-                      <h3 className="text-sm font-bold text-white">{ch.name}</h3>
-                      <p className="text-[11px] text-slate-400">{ch.description}</p>
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-semibold text-fg">{ch.name}</h3>
+                      <p className="text-xs text-muted">{ch.description}</p>
                     </div>
                   </div>
 
                   {isPublishReady ? (
-                    <span className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 text-[11px] font-semibold shrink-0">
+                    <span className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[11px] font-semibold shrink-0">
                       <CheckIcon className="w-3.5 h-3.5" />
-                      <span>{connectedAccounts.length} Connected</span>
+                      <span>{connectedAccounts.length} connected</span>
                     </span>
                   ) : isWaitingOnPlatform ? (
-                    <span className="px-2.5 py-1 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[11px] font-semibold shrink-0">
-                      ⏳ Waiting on Google
+                    <span className="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[11px] font-semibold shrink-0">
+                      Waiting on Google
                     </span>
                   ) : hasBlocker ? (
-                    <span className="px-2.5 py-1 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30 text-[11px] font-semibold shrink-0">
-                      ⚠️ {BLOCKER_SHORT_LABELS[platProgress.blockerReason] || "Setup Needed"}
+                    <span className="px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 text-[11px] font-semibold shrink-0">
+                      {BLOCKER_SHORT_LABELS[platProgress.blockerReason] || "Setup needed"}
                     </span>
                   ) : isInProgress ? (
-                    <span className="px-2.5 py-1 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 text-[11px] font-semibold shrink-0">
-                      Step {platProgress.currentStep} in progress
+                    <span className="px-2 py-0.5 rounded-md bg-indigo-500/15 text-accent-fg border border-indigo-500/30 text-[11px] font-semibold shrink-0">
+                      Set-up step {platProgress.currentStep}
                     </span>
                   ) : connectedAccounts.length > 0 ? (
-                    <span className="px-2.5 py-1 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[11px] font-semibold shrink-0">
-                      Unverified Listing
+                    <span className="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[11px] font-semibold shrink-0">
+                      Not verified
                     </span>
                   ) : (
-                    <span className="px-2.5 py-1 rounded bg-slate-800 text-slate-400 text-[11px] font-semibold shrink-0">
-                      Inactive
+                    <span className="px-2 py-0.5 rounded-md bg-surface-2 border border-line text-muted text-[11px] font-semibold shrink-0">
+                      Not connected
                     </span>
                   )}
                 </div>
@@ -411,30 +422,30 @@ export function SocialAccountsManager() {
                 {/* Saved Walkthrough Progress Callout when not publish-ready */}
                 {!isPublishReady && (isWaitingOnPlatform || hasBlocker || isInProgress) && (
                   <div
-                    className={`p-3 rounded-md border text-xs flex items-center justify-between gap-2 ${
+                    className={`p-3 rounded-lg border text-xs flex items-center justify-between gap-2 ${
                       isWaitingOnPlatform
-                        ? "bg-amber-500/10 border-amber-500/25 text-amber-200"
+                        ? "bg-amber-500/10 border-amber-500/25 text-amber-800 dark:text-amber-200"
                         : hasBlocker
-                        ? "bg-rose-500/10 border-rose-500/25 text-rose-200"
-                        : "bg-slate-950 border-slate-800 text-slate-300"
+                        ? "bg-rose-500/10 border-rose-500/25 text-rose-800 dark:text-rose-200"
+                        : "bg-canvas border-line text-fg"
                     }`}
                   >
                     <span className="text-[11px] leading-snug">
                       {isWaitingOnPlatform
-                        ? `Saved at Step ${platProgress.currentStep} — awaiting Google verification review (3–5 business days).`
+                        ? `Google is checking your listing. This usually takes 3 to 5 business days.`
                         : hasBlocker
-                        ? `Blocker detected at Step ${platProgress.currentStep}: ${
+                        ? `Stuck at step ${platProgress.currentStep}: ${(
                             BLOCKER_SHORT_LABELS[platProgress.blockerReason] || platProgress.blockerReason
-                          }.`
-                        : `Walkthrough saved at Step ${platProgress.currentStep}.`}
+                          ).toLowerCase()}.`
+                        : `You got to step ${platProgress.currentStep} of the set-up guide.`}
                     </span>
                     {canViewWalkthrough && (
                       <button
                         type="button"
                         onClick={() => openWalkthroughFor(ch.platform, platProgress?.blockerReason)}
-                        className="text-[11px] font-bold underline underline-offset-2 shrink-0 hover:text-white"
+                        className="text-[11px] font-bold underline underline-offset-2 shrink-0 hover:text-fg"
                       >
-                        Resume →
+                        Carry on →
                       </button>
                     )}
                   </div>
@@ -448,44 +459,43 @@ export function SocialAccountsManager() {
                       return (
                         <div
                           key={account.id}
-                          className="p-3.5 rounded-md bg-slate-950 border border-slate-800 space-y-1.5 text-xs"
+                          className="p-3 rounded-lg bg-canvas border border-line space-y-1 text-xs"
                         >
-                          <div className="flex items-center justify-between text-slate-300">
-                            <span className="font-semibold text-white truncate max-w-[70%]">
+                          <div className="flex items-center justify-between text-fg">
+                            <span className="font-semibold text-fg truncate max-w-[70%]">
                               {account.displayName}
                             </span>
                             {manages && (
                               <button
                                 onClick={() => handleDisconnect(account.id, account.displayName)}
-                                className="text-[11px] text-rose-400 hover:text-rose-300 font-semibold transition shrink-0"
+                                className="text-[11px] text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 font-semibold transition shrink-0"
                               >
                                 Disconnect
                               </button>
                             )}
                           </div>
-                          <div className="flex items-center justify-between text-slate-300">
-                            <span className="text-slate-500 font-medium">Status:</span>
-                            <div className="flex items-center gap-2">
+                          <div className="flex items-center justify-between gap-2 text-fg">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
                               <span
                                 className={
                                   isAccountVerified
-                                    ? "text-emerald-400 font-medium"
-                                    : "text-amber-400 font-medium"
+                                    ? "text-emerald-700 dark:text-emerald-400 font-medium"
+                                    : "text-amber-700 dark:text-amber-400 font-medium"
                                 }
                               >
                                 {!isAccountVerified
                                   ? account.verificationState === "PENDING_VERIFICATION"
-                                    ? "Verification Pending (3–5 business days)"
-                                    : "Linked · Unverified Listing"
+                                    ? "Google is verifying it (3 to 5 business days)"
+                                  : "Linked, not verified"
                                   : account.isLive
-                                  ? "Connected · Live"
-                                  : "Demo Account · Sandbox"}
+                                  ? "Connected and live"
+                                  : "Demo account (sandbox)"}
                               </span>
                               {!isAccountVerified && canViewWalkthrough && (
                                 <button
                                   type="button"
                                   onClick={() => openWalkthroughFor(ch.platform, "unverified_gbp")}
-                                  className="text-[11px] text-amber-300 hover:text-white underline font-semibold"
+                                  className="text-[11px] text-amber-700 dark:text-amber-300 hover:text-fg underline font-semibold"
                                 >
                                   Verify →
                                 </button>
@@ -499,22 +509,22 @@ export function SocialAccountsManager() {
                 )}
               </div>
 
-              <div className="pt-3 border-t border-slate-800/80 flex items-center justify-between gap-2">
+              <div className="pt-3 border-t border-line flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="text-[11px] text-slate-500">
+                  <span className="text-[11px] text-subtle">
                     {isPublishReady
-                      ? "Ready for automated publish"
+                      ? "Ready to publish"
                       : isWaitingOnPlatform || connectedAccounts.length > 0
-                      ? "Awaiting Google verification"
+                      ? "Waiting on Google"
                       : "Not linked yet"}
                   </span>
                   {canViewWalkthrough && !isPublishReady && (
                     <button
                       type="button"
                       onClick={() => openWalkthroughFor(ch.platform, platProgress?.blockerReason)}
-                      className="text-[11px] text-indigo-400 hover:text-indigo-300 font-semibold"
+                      className="text-[11px] text-accent-fg hover:text-accent-fg font-semibold"
                     >
-                      Setup Guide
+                      Setup guide
                     </button>
                   )}
                 </div>
@@ -524,9 +534,9 @@ export function SocialAccountsManager() {
                       setSelectedChannel(ch.platform);
                       setIsConnectModalOpen(true);
                     }}
-                    className="px-3 py-1.5 rounded bg-indigo-600/20 hover:bg-indigo-600 text-indigo-300 hover:text-white border border-indigo-500/30 text-xs font-semibold transition"
+                    className="shrink-0 px-3 py-1.5 rounded-lg bg-accent-soft hover:bg-indigo-600 text-accent-fg hover:text-white border border-indigo-500/30 text-xs font-semibold transition"
                   >
-                    {connectedAccounts.length > 0 ? "Connect Another" : "Connect Channel"}
+                    {connectedAccounts.length > 0 ? "Connect another" : "Connect"}
                   </button>
                 )}
               </div>
@@ -537,8 +547,8 @@ export function SocialAccountsManager() {
 
       {/* Connect Channel Modal */}
       {manages && isConnectModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80">
-          <div className="relative w-full max-w-md p-6 rounded-lg bg-slate-900 border border-slate-800">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+          <div className="relative w-full max-w-md max-h-[90dvh] overflow-y-auto p-4 sm:p-6 rounded-2xl bg-surface border border-line shadow-2xl">
             <button
               onClick={() => {
                 setIsConnectModalOpen(false);
@@ -546,15 +556,15 @@ export function SocialAccountsManager() {
                 setMetaPages([]);
               }}
               aria-label="Close connect channel modal"
-              className="absolute top-4 right-4 text-slate-400 hover:text-white"
+              className="absolute top-4 right-4 text-muted hover:text-fg"
             >
               ✕
             </button>
 
             {metaPages.length > 0 ? (
               <>
-                <h3 className="text-base font-bold text-white mb-1">Choose a Facebook Page</h3>
-                <p className="text-xs text-slate-400 mb-4">
+                <h3 className="text-base font-bold text-fg mb-1">Choose a Facebook Page</h3>
+                <p className="text-xs text-muted mb-4">
                   Your Facebook account manages {metaPages.length} Pages — pick the one to connect
                   (and its linked Instagram account, if any).
                 </p>
@@ -570,23 +580,23 @@ export function SocialAccountsManager() {
                         type="button"
                         onClick={() => connectMetaPage(metaAccessToken, page.id, selectedChannel)}
                         disabled={connectingPageId !== null}
-                        className="w-full flex items-center justify-between px-4 py-3 rounded-md bg-slate-950 border border-slate-800 hover:border-indigo-500/50 text-left transition disabled:opacity-60"
+                        className="w-full flex items-center justify-between px-4 py-3 rounded-lg bg-canvas border border-line hover:border-indigo-500/50 text-left transition disabled:opacity-60"
                       >
                         <div>
                           <div className="flex items-center gap-2">
-                            <span className="text-xs font-semibold text-white">{page.name}</span>
+                            <span className="text-xs font-semibold text-fg">{page.name}</span>
                             {alreadyConnected && (
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold">
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold">
                                 <CheckIcon className="w-3 h-3" />
                                 Connected
                               </span>
                             )}
                           </div>
                           {page.category && (
-                            <div className="text-[11px] text-slate-500">{page.category}</div>
+                            <div className="text-[11px] text-subtle">{page.category}</div>
                           )}
                         </div>
-                        <span className="text-xs text-indigo-400 font-semibold shrink-0">
+                        <span className="text-xs text-accent-fg font-semibold shrink-0">
                           {connectingPageId === page.id
                             ? "Connecting..."
                             : alreadyConnected
@@ -604,24 +614,24 @@ export function SocialAccountsManager() {
                     setMetaAccessToken(null);
                     setMetaPages([]);
                   }}
-                  className="mt-4 text-xs text-slate-500 hover:text-slate-300"
+                  className="mt-4 text-xs text-subtle hover:text-fg"
                 >
                   ← Back
                 </button>
               </>
             ) : (
               <>
-                <h3 className="text-base font-bold text-white mb-1">Connect Social Channel</h3>
-                <p className="text-xs text-slate-400 mb-4">
-                  Authorize publishing access for multi-platform scheduling.
+                <h3 className="text-base font-bold text-fg mb-1">Connect a channel</h3>
+                <p className="text-xs text-muted mb-4">
+                  Give SteadyPost permission to post for you.
                 </p>
 
                 {selectedChannel === "gbp" ? (
-                  <div className="mb-4 p-3 rounded-md bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 space-y-2">
+                  <div className="mb-4 p-3 rounded-md bg-amber-500/10 border border-amber-500/30 text-xs text-amber-800 dark:text-amber-200 space-y-2">
                     <div className="font-semibold">
                       Google Business Profile requires a verified listing
                     </div>
-                    <p className="text-[11px] text-slate-300">
+                    <p className="text-[11px] text-fg">
                       Live Google Business Profile connection is pending Google API approval. Follow our
                       step-by-step walkthrough to verify your listing (takes 3–5 business days), or use
                       Sandbox mode below to test Local Posts immediately.
@@ -632,9 +642,9 @@ export function SocialAccountsManager() {
                         setIsConnectModalOpen(false);
                         openWalkthroughFor("gbp", "unverified_gbp");
                       }}
-                      className="w-full py-2 px-3 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 font-semibold transition"
+                      className="w-full py-2 px-3 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-800 dark:text-amber-200 font-semibold transition"
                     >
-                      Open GBP Verification Walkthrough (#08)
+                      Open the Google verification guide
                     </button>
                   </div>
                 ) : (
@@ -642,44 +652,44 @@ export function SocialAccountsManager() {
                     type="button"
                     onClick={() => handleConnectWithMeta(selectedChannel)}
                     disabled={metaConnecting}
-                    className="w-full mb-4 py-2.5 px-4 rounded-md bg-[#1877F2] hover:bg-[#1567d6] text-white text-xs font-semibold flex items-center justify-center gap-2 transition disabled:opacity-60"
+                    className="w-full mb-4 py-2.5 px-4 rounded-lg bg-[#1877F2] hover:bg-[#1567d6] text-white text-xs font-semibold flex items-center justify-center gap-2 transition disabled:opacity-60"
                   >
                     <FacebookIcon className="w-4 h-4" />
                     <span>
-                      {metaConnecting ? "Waiting for Facebook..." : "Connect with Facebook (Meta OAuth)"}
+                      {metaConnecting ? "Waiting for Facebook..." : "Continue with Facebook"}
                     </span>
                   </button>
                 )}
 
-                <div className="flex items-center my-3 text-slate-600 text-xs">
-                  <div className="flex-1 border-t border-slate-800" />
+                <div className="flex items-center my-3 text-subtle text-xs">
+                  <div className="flex-1 border-t border-line" />
                   <span className="px-3">or use sandbox mode</span>
-                  <div className="flex-1 border-t border-slate-800" />
+                  <div className="flex-1 border-t border-line" />
                 </div>
 
-                <p className="text-[11px] text-slate-500 mb-3">
-                  No live platform token configured? Link a demo account by name — it simulates publishing and collects metrics in the job queue.
+                <p className="text-[11px] text-subtle mb-3">
+                  No live connection yet? Add a demo account by name. Posts to it are simulated, nothing goes out.
                 </p>
 
                 <form onSubmit={handleConnect} className="space-y-4">
                   <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-1">Platform</label>
+                    <label className="block text-xs font-medium text-fg mb-1">Platform</label>
                     <select
                       value={selectedChannel}
                       onChange={(e) => setSelectedChannel(e.target.value)}
-                      className="w-full px-3 py-2 rounded-md bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-indigo-500"
+                      className="w-full px-3 py-2 rounded-lg bg-canvas border border-line text-xs text-fg focus:outline-none focus:border-indigo-500"
                     >
-                      <option value="instagram">Instagram Business</option>
+                      <option value="instagram">Instagram</option>
                       <option value="facebook">Facebook Page</option>
-                      <option value="twitter">Twitter / X</option>
+                      <option value="twitter">X (Twitter)</option>
                       <option value="linkedin">LinkedIn</option>
-                      <option value="gbp">Google Business Profile (GBP Local Posts #13)</option>
+                      <option value="gbp">Google Business Profile</option>
                     </select>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-1">
-                      Account Handle or Page ID
+                    <label className="block text-xs font-medium text-fg mb-1">
+                      Account handle or Page ID
                     </label>
                     <input
                       type="text"
@@ -687,38 +697,38 @@ export function SocialAccountsManager() {
                       value={accountHandle}
                       onChange={(e) => setAccountHandle(e.target.value)}
                       placeholder="@company_official or page_109238"
-                      className="w-full px-3.5 py-2.5 rounded-md bg-slate-950 border border-slate-800 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500"
+                      className="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line text-sm text-fg placeholder:text-subtle focus:outline-none focus:border-indigo-500"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-1">
-                      Display Label (Optional)
+                    <label className="block text-xs font-medium text-fg mb-1">
+                      Display name <span className="text-subtle font-normal">(optional)</span>
                     </label>
                     <input
                       type="text"
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
                       placeholder="e.g. Brand Main Page"
-                      className="w-full px-3.5 py-2.5 rounded-md bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500"
+                      className="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line text-xs text-fg placeholder:text-subtle focus:outline-none focus:border-indigo-500"
                     />
                   </div>
 
                   {selectedChannel === "gbp" && (
                     <div className="p-3 rounded-md bg-amber-500/10 border border-amber-500/25 space-y-2">
-                      <label className="block text-xs font-medium text-amber-200">
-                        GBP Listing Verification Status (Sandbox Simulation)
+                      <label className="block text-xs font-medium text-amber-800 dark:text-amber-200">
+                        Listing status for the demo
                       </label>
                       <select
                         value={gbpVerificationState}
                         onChange={(e) => setGbpVerificationState(e.target.value)}
-                        className="w-full px-3 py-2 rounded-md bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-indigo-500"
+                        className="w-full px-3 py-2 rounded-lg bg-canvas border border-line text-xs text-fg focus:outline-none focus:border-indigo-500"
                       >
-                        <option value="VERIFIED">Verified Location (Ready to publish)</option>
-                        <option value="PENDING_VERIFICATION">Pending Verification (Takes 3–5 business days)</option>
-                        <option value="UNVERIFIED">Unverified (Verification required)</option>
+                        <option value="VERIFIED">Verified (ready to publish)</option>
+                        <option value="PENDING_VERIFICATION">Being verified (3 to 5 business days)</option>
+                        <option value="UNVERIFIED">Not verified</option>
                       </select>
-                      <p className="text-[10px] text-slate-400 leading-tight">
+                      <p className="text-[10px] text-muted leading-tight">
                         Note: Linking in sandbox mode creates a mock listing. In production with live Google OAuth,
                         reconnection will refresh and update the existing listing&apos;s verification status.
                       </p>
@@ -728,9 +738,9 @@ export function SocialAccountsManager() {
                   <button
                     type="submit"
                     disabled={loading}
-                    className="w-full py-2.5 rounded-md gradient-brand text-white text-xs font-semibold hover:opacity-95 transition"
+                    className="w-full py-2.5 rounded-lg gradient-brand text-white text-xs font-semibold hover:opacity-95 transition"
                   >
-                    {loading ? "Authorizing..." : "Link Channel"}
+                    {loading ? "Adding…" : "Add demo account"}
                   </button>
                 </form>
               </>

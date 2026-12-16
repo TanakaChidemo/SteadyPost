@@ -85,6 +85,31 @@ async function findByWorkspaceId(workspaceId, { status, campaignId, limit = 100 
   return docs.map(withId);
 }
 
+const SUMMARY_UP_NEXT_LIMIT = 5;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Counts a business's posts by status for the dashboard, in the database so
+ * the numbers stay right however many posts there are. Also how many went out
+ * in the last 30 days and the next few scheduled posts.
+ */
+async function summaryForWorkspace(workspaceId, now = new Date()) {
+  const [grouped, publishedLast30Days, upNext] = await Promise.all([
+    Post.aggregate([{ $match: { workspaceId } }, { $group: { _id: "$status", count: { $sum: 1 } } }]),
+    Post.countDocuments({
+      workspaceId,
+      status: "published",
+      publishedAt: { $gte: new Date(now.getTime() - 30 * DAY_MS) },
+    }),
+    Post.find({ workspaceId, status: "scheduled", scheduledAt: { $gte: now } })
+      .sort({ scheduledAt: 1 })
+      .limit(SUMMARY_UP_NEXT_LIMIT)
+      .lean(),
+  ]);
+  const counts = Object.fromEntries(grouped.map((g) => [g._id, g.count]));
+  return { counts, publishedLast30Days, upNext: upNext.map(withId) };
+}
+
 async function findById(id) {
   return withId(await Post.findById(id).lean());
 }
@@ -119,6 +144,7 @@ async function createMany(items) {
 module.exports = {
   Post,
   findByWorkspaceId,
+  summaryForWorkspace,
   findById,
   findOne,
   create,

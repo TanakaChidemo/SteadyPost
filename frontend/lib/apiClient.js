@@ -205,6 +205,8 @@ export const api = {
   posts: {
     list: ({ status, campaignId } = {}) =>
       apiClient.get("/posts", { params: { status, campaignId } }).then((r) => r.data.items || []),
+    // Counts by status and the next scheduled posts, for the dashboard.
+    summary: () => apiClient.get("/posts/summary").then((r) => r.data),
     getById: (id) => apiClient.get(`/posts/${id}`).then((r) => r.data),
     create: (data) => apiClient.post("/posts", data).then((r) => r.data),
     update: (id, data) => apiClient.put(`/posts/${id}`, data).then((r) => r.data),
