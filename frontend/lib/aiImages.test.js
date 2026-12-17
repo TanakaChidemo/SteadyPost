@@ -7,6 +7,7 @@ import {
   describeImageError,
   imageDataUrls,
   newVariantSlots,
+  secondsLeft,
 } from "./aiImages.js";
 
 describe("defaultAspectRatio", () => {
@@ -76,6 +77,27 @@ describe("describeImageError", () => {
     assert.equal(flaky.message, "The image service failed");
     assert.equal(describeImageError({ code: "ECONNABORTED" }).stop, false);
     assert.equal(describeImageError(new Error("x")).message, "Couldn't make this image. Try again.");
+  });
+});
+
+describe("describeImageError: waiting for the free service", () => {
+  it("says how long to wait when the image service asks for it", () => {
+    const out = describeImageError({
+      response: { status: 429, data: { code: "PROVIDER_RATE_LIMITED", retryAfterSeconds: 26, error: "wait" } },
+    });
+    assert.equal(out.retryAfterSeconds, 26);
+  });
+  it("doesn't wait on our own limit, or for too long", () => {
+    assert.equal(describeImageError({ response: { status: 429, data: { code: "RATE_LIMITED", retryAfterSeconds: 26 } } }).retryAfterSeconds, null);
+    assert.equal(describeImageError({ response: { status: 429, data: { code: "PROVIDER_RATE_LIMITED", retryAfterSeconds: 600 } } }).retryAfterSeconds, null);
+    assert.equal(describeImageError({ response: { status: 429, data: { code: "PROVIDER_RATE_LIMITED" } } }).retryAfterSeconds, null);
+  });
+});
+
+describe("secondsLeft", () => {
+  it("rounds up and never goes below zero", () => {
+    assert.equal(secondsLeft(10_500, 0), 11);
+    assert.equal(secondsLeft(0, 5_000), 0);
   });
 });
 

@@ -26,7 +26,7 @@ import { FeedPostPreview, PreviewDestinations } from "./FeedPostPreview";
 import { DraftFeedPanel } from "./DraftFeedPanel";
 import { PublishedPostPanel } from "./PublishedPostPanel";
 import { PipelinePostPreview } from "./PipelinePostPreview";
-import { GuardrailsAuditCard } from "./GuardrailsAuditCard";
+import { GeneratedImagesCheck, GuardrailsAuditCard } from "./GuardrailsAuditCard";
 import { AiImagePanel } from "./AiImagePanel";
 import { CampaignPicker } from "./CampaignPicker";
 import { ScheduleButton } from "./ScheduleButton";
@@ -1331,6 +1331,8 @@ export function ContentStudio() {
                         </p>
                       </div>
                     </div>
+
+                    <GeneratedImagesCheck images={guardrailAudit.images} />
 
                     {guardrailAudit.violations?.length > 0 && (
                       <div className="p-2 rounded bg-rose-500/10 border border-rose-500/20 text-rose-700 dark:text-rose-300 text-[11px] space-y-1">

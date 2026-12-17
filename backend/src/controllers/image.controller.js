@@ -61,7 +61,12 @@ async function generate(req, res) {
       });
     }
     if (err instanceof ImageProviderError) {
-      return res.status(err.status).json({ error: err.message, code: err.code });
+      if (err.retryAfterSeconds) res.set("Retry-After", String(err.retryAfterSeconds));
+      return res.status(err.status).json({
+        error: err.message,
+        code: err.code,
+        ...(err.retryAfterSeconds ? { retryAfterSeconds: err.retryAfterSeconds } : {}),
+      });
     }
     throw err;
   }

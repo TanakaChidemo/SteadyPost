@@ -33,11 +33,12 @@ class BaseImageProvider {
 
 /** Raised when a provider fails, with a status the API can pass on. */
 class ImageProviderError extends Error {
-  constructor(message, { status = 502, code = "PROVIDER_ERROR" } = {}) {
+  constructor(message, { status = 502, code = "PROVIDER_ERROR", retryAfterSeconds = null } = {}) {
     super(message);
     this.name = "ImageProviderError";
     this.status = status;
     this.code = code;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 

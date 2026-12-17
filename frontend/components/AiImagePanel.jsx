@@ -11,7 +11,9 @@ import {
   cssAspectRatio,
   defaultAspectRatio,
   describeImageError,
+  MAX_IMAGE_ATTEMPTS,
   newVariantSlots,
+  secondsLeft,
 } from "../lib/aiImages";
 import { CheckIcon, RefreshIcon, SparklesIcon, SpinnerIcon, XIcon } from "./Icons";
 
@@ -35,6 +37,15 @@ export function AiImagePanel({ caption, platforms, mediaUrls, maxMedia, onAttach
   // Bumped to drop results from a round that was replaced or closed.
   const roundRef = useRef(0);
   const promptTouched = useRef(false);
+  const [now, setNow] = useState(() => Date.now());
+  const waiting = variants.some((v) => v.status === "cooldown");
+
+  // Ticks the countdown while an option waits for the free image service.
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [waiting]);
 
   useEffect(() => {
     suggest({ quiet: true });
@@ -71,25 +82,37 @@ export function AiImagePanel({ caption, platforms, mediaUrls, maxMedia, onAttach
   }
 
   async function makeOne(round, key) {
-    setVariants((prev) => prev.map((v) => (v.key === key ? { ...v, status: "loading", error: null } : v)));
-    try {
-      const image = await api.ai.images.generate({ prompt: prompt.trim(), aspectRatio });
-      if (roundRef.current !== round) return { stop: true };
-      setWatermarked(!!image.watermarked);
-      setVariants((prev) => prev.map((v) => (v.key === key ? { ...v, status: "done", image } : v)));
-      return { stop: false };
-    } catch (err) {
-      if (roundRef.current !== round) return { stop: true };
-      const info = describeImageError(err);
-      if (info.blocked) {
-        setBlocked(info);
-        setVariants([]);
-      } else {
+    for (let attempt = 1; attempt <= MAX_IMAGE_ATTEMPTS; attempt += 1) {
+      setVariants((prev) => prev.map((v) => (v.key === key ? { ...v, status: "loading", error: null } : v)));
+      try {
+        const image = await api.ai.images.generate({ prompt: prompt.trim(), aspectRatio });
+        if (roundRef.current !== round) return { stop: true };
+        setWatermarked(!!image.watermarked);
+        setVariants((prev) => prev.map((v) => (v.key === key ? { ...v, status: "done", image } : v)));
+        return { stop: false };
+      } catch (err) {
+        if (roundRef.current !== round) return { stop: true };
+        const info = describeImageError(err);
+        if (info.blocked) {
+          setBlocked(info);
+          setVariants([]);
+          return { stop: true };
+        }
+        // The free service only makes one image every so often: wait, then try again.
+        if (info.retryAfterSeconds && attempt < MAX_IMAGE_ATTEMPTS) {
+          const until = Date.now() + (info.retryAfterSeconds + 1) * 1000;
+          setNow(Date.now());
+          setVariants((prev) => prev.map((v) => (v.key === key ? { ...v, status: "cooldown", until } : v)));
+          await new Promise((resolve) => setTimeout(resolve, until - Date.now()));
+          if (roundRef.current !== round) return { stop: true };
+          continue;
+        }
         setVariants((prev) => prev.map((v) => (v.key === key ? { ...v, status: "error", error: info.message } : v)));
         if (info.stop) setNotice(info.message);
+        return { stop: info.stop };
       }
-      return { stop: info.stop };
     }
+    return { stop: true };
   }
 
   async function generateAll() {
@@ -280,6 +303,12 @@ export function AiImagePanel({ caption, platforms, mediaUrls, maxMedia, onAttach
                       </>
                     )}
                     {v.status === "waiting" && <span className="text-subtle">Waiting…</span>}
+                    {v.status === "cooldown" && (
+                      <>
+                        <span className="text-lg font-semibold text-fg tabular-nums">{secondsLeft(v.until, now)}s</span>
+                        <span>The free image service makes one image at a time. Option {i + 1} starts soon.</span>
+                      </>
+                    )}
                     {v.status === "error" && <span className="text-rose-700 dark:text-rose-300">{v.error}</span>}
                   </div>
                 )}
@@ -297,7 +326,7 @@ export function AiImagePanel({ caption, platforms, mediaUrls, maxMedia, onAttach
                 <button
                   type="button"
                   onClick={() => regenerate(v.key)}
-                  disabled={running || v.status === "waiting" || v.status === "loading"}
+                  disabled={running || v.status === "waiting" || v.status === "loading" || v.status === "cooldown"}
                   aria-label={`Make option ${i + 1} again`}
                   title="Make this one again"
                   className="p-1.5 rounded border border-line text-muted hover:text-fg transition disabled:opacity-50"

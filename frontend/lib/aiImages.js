@@ -11,6 +11,15 @@ export const ASPECT_RATIOS = [
 export const VARIANT_COUNTS = [2, 3, 4];
 export const DEFAULT_VARIANT_COUNT = 2;
 export const MAX_PROMPT_LENGTH = 600;
+// Longest wait for the free image service the panel sits out by itself.
+export const MAX_AUTO_WAIT_SECONDS = 90;
+// How many times one option waits and tries again before giving up.
+export const MAX_IMAGE_ATTEMPTS = 4;
+
+/** Whole seconds left until `until` (a timestamp in ms), never below 0. */
+export function secondsLeft(until, now = Date.now()) {
+  return Math.max(0, Math.ceil((until - now) / 1000));
+}
 
 /** Portrait when the post only goes to Instagram, square otherwise. */
 export function defaultAspectRatio(platforms = []) {
@@ -47,7 +56,20 @@ export function describeImageError(err) {
     return { message: data.error || "This description breaks the brand guardrails.", reasons, stop: true, blocked: true };
   }
   if (status === 429) {
-    return { message: data.error || "The image service is busy. Wait a moment and try again.", reasons: [], stop: true, blocked: false };
+    // The free image service limits how often it makes images and says how
+    // long to wait: worth waiting for. Our own per-user limit isn't.
+    const wait = Number(data.retryAfterSeconds);
+    const retryAfterSeconds =
+      data.code === "PROVIDER_RATE_LIMITED" && Number.isFinite(wait) && wait > 0 && wait <= MAX_AUTO_WAIT_SECONDS
+        ? Math.ceil(wait)
+        : null;
+    return {
+      message: data.error || "The image service is busy. Wait a moment and try again.",
+      reasons: [],
+      stop: true,
+      blocked: false,
+      retryAfterSeconds,
+    };
   }
   if (status === 400 || status === 403) {
     return { message: data.error || "This image can't be made.", reasons: [], stop: true, blocked: false };

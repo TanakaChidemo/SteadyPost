@@ -38,6 +38,32 @@ function GuardrailIssue({ issue }) {
 }
 
 /**
+ * The AI-made images on a post and the description each came from, with
+ * whether that description still passes the guardrails (F18). Nothing when the
+ * post has no AI images.
+ */
+export function GeneratedImagesCheck({ images }) {
+  if (!images?.checked) return null;
+  return (
+    <div className="p-2 rounded bg-surface/60 border border-line text-[11px] space-y-1">
+      <span className="text-[10px] uppercase font-bold text-muted block">AI images</span>
+      {images.items.map((img) => (
+        <div key={img.id || img.mediaIndex} className="flex items-start gap-1.5 min-w-0">
+          <span className={img.passed ? "text-emerald-700 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}>
+            {img.passed ? "✓" : "✗"}
+          </span>
+          <span className="min-w-0 break-words text-fg">
+            <span className="font-semibold">Image {img.mediaIndex + 1}</span>
+            <span className="text-muted"> made from: </span>
+            &ldquo;{img.prompt}&rdquo;
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
  * A brand guardrails report (F09): score, the three checks, and each flagged
  * item. Shared by the AI modal and the Publishing Pipeline.
  */
@@ -128,23 +154,7 @@ export function GuardrailsAuditCard({ report, onReaudit, loading }) {
         </div>
       </div>
 
-      {report.images?.checked > 0 && (
-        <div className="p-2 rounded bg-surface/60 border border-line text-[11px] space-y-1">
-          <span className="text-[10px] uppercase font-bold text-muted block">AI images</span>
-          {report.images.items.map((img) => (
-            <div key={img.id || img.mediaIndex} className="flex items-start gap-1.5 min-w-0">
-              <span className={img.passed ? "text-emerald-700 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}>
-                {img.passed ? "✓" : "✗"}
-              </span>
-              <span className="min-w-0 break-words text-fg">
-                <span className="font-semibold">Image {img.mediaIndex + 1}</span>
-                <span className="text-muted"> made from: </span>
-                &ldquo;{img.prompt}&rdquo;
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
+      <GeneratedImagesCheck images={report.images} />
 
       {report.evaluatedAt && (
         <div className="text-[10px] text-subtle">Checked {new Date(report.evaluatedAt).toLocaleString()}</div>

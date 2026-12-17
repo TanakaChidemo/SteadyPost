@@ -5,6 +5,20 @@ const DEFAULT_MODEL = "flux";
 const DEFAULT_TIMEOUT_MS = 60000;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 
+/** Seconds to wait from a rate-limit answer: the Retry-After header or "Retry after 26s" in the body. */
+async function retryAfterFrom(response) {
+  const header = Number(response.headers.get("retry-after"));
+  if (Number.isFinite(header) && header > 0) return Math.ceil(header);
+  try {
+    const text = typeof response.text === "function" ? await response.text() : "";
+    const match = /retry after (\d+)\s*s/i.exec(text);
+    if (match) return Number(match[1]);
+  } catch {
+    // No body to read.
+  }
+  return null;
+}
+
 /**
  * Pollinations.ai (F18 default): free, no signup or key. Anonymous calls are
  * rate-limited and carry a watermark; a token from a free account
@@ -64,11 +78,16 @@ class PollinationsImageProvider extends BaseImageProvider {
       );
     }
 
-    if (response.status === 429) {
-      throw new ImageProviderError("The free image service is busy. Wait a few seconds and try again.", {
-        status: 429,
-        code: "PROVIDER_RATE_LIMITED",
-      });
+    // Anonymous use is limited (in Dec 2026: one image every 45 seconds per
+    // network). Pollinations answers 402 FREE_LIMIT or 429, saying how long to wait.
+    if (response.status === 429 || response.status === 402) {
+      const retryAfterSeconds = await retryAfterFrom(response);
+      throw new ImageProviderError(
+        retryAfterSeconds
+          ? `The free image service makes one image at a time. The next one can start in ${retryAfterSeconds} seconds.`
+          : "The free image service is busy. Wait a few seconds and try again.",
+        { status: 429, code: "PROVIDER_RATE_LIMITED", retryAfterSeconds }
+      );
     }
     if (!response.ok) {
       this.logger.warn({ status: response.status }, "Pollinations returned an error");
@@ -99,3 +118,4 @@ class PollinationsImageProvider extends BaseImageProvider {
 }
 
 module.exports = PollinationsImageProvider;
+module.exports.retryAfterFrom = retryAfterFrom;

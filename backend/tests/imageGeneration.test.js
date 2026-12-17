@@ -42,12 +42,14 @@ class FakeImageProvider extends BaseImageProvider {
   }
 }
 
-function fakeResponse({ status = 200, contentType = "image/jpeg", body = PNG_BYTES } = {}) {
+function fakeResponse({ status = 200, contentType = "image/jpeg", body = PNG_BYTES, headers = {} } = {}) {
+  const all = { "content-type": contentType, ...headers };
   return {
     ok: status >= 200 && status < 300,
     status,
-    headers: { get: (name) => (name.toLowerCase() === "content-type" ? contentType : null) },
+    headers: { get: (name) => all[name.toLowerCase()] ?? null },
     arrayBuffer: async () => body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength),
+    text: async () => body.toString("utf8"),
   };
 }
 
@@ -129,6 +131,30 @@ describe("F18 (#09) In-composer AI image generation", () => {
         status: 429,
         code: "PROVIDER_RATE_LIMITED",
       });
+    });
+
+    it("reads the wait from Pollinations' 402 FREE_LIMIT answer", async () => {
+      const body = Buffer.from(
+        JSON.stringify({
+          status: 402,
+          error: { code: "FREE_LIMIT", message: "Free limit reached: 1 image every 45 seconds per network. Retry after 26s, or get unlimited images with a Pollinations API key" },
+        })
+      );
+      const provider = new PollinationsImageProvider({
+        fetchImpl: async () => fakeResponse({ status: 402, contentType: "application/json", body }),
+      });
+      await expect(provider.generateImage({ prompt: "abc" })).rejects.toMatchObject({
+        status: 429,
+        code: "PROVIDER_RATE_LIMITED",
+        retryAfterSeconds: 26,
+      });
+    });
+
+    it("prefers a Retry-After header", async () => {
+      const provider = new PollinationsImageProvider({
+        fetchImpl: async () => fakeResponse({ status: 429, headers: { "retry-after": "12" }, body: Buffer.from("") }),
+      });
+      await expect(provider.generateImage({ prompt: "abc" })).rejects.toMatchObject({ retryAfterSeconds: 12 });
     });
 
     it("rejects an answer that isn't an image", async () => {
@@ -318,10 +344,12 @@ describe("F18 (#09) In-composer AI image generation", () => {
 
     it("passes a provider failure on with its status", async () => {
       const { ImageProviderError } = require("../src/services/images/BaseImageProvider");
-      fake.failWith = new ImageProviderError("busy", { status: 429, code: "PROVIDER_RATE_LIMITED" });
+      fake.failWith = new ImageProviderError("busy", { status: 429, code: "PROVIDER_RATE_LIMITED", retryAfterSeconds: 30 });
       const res = await request(app).post("/api/v1/ai/images/generate").set(auth(editorA)).send({ prompt: "bread" });
       expect(res.status).toBe(429);
       expect(res.body.code).toBe("PROVIDER_RATE_LIMITED");
+      expect(res.body.retryAfterSeconds).toBe(30);
+      expect(res.headers["retry-after"]).toBe("30");
     });
 
     it("doesn't let viewers generate images", async () => {
