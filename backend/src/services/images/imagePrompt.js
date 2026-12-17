@@ -51,6 +51,12 @@ function leadSentences(text, max = 220) {
   return out.replace(/[.!?,;:\s]+$/, "");
 }
 
+/** "Cakes and pastries" -> "cakes and pastries", but leaves "BBQ" or "iPhone" alone. */
+function lowerFirst(text) {
+  if (!text || /^[A-Z]{2}/.test(text) || /^[a-z]/.test(text)) return text;
+  return text[0].toLowerCase() + text.slice(1);
+}
+
 /**
  * A starting prompt for the composer's image panel, from the post's caption and
  * the business profile. The user can edit it before generating.
@@ -66,7 +72,7 @@ function suggestImagePrompt({ caption = "", businessType = "", offer = "" } = {}
     if (business) parts.push(`Setting: a ${business.toLowerCase()}.`);
   } else if (business || what) {
     parts.push(
-      [business ? `A ${business.toLowerCase()}` : "A small business", what ? `showing ${leadSentences(cleanCaption(what), 120)}` : ""]
+      [business ? `A ${business.toLowerCase()}` : "A small business", what ? `showing ${lowerFirst(leadSentences(cleanCaption(what), 120))}` : ""]
         .filter(Boolean)
         .join(" ") + "."
     );

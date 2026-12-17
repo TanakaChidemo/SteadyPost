@@ -68,9 +68,10 @@ describe("F18 (#09) In-composer AI image generation", () => {
 
     it("falls back to the business profile when there's no caption, and to nothing at all", () => {
       expect(suggestImagePrompt({ businessType: "Bakery", offer: "Handmade breads" })).toMatch(
-        /^A bakery showing Handmade breads\./
+        /^A bakery showing handmade breads\./
       );
       expect(suggestImagePrompt({})).toBe("");
+      expect(suggestImagePrompt({ businessType: "Diner", offer: "BBQ ribs" })).toMatch(/^A diner showing BBQ ribs\./);
     });
 
     it("keeps only the first sentences of a long caption", () => {

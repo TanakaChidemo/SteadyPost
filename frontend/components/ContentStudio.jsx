@@ -1359,32 +1359,8 @@ export function ContentStudio() {
             <div>
               <div className="flex items-center justify-between gap-2 mb-1.5">
                 <label className="block text-xs font-medium text-muted">Photos or Videos</label>
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] text-subtle">{mediaUrls.length}/{MAX_MEDIA} attached</span>
-                  {canUseAi && !showImagePanel && (
-                    <button
-                      type="button"
-                      onClick={() => setShowImagePanel(true)}
-                      className="flex items-center gap-1 px-2 py-1 rounded-md bg-indigo-500/15 border border-indigo-500/30 text-accent-fg hover:border-indigo-400 text-[11px] font-semibold transition"
-                    >
-                      <SparklesIcon className="w-3 h-3" />
-                      Create with AI
-                    </button>
-                  )}
-                </div>
+                <span className="text-[10px] text-subtle">{mediaUrls.length}/{MAX_MEDIA} attached</span>
               </div>
-
-              {showImagePanel && canUseAi && (
-                <AiImagePanel
-                  caption={body}
-                  platforms={selectedPlatforms}
-                  mediaUrls={mediaUrls}
-                  maxMedia={MAX_MEDIA}
-                  onAttach={(url) => setMediaUrls((prev) => (prev.length < MAX_MEDIA && !prev.includes(url) ? [...prev, url] : prev))}
-                  onClose={() => setShowImagePanel(false)}
-                  addToast={addToast}
-                />
-              )}
 
               {mediaUrls.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2 mb-2">
@@ -1427,6 +1403,30 @@ export function ContentStudio() {
                 </label>
               ) : (
                 <p className="text-[10px] text-subtle text-center py-1">Maximum of {MAX_MEDIA} files reached</p>
+              )}
+
+              {/* F18: AI images, just under the upload box. */}
+              {canUseAi && !showImagePanel && (
+                <button
+                  type="button"
+                  onClick={() => setShowImagePanel(true)}
+                  className="mt-2 w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-md bg-indigo-500/15 border border-indigo-500/30 text-accent-fg hover:border-indigo-400 text-xs font-semibold transition"
+                >
+                  <SparklesIcon className="w-3.5 h-3.5" />
+                  Create images with AI
+                </button>
+              )}
+
+              {showImagePanel && canUseAi && (
+                <AiImagePanel
+                  caption={body}
+                  platforms={selectedPlatforms}
+                  mediaUrls={mediaUrls}
+                  maxMedia={MAX_MEDIA}
+                  onAttach={(url) => setMediaUrls((prev) => (prev.length < MAX_MEDIA && !prev.includes(url) ? [...prev, url] : prev))}
+                  onClose={() => setShowImagePanel(false)}
+                  addToast={addToast}
+                />
               )}
             </div>
 

@@ -161,14 +161,14 @@ export function AiImagePanel({ caption, platforms, mediaUrls, maxMedia, onAttach
 
   return (
     <section
-      aria-label="Create an image with AI"
-      className="mb-2 p-3 sm:p-4 rounded-xl bg-surface border border-line space-y-3"
+      aria-label="Create images with AI"
+      className="mt-2 p-3 sm:p-4 rounded-xl bg-surface border border-line space-y-3"
     >
       <div className="flex items-start justify-between gap-3">
         <div>
           <h3 className="flex items-center gap-1.5 text-sm font-semibold text-fg">
             <SparklesIcon className="w-4 h-4 text-accent-fg" />
-            Create an image with AI
+            Create images with AI
           </h3>
           <p className="text-[11px] text-muted mt-0.5">
             Describe the picture, then pick the one you like. Brand guardrails check the description first.
