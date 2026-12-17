@@ -90,7 +90,17 @@ class PollinationsImageProvider extends BaseImageProvider {
       );
     }
 
+    // A key limited to Quest pollen is refused with QUEST_POLLEN_* once that
+    // balance can't pay for the image: that's running out of credit, not a bad key.
     if (response.status === 401 || response.status === 403) {
+      const text = await errorText(response);
+      if (/QUEST_POLLEN/i.test(text)) {
+        this.logger.warn({ status: response.status }, "Pollinations key's Quest pollen can't pay for the image");
+        throw new ImageProviderError(
+          "The image service account has run out of credit. Ask whoever runs SteadyPost to top it up.",
+          { status: 502, code: "PROVIDER_NO_CREDIT" }
+        );
+      }
       this.logger.warn({ status: response.status }, "Pollinations refused the API key");
       throw new ImageProviderError(
         "The image service didn't accept SteadyPost's key. Ask whoever runs SteadyPost to check POLLINATIONS_API_KEY.",

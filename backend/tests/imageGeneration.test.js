@@ -138,6 +138,12 @@ describe("F18 (#09) In-composer AI image generation", () => {
       await expect(provider.generateImage({ prompt: "abc" })).rejects.toMatchObject({ status: 502, code: "PROVIDER_AUTH" });
     });
 
+    it("treats a Quest-pollen refusal as running out of credit, not a bad key", async () => {
+      const body = Buffer.from(JSON.stringify({ status: 403, error: { code: "QUEST_POLLEN_ONLY", message: "Allow this key to use paid balance" } }));
+      const provider = new PollinationsImageProvider({ apiKey: "sk_test", fetchImpl: async () => fakeResponse({ status: 403, body }) });
+      await expect(provider.generateImage({ prompt: "abc" })).rejects.toMatchObject({ code: "PROVIDER_NO_CREDIT" });
+    });
+
     it("with a key, treats a 402 as the account being out of credit", async () => {
       const body = Buffer.from(JSON.stringify({ status: 402, error: { code: "INSUFFICIENT_BALANCE", message: "Not enough pollen" } }));
       const provider = new PollinationsImageProvider({ apiKey: "sk_test", fetchImpl: async () => fakeResponse({ status: 402, body }) });
