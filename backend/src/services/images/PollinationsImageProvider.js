@@ -1,39 +1,49 @@
 const { BaseImageProvider, ImageProviderError } = require("./BaseImageProvider");
 
-const DEFAULT_BASE_URL = "https://image.pollinations.ai";
+// Free, keyless service: one image every 45 seconds per network, watermarked.
+const DEFAULT_FREE_URL = "https://image.pollinations.ai";
+// Keyed service: needs a secret key (sk_...), charged to the account's pollen.
+const DEFAULT_KEYED_URL = "https://gen.pollinations.ai";
 const DEFAULT_MODEL = "flux";
 const DEFAULT_TIMEOUT_MS = 60000;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 
+/** The body of an error answer as text, or "" if there's none. */
+async function errorText(response) {
+  try {
+    return typeof response.text === "function" ? await response.text() : "";
+  } catch {
+    return "";
+  }
+}
+
 /** Seconds to wait from a rate-limit answer: the Retry-After header or "Retry after 26s" in the body. */
-async function retryAfterFrom(response) {
+function retryAfterFrom(response, text = "") {
   const header = Number(response.headers.get("retry-after"));
   if (Number.isFinite(header) && header > 0) return Math.ceil(header);
-  try {
-    const text = typeof response.text === "function" ? await response.text() : "";
-    const match = /retry after (\d+)\s*s/i.exec(text);
-    if (match) return Number(match[1]);
-  } catch {
-    // No body to read.
-  }
-  return null;
+  const match = /retry after (\d+)\s*s/i.exec(text || "");
+  return match ? Number(match[1]) : null;
 }
 
 /**
- * Pollinations.ai (F18 default): free, no signup or key. Anonymous calls are
- * rate-limited and carry a watermark; a token from a free account
- * (POLLINATIONS_API_KEY) raises the limit and drops the watermark.
+ * Pollinations.ai (F18 default). With no key it uses the free service
+ * (image.pollinations.ai): one image every 45 seconds per network, with a
+ * watermark. With a secret key (POLLINATIONS_API_KEY, sk_...) it uses
+ * gen.pollinations.ai/image, the chosen model, no watermark, charged to the
+ * account's pollen balance.
  */
 class PollinationsImageProvider extends BaseImageProvider {
   constructor({
-    baseUrl = process.env.POLLINATIONS_BASE_URL || DEFAULT_BASE_URL,
-    apiKey = process.env.POLLINATIONS_API_KEY || "",
+    baseUrl = process.env.POLLINATIONS_BASE_URL || DEFAULT_FREE_URL,
+    keyedBaseUrl = process.env.POLLINATIONS_GEN_URL || DEFAULT_KEYED_URL,
+    apiKey = (process.env.POLLINATIONS_API_KEY || "").trim(),
     model = process.env.POLLINATIONS_MODEL || DEFAULT_MODEL,
     timeoutMs = Number(process.env.POLLINATIONS_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS,
     fetchImpl = (...args) => fetch(...args),
   } = {}) {
     super("pollinations");
     this.baseUrl = baseUrl.replace(/\/+$/, "");
+    this.keyedBaseUrl = keyedBaseUrl.replace(/\/+$/, "");
     this.apiKey = apiKey;
     this.model = model;
     this.timeoutMs = timeoutMs;
@@ -43,7 +53,7 @@ class PollinationsImageProvider extends BaseImageProvider {
   describe() {
     return {
       provider: this.provider,
-      label: "Pollinations (FLUX)",
+      label: this.apiKey ? "Pollinations (FLUX)" : "Pollinations (free)",
       watermarked: !this.apiKey,
     };
   }
@@ -55,11 +65,13 @@ class PollinationsImageProvider extends BaseImageProvider {
       seed: String(seed),
       model: this.model,
       nologo: "true",
-      private: "true",
       safe: "true",
     });
     if (negativePrompt) params.set("negative_prompt", negativePrompt);
-    return `${this.baseUrl}/prompt/${encodeURIComponent(prompt)}?${params.toString()}`;
+    const path = encodeURIComponent(prompt);
+    if (this.apiKey) return `${this.keyedBaseUrl}/image/${path}?${params.toString()}`;
+    params.set("private", "true");
+    return `${this.baseUrl}/prompt/${path}?${params.toString()}`;
   }
 
   async generateImage({ prompt, negativePrompt = "", width = 1024, height = 1024, seed = 1 }) {
@@ -78,17 +90,35 @@ class PollinationsImageProvider extends BaseImageProvider {
       );
     }
 
-    // Anonymous use is limited (in Dec 2026: one image every 45 seconds per
-    // network). Pollinations answers 402 FREE_LIMIT or 429, saying how long to wait.
+    if (response.status === 401 || response.status === 403) {
+      this.logger.warn({ status: response.status }, "Pollinations refused the API key");
+      throw new ImageProviderError(
+        "The image service didn't accept SteadyPost's key. Ask whoever runs SteadyPost to check POLLINATIONS_API_KEY.",
+        { status: 502, code: "PROVIDER_AUTH" }
+      );
+    }
+
+    // Free use is limited (Dec 2026: one image every 45 seconds per network):
+    // Pollinations answers 402 FREE_LIMIT or 429 and says how long to wait.
+    // With a key, a 402 means the account's pollen has run out.
     if (response.status === 429 || response.status === 402) {
-      const retryAfterSeconds = await retryAfterFrom(response);
+      const text = await errorText(response);
+      if (response.status === 402 && this.apiKey && !/FREE_LIMIT/i.test(text)) {
+        this.logger.warn("Pollinations account is out of pollen");
+        throw new ImageProviderError(
+          "The image service account has run out of credit. Ask whoever runs SteadyPost to top it up.",
+          { status: 502, code: "PROVIDER_NO_CREDIT" }
+        );
+      }
+      const retryAfterSeconds = retryAfterFrom(response, text);
       throw new ImageProviderError(
         retryAfterSeconds
           ? `The free image service makes one image at a time. The next one can start in ${retryAfterSeconds} seconds.`
-          : "The free image service is busy. Wait a few seconds and try again.",
+          : "The image service is busy. Wait a few seconds and try again.",
         { status: 429, code: "PROVIDER_RATE_LIMITED", retryAfterSeconds }
       );
     }
+
     if (!response.ok) {
       this.logger.warn({ status: response.status }, "Pollinations returned an error");
       throw new ImageProviderError("The image service couldn't make this image. Try again.", {

@@ -111,22 +111,40 @@ describe("F18 (#09) In-composer AI image generation", () => {
       expect(parsed.searchParams.get("seed")).toBe("42");
       expect(parsed.searchParams.get("model")).toBe("flux");
       expect(parsed.searchParams.get("negative_prompt")).toBe("blurry");
+      expect(parsed.searchParams.get("private")).toBe("true");
       expect(init.headers.Authorization).toBeUndefined();
       expect(out.mimeType).toBe("image/jpeg");
       expect(Buffer.isBuffer(out.buffer)).toBe(true);
       expect(provider.describe().watermarked).toBe(true);
     });
 
-    it("sends the API key as a bearer token, and says there's no watermark", async () => {
+    it("with a key, uses gen.pollinations.ai/image and a bearer token, with no watermark", async () => {
       const fetchImpl = jest.fn().mockResolvedValue(fakeResponse());
       const provider = new PollinationsImageProvider({ fetchImpl, apiKey: "sk_test" });
-      await provider.generateImage({ prompt: "x y z" });
-      expect(fetchImpl.mock.calls[0][1].headers.Authorization).toBe("Bearer sk_test");
-      expect(provider.describe().watermarked).toBe(false);
+      await provider.generateImage({ prompt: "x y z", width: 1024, height: 1024, seed: 3 });
+      const [url, init] = fetchImpl.mock.calls[0];
+      const parsed = new URL(url);
+      expect(parsed.origin + parsed.pathname).toBe("https://gen.pollinations.ai/image/x%20y%20z");
+      expect(parsed.searchParams.get("model")).toBe("flux");
+      expect(parsed.searchParams.get("seed")).toBe("3");
+      expect(parsed.searchParams.has("key")).toBe(false);
+      expect(init.headers.Authorization).toBe("Bearer sk_test");
+      expect(provider.describe()).toMatchObject({ watermarked: false, label: "Pollinations (FLUX)" });
+    });
+
+    it("says so when the key is refused", async () => {
+      const provider = new PollinationsImageProvider({ apiKey: "sk_bad", fetchImpl: async () => fakeResponse({ status: 401, body: Buffer.from("{}") }) });
+      await expect(provider.generateImage({ prompt: "abc" })).rejects.toMatchObject({ status: 502, code: "PROVIDER_AUTH" });
+    });
+
+    it("with a key, treats a 402 as the account being out of credit", async () => {
+      const body = Buffer.from(JSON.stringify({ status: 402, error: { code: "INSUFFICIENT_BALANCE", message: "Not enough pollen" } }));
+      const provider = new PollinationsImageProvider({ apiKey: "sk_test", fetchImpl: async () => fakeResponse({ status: 402, body }) });
+      await expect(provider.generateImage({ prompt: "abc" })).rejects.toMatchObject({ status: 502, code: "PROVIDER_NO_CREDIT" });
     });
 
     it("turns a 429 into a rate-limit error", async () => {
-      const provider = new PollinationsImageProvider({ fetchImpl: async () => fakeResponse({ status: 429 }) });
+      const provider = new PollinationsImageProvider({ apiKey: "", fetchImpl: async () => fakeResponse({ status: 429 }) });
       await expect(provider.generateImage({ prompt: "abc" })).rejects.toMatchObject({
         status: 429,
         code: "PROVIDER_RATE_LIMITED",
@@ -141,6 +159,7 @@ describe("F18 (#09) In-composer AI image generation", () => {
         })
       );
       const provider = new PollinationsImageProvider({
+        apiKey: "",
         fetchImpl: async () => fakeResponse({ status: 402, contentType: "application/json", body }),
       });
       await expect(provider.generateImage({ prompt: "abc" })).rejects.toMatchObject({
@@ -152,6 +171,7 @@ describe("F18 (#09) In-composer AI image generation", () => {
 
     it("prefers a Retry-After header", async () => {
       const provider = new PollinationsImageProvider({
+        apiKey: "",
         fetchImpl: async () => fakeResponse({ status: 429, headers: { "retry-after": "12" }, body: Buffer.from("") }),
       });
       await expect(provider.generateImage({ prompt: "abc" })).rejects.toMatchObject({ retryAfterSeconds: 12 });
@@ -159,6 +179,7 @@ describe("F18 (#09) In-composer AI image generation", () => {
 
     it("rejects an answer that isn't an image", async () => {
       const provider = new PollinationsImageProvider({
+        apiKey: "",
         fetchImpl: async () => fakeResponse({ contentType: "text/html", body: Buffer.from("<html>") }),
       });
       await expect(provider.generateImage({ prompt: "abc" })).rejects.toMatchObject({ code: "PROVIDER_BAD_RESPONSE" });
@@ -166,7 +187,7 @@ describe("F18 (#09) In-composer AI image generation", () => {
 
     it("turns a network failure or timeout into a 504", async () => {
       const timeout = Object.assign(new Error("timed out"), { name: "TimeoutError" });
-      const provider = new PollinationsImageProvider({ fetchImpl: async () => { throw timeout; } });
+      const provider = new PollinationsImageProvider({ apiKey: "", fetchImpl: async () => { throw timeout; } });
       await expect(provider.generateImage({ prompt: "abc" })).rejects.toMatchObject({
         status: 504,
         code: "PROVIDER_TIMEOUT",
