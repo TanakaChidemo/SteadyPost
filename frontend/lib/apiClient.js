@@ -260,6 +260,13 @@ export const api = {
     suggestHashtags: (data) => apiClient.post("/ai/suggest-hashtags", data).then((r) => r.data),
     repurpose: (data) => apiClient.post("/ai/repurpose", data).then((r) => r.data),
     generateVariants: (data) => apiClient.post("/posts/generate-variants", data).then((r) => r.data),
+    // F18: AI images in the composer. One image per generate call; the free
+    // service can take a while, so it gets a longer timeout.
+    images: {
+      providers: () => apiClient.get("/ai/images/providers").then((r) => r.data),
+      suggestPrompt: (data) => apiClient.post("/ai/images/suggest-prompt", data).then((r) => r.data),
+      generate: (data) => apiClient.post("/ai/images/generate", data, { timeout: 90000 }).then((r) => r.data),
+    },
   },
   guardrails: {
     checkDraft: (data) => apiClient.post("/guardrails/check-draft", data).then((r) => r.data),

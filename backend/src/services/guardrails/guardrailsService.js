@@ -4,6 +4,7 @@ const { checkTone } = require("./toneMatcher");
 const { checkTrendSensitivity } = require("./sensitivityFilter");
 const { checkImageGuardrails } = require("./imageGuardrails");
 const businessProfileModel = require("../../models/businessProfile.model");
+const generatedImageModel = require("../../models/generatedImage.model");
 
 /**
  * Audits a draft post content against brand profile (tone match, banned claims, required disclosures).
@@ -13,7 +14,7 @@ async function auditDraft({
   content = "",
   channel = "instagram",
   hashtags = [],
-  mediaUrls: _mediaUrls = [],
+  mediaUrls = [],
   workspaceId = null,
   profile = null,
 } = {}) {
@@ -65,6 +66,25 @@ async function auditDraft({
     ...disclosuresCheck.missing.map((v) => ({ ...v, category: "missing_disclosures" })),
   ];
 
+  // 4. AI-generated images (F18): each one's prompt goes through the image
+  // guardrails again, against the profile as it is now.
+  const imagesCheck = await auditGeneratedImages({
+    mediaUrls,
+    workspaceId: workspaceId || effectiveProfile?.workspaceId || null,
+    bannedClaims,
+    bannedKeywords,
+  });
+  for (const image of imagesCheck.items) {
+    for (const v of image.violations) {
+      violations.push({
+        category: "image_guardrails",
+        mediaIndex: image.mediaIndex,
+        prompt: image.prompt,
+        message: `Image ${image.mediaIndex + 1}: ${v.message}`,
+      });
+    }
+  }
+
   if (!toneCheck.passed) {
     violations.push({
       category: "tone_mismatch",
@@ -80,6 +100,7 @@ async function auditDraft({
   let score = 100;
   score -= violations.filter((v) => v.category === "banned_claims").length * 35;
   score -= violations.filter((v) => v.category === "missing_disclosures").length * 20;
+  score -= violations.filter((v) => v.category === "image_guardrails").length * 35;
   if (!toneCheck.passed) {
     score -= Math.round((1 - (toneCheck.score ?? 0.5)) * 25);
   }
@@ -94,8 +115,40 @@ async function auditDraft({
     bannedClaims: bannedCheck,
     disclosures: disclosuresCheck,
     tone: toneCheck,
+    images: imagesCheck,
     violations,
     warnings,
+  };
+}
+
+/**
+ * Re-check the prompts of the AI-generated images among `mediaUrls` (F18).
+ * Uploaded photos aren't covered: there's no record of what they show.
+ */
+async function auditGeneratedImages({ mediaUrls = [], workspaceId = null, bannedClaims = [], bannedKeywords = [] } = {}) {
+  const records = await generatedImageModel.findForMediaUrls(workspaceId, mediaUrls);
+  const items = records.map((record) => {
+    const check = checkImageGuardrails({
+      prompt: record.prompt,
+      aspectRatio: record.aspectRatio,
+      workspaceBannedClaims: bannedClaims,
+      workspaceBannedKeywords: bannedKeywords,
+    });
+    return {
+      id: record.id,
+      mediaIndex: record.mediaIndex,
+      prompt: record.prompt,
+      provider: record.provider,
+      model: record.model,
+      createdAt: record.createdAt,
+      passed: check.passed,
+      violations: check.violations,
+    };
+  });
+  return {
+    checked: items.length,
+    passed: items.every((i) => i.passed),
+    items,
   };
 }
 
@@ -158,4 +211,5 @@ module.exports = {
   auditDraft,
   auditTrend,
   auditImagePrompt,
+  auditGeneratedImages,
 };

@@ -27,6 +27,7 @@ import { DraftFeedPanel } from "./DraftFeedPanel";
 import { PublishedPostPanel } from "./PublishedPostPanel";
 import { PipelinePostPreview } from "./PipelinePostPreview";
 import { GuardrailsAuditCard } from "./GuardrailsAuditCard";
+import { AiImagePanel } from "./AiImagePanel";
 import { CampaignPicker } from "./CampaignPicker";
 import { ScheduleButton } from "./ScheduleButton";
 import { PostListRow, RowBadge, SeeMore } from "./PostListRow";
@@ -34,6 +35,7 @@ import { PlatformIcon } from "./PlatformIcon";
 import { STATUS_LABELS } from "../lib/dashboard";
 import { hasPostContent, postSnippet, postThumb, postTime, postTitleFor, visibleItems } from "../lib/postList";
 import { isVideoUrl, normalizePlatformId, previewAccountFor, selectedOnPlatform } from "../lib/draftFeed";
+import { imageDataUrls } from "../lib/aiImages";
 
 const PLATFORMS = [
   { id: "instagram", label: "Instagram", icon: InstagramIcon, maxChars: 2200, color: "text-pink-600 dark:text-pink-400 border-pink-500/40 bg-pink-500/10" },
@@ -147,6 +149,7 @@ export function ContentStudio() {
   // Facebook" isn't a fine-grained enough choice.
   const [selectedAccountIds, setSelectedAccountIds] = useState([]);
   const [mediaUrls, setMediaUrls] = useState([]);
+  const [showImagePanel, setShowImagePanel] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [previewPlatform, setPreviewPlatform] = useState("instagram");
   // The destination the Draft Live Feed View shows, when its platform has several.
@@ -229,6 +232,7 @@ export function ContentStudio() {
         content: post.content?.body || "",
         channel: normalizePlatformId(post.channel),
         hashtags: post.content?.hashtags || [],
+        mediaUrls: imageDataUrls(post.content?.mediaUrls),
       });
       setRecheckedGuardrails((prev) => ({ ...prev, [post.id]: report }));
     } catch (err) {
@@ -247,6 +251,7 @@ export function ContentStudio() {
       const res = await api.guardrails.checkDraft({
         content: body,
         channel: previewPlatform,
+        mediaUrls: imageDataUrls(mediaUrls),
       });
       setGuardrailAudit(res);
       addToast(
@@ -1350,10 +1355,34 @@ export function ContentStudio() {
 
             {/* Media Attachment */}
             <div>
-              <div className="flex items-center justify-between mb-1.5">
+              <div className="flex items-center justify-between gap-2 mb-1.5">
                 <label className="block text-xs font-medium text-muted">Photos or Videos</label>
-                <span className="text-[10px] text-subtle">{mediaUrls.length}/{MAX_MEDIA} attached</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] text-subtle">{mediaUrls.length}/{MAX_MEDIA} attached</span>
+                  {canUseAi && !showImagePanel && (
+                    <button
+                      type="button"
+                      onClick={() => setShowImagePanel(true)}
+                      className="flex items-center gap-1 px-2 py-1 rounded-md bg-indigo-500/15 border border-indigo-500/30 text-accent-fg hover:border-indigo-400 text-[11px] font-semibold transition"
+                    >
+                      <SparklesIcon className="w-3 h-3" />
+                      Create with AI
+                    </button>
+                  )}
+                </div>
               </div>
+
+              {showImagePanel && canUseAi && (
+                <AiImagePanel
+                  caption={body}
+                  platforms={selectedPlatforms}
+                  mediaUrls={mediaUrls}
+                  maxMedia={MAX_MEDIA}
+                  onAttach={(url) => setMediaUrls((prev) => (prev.length < MAX_MEDIA && !prev.includes(url) ? [...prev, url] : prev))}
+                  onClose={() => setShowImagePanel(false)}
+                  addToast={addToast}
+                />
+              )}
 
               {mediaUrls.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2 mb-2">
