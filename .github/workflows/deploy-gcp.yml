@@ -107,6 +107,7 @@ jobs:
             META_APP_SECRET=${{ secrets.META_APP_SECRET }}
             META_LOGIN_CONFIG_ID=${{ secrets.META_LOGIN_CONFIG_ID }}
             REDIS_URL=${{ secrets.REDIS_URL }}
+            POLLINATIONS_API_KEY=${{ secrets.POLLINATIONS_API_KEY }}
 
       # 3. Frontend Service
       - name: Resolve Deterministic Cloud Run URLs
