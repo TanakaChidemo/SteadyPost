@@ -1,4 +1,5 @@
 const { getLlmAdapter, llmAdapterRegistry } = require("./llm/llmAdapterRegistry");
+const { llmModelRouter } = require("./llm/modelRouter");
 const { PLATFORM_SPECS, clampText, extractKeywords } = require("./contentAdaptation.service");
 const guardrailsService = require("./guardrails/guardrailsService");
 
@@ -272,6 +273,7 @@ async function generateCampaignPlan({
   businessProfile = null,
   workspaceId = null,
   llmProvider = undefined,
+  modelProvider = undefined,
 }) {
   const cleanGoal = String(goal || "").trim();
   if (!cleanGoal) {
@@ -310,6 +312,12 @@ async function generateCampaignPlan({
     (Array.isArray(businessProfile?.tone) && businessProfile.tone[0]) ||
     "professional";
 
+  const routing = await llmModelRouter.resolveModelSelection({
+    workspaceId,
+    modelProvider,
+    adapterProvider: llmProvider,
+  });
+
   const aiPayload = {
     goal: cleanGoal,
     name: String(name || "").trim() || undefined,
@@ -320,6 +328,9 @@ async function generateCampaignPlan({
     totalPosts: targetTotalPosts,
     tone: effectiveTone,
     notes: String(notes || "").trim() || undefined,
+    modelProvider: routing.modelProvider,
+    selectionMode: routing.selectionMode,
+    fallbackProviders: routing.fallbackProviders,
     businessProfile: businessProfile
       ? {
           businessType: businessProfile.businessType || "",
@@ -417,8 +428,13 @@ async function generateCampaignPlan({
                 ? aiResult.contentPillars.map((p) => String(p).trim()).filter(Boolean).slice(0, 6)
                 : [...new Set(normalizedPosts.map((p) => p.pillar))].slice(0, 4),
             posts: normalizedPosts,
-            provider: aiResult.provider || "ai",
+            provider: aiResult.provider || routing.modelProvider || "ai",
+            label: aiResult.label || llmModelRouter.getProviderLabel(aiResult.provider || routing.modelProvider),
             model: aiResult.model || "ai",
+            requestedProvider: aiResult.requestedProvider || routing.requestedProvider,
+            selectionMode: aiResult.selectionMode || routing.selectionMode,
+            fallbackUsed: Boolean(aiResult.fallbackUsed),
+            fallbackNotice: aiResult.fallbackNotice || null,
           };
         }
       }
@@ -428,17 +444,25 @@ async function generateCampaignPlan({
   }
 
   if (!planData) {
-    planData = buildFallbackCampaignPlan({
-      goal: cleanGoal,
-      name,
-      channels: targetChannels,
-      startDate: window.startDate,
-      endDate: window.endDate,
-      spanDays: window.spanDays,
-      totalPosts: targetTotalPosts,
-      tone: effectiveTone,
-      businessProfile,
-    });
+    const requestedLabel = llmModelRouter.getProviderLabel(routing.requestedProvider);
+    planData = {
+      ...buildFallbackCampaignPlan({
+        goal: cleanGoal,
+        name,
+        channels: targetChannels,
+        startDate: window.startDate,
+        endDate: window.endDate,
+        spanDays: window.spanDays,
+        totalPosts: targetTotalPosts,
+        tone: effectiveTone,
+        businessProfile,
+      }),
+      label: "Template Fallback",
+      requestedProvider: routing.requestedProvider,
+      selectionMode: routing.selectionMode,
+      fallbackUsed: true,
+      fallbackNotice: `${requestedLabel} was unavailable — using built-in campaign planner fallback.`,
+    };
   }
 
   // Run F09 brand guardrails audit on every planned post so issues surface immediately
@@ -471,7 +495,14 @@ async function generateCampaignPlan({
     contentPillars: planData.contentPillars,
     posts: auditedPosts,
     provider: planData.provider,
+    label: planData.label || llmModelRouter.getProviderLabel(planData.provider),
     model: planData.model,
+    requestedProvider: planData.requestedProvider || routing.requestedProvider,
+    selectionMode: planData.selectionMode || routing.selectionMode,
+    fallbackUsed: Boolean(planData.fallbackUsed),
+    fallbackNotice: planData.fallbackNotice || null,
+    nextProvider: routing.nextProvider,
+    nextProviderLabel: routing.nextProviderLabel,
     generatedAt: new Date().toISOString(),
   };
 }

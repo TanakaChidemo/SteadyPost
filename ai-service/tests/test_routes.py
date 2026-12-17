@@ -1,4 +1,7 @@
+from types import SimpleNamespace
+
 from app.main import create_app
+from app.services import llm_providers
 
 
 def test_health_endpoint():
@@ -8,6 +11,71 @@ def test_health_endpoint():
     assert res.status_code == 200
     data = res.get_json()
     assert data["status"] == "ok"
+
+
+def test_models_endpoint(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "sk-groq-live")
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "sk-gemini-live")
+
+    app = create_app()
+    client = app.test_client()
+    res = client.get("/generate/models")
+    assert res.status_code == 200
+    data = res.get_json()
+    assert data["order"] == ["groq", "openrouter", "gemini"]
+    by_id = {m["id"]: m for m in data["models"]}
+    assert by_id["groq"]["configured"] is True
+    assert by_id["openrouter"]["configured"] is False
+    assert by_id["gemini"]["configured"] is True
+
+
+def test_caption_rejects_invalid_model_provider():
+    app = create_app()
+    client = app.test_client()
+    res = client.post(
+        "/generate/caption",
+        json={"topic": "Coffee launch", "modelProvider": "nonexistent"},
+    )
+    assert res.status_code == 400
+    assert "Unsupported modelProvider" in res.get_json()["error"]
+
+
+def test_caption_manual_model_provider(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "sk-gemini-live")
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+
+    def fake_create_client(pid, timeout=None):
+        client = SimpleNamespace(
+            chat=SimpleNamespace(
+                completions=SimpleNamespace(
+                    create=lambda **kwargs: SimpleNamespace(
+                        choices=[
+                            SimpleNamespace(
+                                message=SimpleNamespace(content=f"Copy from {pid}")
+                            )
+                        ]
+                    )
+                )
+            )
+        )
+        return client, f"{pid}-test-model", llm_providers.get_provider_label(pid)
+
+    monkeypatch.setattr(llm_providers, "create_client", fake_create_client)
+
+    app = create_app()
+    client = app.test_client()
+    res = client.post(
+        "/generate/caption",
+        json={"topic": "Coffee launch", "platform": "instagram", "modelProvider": "gemini"},
+    )
+    assert res.status_code == 200
+    data = res.get_json()
+    assert data["provider"] == "gemini"
+    assert data["selectionMode"] == "manual"
+    assert data["fallbackUsed"] is False
+    assert len(data["candidates"]) == 1
 
 
 def test_variants_missing_idea():
@@ -29,7 +97,9 @@ def test_variants_oversized_idea():
     assert "exceeds limit" in data["error"]
 
 
-def test_variants_success():
+def test_variants_success(monkeypatch):
+    for key in ("GROQ_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY"):
+        monkeypatch.delenv(key, raising=False)
     app = create_app()
     client = app.test_client()
     res = client.post(
@@ -69,10 +139,9 @@ def test_campaign_plan_missing_goal():
 
 
 def test_campaign_plan_success_and_gbp_normalization(monkeypatch):
-    monkeypatch.setattr(
-        "app.services.content_generator._get_active_model_and_client",
-        lambda: (None, None, None),
-    )
+    for key in ("GROQ_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY"):
+        monkeypatch.delenv(key, raising=False)
+
     app = create_app()
     client = app.test_client()
     res = client.post(

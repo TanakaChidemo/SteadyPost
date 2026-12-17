@@ -7,6 +7,12 @@ import { useAppStore } from "../lib/store";
 import { api } from "../lib/apiClient";
 import { can } from "../lib/roles";
 import { SignInPrompt } from "./SignInPrompt";
+import {
+  DEFAULT_MODEL_LIST,
+  FailoverNoticeBanner,
+  ModelSelector,
+  ProviderBadge,
+} from "./ModelSelector";
 import { STATUS_LABELS } from "../lib/dashboard";
 import {
   buildCalendarDays,
@@ -194,6 +200,9 @@ export function CampaignPlanner() {
   const [postsPerWeek, setPostsPerWeek] = useState(5);
   const [tone, setTone] = useState("professional");
   const [notes, setNotes] = useState("");
+  const [selectedModelProvider, setSelectedModelProvider] = useState("auto");
+  const [availableModels, setAvailableModels] = useState(DEFAULT_MODEL_LIST);
+  const [nextProvider, setNextProvider] = useState("groq");
 
   // Generated preview state (preview-then-save flow)
   const [generating, setGenerating] = useState(false);
@@ -233,6 +242,17 @@ export function CampaignPlanner() {
       .then((bp) => {
         setBusinessProfile(bp);
         if (bp?.tone?.length) setTone(bp.tone[0]);
+      })
+      .catch(() => {});
+    api.ai
+      .getModels()
+      .then((status) => {
+        if (Array.isArray(status?.models) && status.models.length > 0) {
+          setAvailableModels(status.models);
+        }
+        if (status?.nextProvider) {
+          setNextProvider(status.nextProvider);
+        }
       })
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -331,8 +351,15 @@ export function CampaignPlanner() {
         tone,
         notes: notes.trim() || undefined,
         save: false,
+        modelProvider: selectedModelProvider,
       });
       setPreviewPlan(res.plan);
+      if (res.plan?.nextProvider) {
+        setNextProvider(res.plan.nextProvider);
+      }
+      if (res.plan?.fallbackUsed && res.plan?.fallbackNotice) {
+        addToast("info", res.plan.fallbackNotice);
+      }
       if (!campaignName.trim() && res.plan?.name) {
         setCampaignName(res.plan.name);
       }
@@ -1310,6 +1337,14 @@ export function CampaignPlanner() {
                   </div>
                 </div>
 
+                <ModelSelector
+                  compact
+                  value={selectedModelProvider}
+                  onChange={setSelectedModelProvider}
+                  models={availableModels}
+                  nextProvider={nextProvider}
+                />
+
                 <div className="flex items-center justify-end gap-2 pt-2 border-t border-line/80">
                   <button
                     type="submit"
@@ -1334,15 +1369,23 @@ export function CampaignPlanner() {
               {/* Preview Stage (Editable before committing drafts) */}
               {previewPlan && (
                 <div className="p-5 rounded-2xl bg-surface border border-indigo-500/40 space-y-5">
+                  <FailoverNoticeBanner
+                    notice={previewPlan.fallbackUsed ? previewPlan.fallbackNotice : null}
+                  />
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-line">
                     <div className="space-y-1.5 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="px-2 py-0.5 rounded bg-indigo-500/15 border border-indigo-500/40 text-[10px] font-semibold text-accent-fg">
                           Plan preview
                         </span>
+                        <ProviderBadge
+                          provider={previewPlan.provider}
+                          label={previewPlan.label}
+                          model={previewPlan.model}
+                        />
                         <span className="text-[11px] text-subtle">
                           {previewPlan.posts.length} posts · {formatShortDate(previewPlan.startDate)} –{" "}
-                          {formatShortDate(previewPlan.endDate)} · Written by {previewPlan.provider}
+                          {formatShortDate(previewPlan.endDate)}
                         </span>
                       </div>
                       <h3 className="text-base font-bold text-fg">

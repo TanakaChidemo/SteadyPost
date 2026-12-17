@@ -16,6 +16,13 @@ import {
 } from "./Icons";
 import { GuardrailsAuditCard } from "./GuardrailsAuditCard";
 import { aiStartPlatforms, connectedPlatformKeys } from "../lib/platforms";
+import {
+  DEFAULT_MODEL_LIST,
+  FailoverNoticeBanner,
+  ModelSelector,
+  ProviderBadge,
+  getProviderTheme,
+} from "./ModelSelector";
 
 // Supported omnichannel targets matching backend publishing adapters (#10 & #13)
 const AVAILABLE_CHANNELS = [
@@ -89,6 +96,11 @@ export function AIModal({ onInsert, initialContent, onDraftCreated, connectedPla
   const byConnected = (list) => [...list].sort((a, b) => Number(isConnected(b.id)) - Number(isConnected(a.id)));
   const [activeTab, setActiveTab] = useState("write"); // write | multi_model | repurpose | hashtags
 
+  // --- Shared LLM Model Selection State (round-robin default + manual override) ---
+  const [selectedModelProvider, setSelectedModelProvider] = useState("auto");
+  const [availableModels, setAvailableModels] = useState(DEFAULT_MODEL_LIST);
+  const [nextProvider, setNextProvider] = useState("groq");
+
   // --- Tab 1: Write Posts State ---
   const [writeIdea, setWriteIdea] = useState("");
   const [writeChannels, setWriteChannels] = useState(["instagram", "facebook"]);
@@ -96,6 +108,7 @@ export function AIModal({ onInsert, initialContent, onDraftCreated, connectedPla
   const [writeVariants, setWriteVariants] = useState([]);
   const [activeWriteChannel, setActiveWriteChannel] = useState("instagram");
   const [writeLoading, setWriteLoading] = useState(false);
+  const [writeFallbackNotice, setWriteFallbackNotice] = useState(null);
   const [savingVariantChannel, setSavingVariantChannel] = useState(null);
   const [savedVariants, setSavedVariants] = useState({});
   const [suggestingTagsChannel, setSuggestingTagsChannel] = useState(null);
@@ -108,8 +121,11 @@ export function AIModal({ onInsert, initialContent, onDraftCreated, connectedPla
   const [modelPlatform, setModelPlatform] = useState("instagram");
   const [modelTone, setModelTone] = useState("professional");
   const [candidates, setCandidates] = useState([]);
+  const [sessionContextKey, setSessionContextKey] = useState("");
   const [selectedCandidateIndex, setSelectedCandidateIndex] = useState(0);
   const [modelLoading, setModelLoading] = useState(false);
+  const [modelLoadingLabel, setModelLoadingLabel] = useState("");
+  const [modelFallbackNotice, setModelFallbackNotice] = useState(null);
   const [modelGuardrails, setModelGuardrails] = useState(null);
   const [savingCandidate, setSavingCandidate] = useState(false);
   const [savedCandidate, setSavedCandidate] = useState(false);
@@ -143,12 +159,15 @@ export function AIModal({ onInsert, initialContent, onDraftCreated, connectedPla
   const [repurposeVariants, setRepurposeVariants] = useState([]);
   const [activeRepurposeChannel, setActiveRepurposeChannel] = useState("instagram");
   const [repurposingLoading, setRepurposingLoading] = useState(false);
+  const [repurposeFallbackNotice, setRepurposeFallbackNotice] = useState(null);
   const [savingRepurposeVariantChannel, setSavingRepurposeVariantChannel] = useState(null);
   const [savedRepurposeVariants, setSavedRepurposeVariants] = useState({});
 
   // --- Tab 4: Hashtags State ---
   const [tagContent, setTagContent] = useState("");
   const [generatedTags, setGeneratedTags] = useState([]);
+  const [tagMeta, setTagMeta] = useState(null);
+  const [tagFallbackNotice, setTagFallbackNotice] = useState(null);
   const [tagLoading, setTagLoading] = useState(false);
 
   // Shared copy state
@@ -175,7 +194,7 @@ export function AIModal({ onInsert, initialContent, onDraftCreated, connectedPla
     }
   }, [isAiModalOpen, initialContent]);
 
-  // Load Business Profile tone default
+  // Load Business Profile tone default and available AI models
   useEffect(() => {
     if (isAiModalOpen) {
       api.businessProfile
@@ -192,8 +211,29 @@ export function AIModal({ onInsert, initialContent, onDraftCreated, connectedPla
           }
         })
         .catch(() => {});
+
+      api.ai
+        .getModels()
+        .then((status) => {
+          if (Array.isArray(status?.models) && status.models.length > 0) {
+            setAvailableModels(status.models);
+          }
+          if (status?.nextProvider) {
+            setNextProvider(status.nextProvider);
+          }
+        })
+        .catch(() => {});
     }
   }, [isAiModalOpen]);
+
+  function syncModelStatusFromResponse(res) {
+    if (res?.nextProvider) {
+      setNextProvider(res.nextProvider);
+    }
+    if (res?.fallbackUsed && res?.fallbackNotice) {
+      addToast("info", res.fallbackNotice);
+    }
+  }
 
   // Fetch top published posts when opening the repurpose tab
   useEffect(() => {
@@ -271,12 +311,16 @@ export function AIModal({ onInsert, initialContent, onDraftCreated, connectedPla
     }
     setWriteLoading(true);
     setSavedVariants({});
+    setWriteFallbackNotice(null);
     try {
       const res = await api.posts.generateVariants({
         idea: writeIdea,
         channels: writeChannels,
         tone: writeTone,
+        modelProvider: selectedModelProvider,
       });
+      syncModelStatusFromResponse(res);
+      setWriteFallbackNotice(res.fallbackUsed ? res.fallbackNotice : null);
       const variants = res.variants || [];
       setWriteVariants(variants);
       if (variants.length > 0) {
@@ -284,14 +328,15 @@ export function AIModal({ onInsert, initialContent, onDraftCreated, connectedPla
         const audits = await auditVariantsInParallel(variants);
         setWriteGuardrails(audits);
       }
+      const engineLabel = res.label || getProviderTheme(res.provider).name;
       addToast(
         "success",
         `Created posts for ${variants.length} ${
           variants.length === 1 ? "network" : "networks"
-        }!`
+        } with ${engineLabel}!`
       );
     } catch (err) {
-      addToast("error", err.message || "Failed to generate posts");
+      addToast("error", err.response?.data?.error || err.message || "Failed to generate posts");
     } finally {
       setWriteLoading(false);
     }
@@ -303,11 +348,15 @@ export function AIModal({ onInsert, initialContent, onDraftCreated, connectedPla
     }
     setRepurposingLoading(true);
     setSavedRepurposeVariants({});
+    setRepurposeFallbackNotice(null);
     try {
       const res = await api.posts.repurposePost(selectedTopPost.id, {
         targetChannels: repurposeChannels,
         tone: repurposeTone,
+        modelProvider: selectedModelProvider,
       });
+      syncModelStatusFromResponse(res);
+      setRepurposeFallbackNotice(res.fallbackUsed ? res.fallbackNotice : null);
       const variants = res.variants || [];
       setRepurposeVariants(variants);
       if (variants.length > 0) {
@@ -315,14 +364,15 @@ export function AIModal({ onInsert, initialContent, onDraftCreated, connectedPla
         const audits = await auditVariantsInParallel(variants);
         setRepurposeGuardrails(audits);
       }
+      const engineLabel = res.label || getProviderTheme(res.provider).name;
       addToast(
         "success",
         `Reused post for ${variants.length} ${
           variants.length === 1 ? "network" : "networks"
-        }!`
+        } with ${engineLabel}!`
       );
     } catch (err) {
-      addToast("error", err.message || "Failed to reuse post");
+      addToast("error", err.response?.data?.error || err.message || "Failed to reuse post");
     } finally {
       setRepurposingLoading(false);
     }
@@ -333,16 +383,21 @@ export function AIModal({ onInsert, initialContent, onDraftCreated, connectedPla
       return addToast("error", "Please enter draft text or keywords to analyze");
     }
     setTagLoading(true);
+    setTagFallbackNotice(null);
     try {
       const res = await api.ai.suggestHashtags({
         content: tagContent,
         platform: "instagram",
         maxTags: 10,
+        modelProvider: selectedModelProvider,
       });
+      syncModelStatusFromResponse(res);
+      setTagFallbackNotice(res.fallbackUsed ? res.fallbackNotice : null);
+      setTagMeta({ provider: res.provider, label: res.label, model: res.model });
       setGeneratedTags(res.hashtags || []);
       addToast("success", "Hashtags suggested!");
     } catch (err) {
-      addToast("error", err.message || "Hashtags generation failed");
+      addToast("error", err.response?.data?.error || err.message || "Hashtags generation failed");
     } finally {
       setTagLoading(false);
     }
@@ -356,7 +411,9 @@ export function AIModal({ onInsert, initialContent, onDraftCreated, connectedPla
         content: variant.content?.body || "",
         platform: variant.channel,
         maxTags: 5,
+        modelProvider: selectedModelProvider,
       });
+      syncModelStatusFromResponse(res);
       if (res.hashtags && res.hashtags.length > 0) {
         const tagsStr = res.hashtags.join(" ");
         const currentBody = variant.content?.body || "";
@@ -459,69 +516,104 @@ export function AIModal({ onInsert, initialContent, onDraftCreated, connectedPla
     }
   }
 
-  // --- Multi-Model AI Handlers ---
-  async function handleGenerateMultiModel() {
+  // --- Multi-Model AI Handlers (Single-Model Round-Robin + Session Comparison Strip) ---
+  function getNextComparisonProvider() {
+    const tried = new Set(candidates.map((c) => c.provider));
+    const configured = availableModels.filter((m) => m.configured !== false);
+    const pool = configured.length > 0 ? configured : availableModels;
+    const untried = pool.find((m) => !tried.has(m.id));
+    return untried ? untried.id : "auto";
+  }
+
+  async function handleGenerateMultiModel(overrideProvider = null) {
     if (!modelTopic.trim()) {
       return addToast("error", "Please enter a topic or copy to generate");
     }
+    const targetModelProvider =
+      typeof overrideProvider === "string" && overrideProvider
+        ? overrideProvider
+        : selectedModelProvider;
+    const expectedProviderId =
+      targetModelProvider === "auto" ? nextProvider : targetModelProvider;
+    const expectedTheme = getProviderTheme(expectedProviderId);
+
     setModelLoading(true);
+    setModelLoadingLabel(expectedTheme.name);
     setSavedCandidate(false);
+    setModelFallbackNotice(null);
+
     try {
       const res = await api.ai.generateCaption({
         topic: modelTopic,
         platform: modelPlatform,
         tone: modelTone,
+        modelProvider: targetModelProvider,
       });
 
-      const rawCandidates =
-        res.candidates && res.candidates.length > 0
-          ? res.candidates
-          : [
-              {
-                provider: "default",
-                label: "SteadyPost AI",
-                model: res.model || "standard",
-                caption: res.caption,
-                status: "success",
-                error: null,
-                guardrails: res.guardrails || null,
-              },
-            ];
+      syncModelStatusFromResponse(res);
+      setModelFallbackNotice(res.fallbackUsed ? res.fallbackNotice : null);
 
-      // Ensure every successful candidate has its own guardrails audit
-      const auditedCandidates = await Promise.all(
-        rawCandidates.map(async (cand) => {
-          if (cand.status === "success" && cand.caption && !cand.guardrails) {
-            try {
-              const audit = await api.guardrails.checkDraft({
-                content: cand.caption,
-                channel: modelPlatform,
-              });
-              return { ...cand, guardrails: audit };
-            } catch {
-              return { ...cand, guardrails: null };
-            }
-          }
-          return cand;
-        })
-      );
+      const primary =
+        Array.isArray(res.candidates) && res.candidates.length > 0
+          ? res.candidates[0]
+          : {
+              provider: res.provider || expectedProviderId || "default",
+              label: res.label || getProviderTheme(res.provider).name,
+              model: res.model || "standard",
+              caption: res.caption,
+              status: "success",
+              error: null,
+              guardrails: res.guardrails || null,
+            };
 
-      setCandidates(auditedCandidates);
+      let auditedEntry = {
+        ...primary,
+        label: primary.label || res.label || getProviderTheme(primary.provider).name,
+        guardrails: primary.guardrails || res.guardrails || null,
+        fallbackUsed: Boolean(res.fallbackUsed),
+        fallbackNotice: res.fallbackNotice || null,
+        selectionMode:
+          res.selectionMode || (targetModelProvider === "auto" ? "round_robin" : "manual"),
+        generatedAt: Date.now(),
+      };
 
-      const firstSuccess = auditedCandidates.findIndex(
-        (c) => c.status === "success" && c.caption
-      );
-      const chosenIdx = firstSuccess >= 0 ? firstSuccess : 0;
+      if (auditedEntry.status === "success" && auditedEntry.caption && !auditedEntry.guardrails) {
+        try {
+          const audit = await api.guardrails.checkDraft({
+            content: auditedEntry.caption,
+            channel: modelPlatform,
+          });
+          auditedEntry = { ...auditedEntry, guardrails: audit };
+        } catch {
+          // leave guardrails null if check fails
+        }
+      }
+
+      const contextKey = `${modelPlatform}::${modelTopic.trim()}`;
+      const isSameContext = sessionContextKey === contextKey;
+      const baseList = isSameContext ? candidates : [];
+      const existingIdx = baseList.findIndex((c) => c.provider === auditedEntry.provider);
+      let nextList;
+      let chosenIdx;
+      if (existingIdx >= 0) {
+        nextList = baseList.map((c, idx) => (idx === existingIdx ? auditedEntry : c));
+        chosenIdx = existingIdx;
+      } else {
+        nextList = [...baseList, auditedEntry];
+        chosenIdx = nextList.length - 1;
+      }
+
+      setSessionContextKey(contextKey);
+      setCandidates(nextList);
       setSelectedCandidateIndex(chosenIdx);
-      setModelGuardrails(auditedCandidates[chosenIdx]?.guardrails || null);
-      addToast(
-        "success",
-        `Evaluated copy across ${auditedCandidates.filter((c) => c.status === "success").length} models!`
-      );
+      setModelGuardrails(auditedEntry.guardrails || null);
+
+      addToast("success", `Generated caption with ${auditedEntry.label}!`);
     } catch (err) {
-      addToast("error", err.message || "Failed to generate multi-model captions");
+      addToast("error", err.response?.data?.error || err.message || "Failed to generate caption");
     } finally {
       setModelLoading(false);
+      setModelLoadingLabel("");
     }
   }
 
@@ -627,7 +719,7 @@ export function AIModal({ onInsert, initialContent, onDraftCreated, connectedPla
         </div>
 
         {/* Navigation Tabs */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-lg bg-canvas border border-line mb-6">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-lg bg-canvas border border-line mb-4">
           <button
             onClick={() => setActiveTab("write")}
             className={`py-2 px-3 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition ${
@@ -674,6 +766,16 @@ export function AIModal({ onInsert, initialContent, onDraftCreated, connectedPla
             <span># Hashtags</span>
           </button>
         </div>
+
+        {/* Shared LLM Model Selection (Round-Robin default + Manual Override across all tabs) */}
+        <ModelSelector
+          compact
+          value={selectedModelProvider}
+          onChange={setSelectedModelProvider}
+          models={availableModels}
+          nextProvider={nextProvider}
+          className="mb-5"
+        />
 
         {/* ========================================================= */}
         {/* TAB 1: WRITE POSTS                                        */}
@@ -781,6 +883,8 @@ export function AIModal({ onInsert, initialContent, onDraftCreated, connectedPla
             {/* Generated Channel Variants View */}
             {writeVariants.length > 0 && (
               <div className="mt-6 space-y-4 pt-4 border-t border-line">
+                <FailoverNoticeBanner notice={writeFallbackNotice} />
+
                 {/* Channel Switcher */}
                 <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-md bg-canvas border border-line">
                   {writeVariants.map((v) => {
@@ -815,11 +919,10 @@ export function AIModal({ onInsert, initialContent, onDraftCreated, connectedPla
                         <span className="text-xs font-bold text-fg capitalize flex items-center gap-1.5">
                           {currentWriteVariant.channel} Post
                         </span>
-                        {currentWriteVariant.provider === "template" && (
-                          <span className="text-[10px] px-2 py-0.5 rounded border font-medium bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30">
-                            Basic template
-                          </span>
-                        )}
+                        <ProviderBadge
+                          provider={currentWriteVariant.provider}
+                          model={currentWriteVariant.model}
+                        />
                       </div>
 
                       {/* Character Count shown only when close to limit */}
@@ -919,7 +1022,7 @@ export function AIModal({ onInsert, initialContent, onDraftCreated, connectedPla
         )}
 
         {/* ========================================================= */}
-        {/* TAB 2: MULTI-MODEL AI COMPARISON (GROQ, OPENROUTER, GEMINI)*/}
+        {/* TAB 2: MULTI-MODEL AI (SINGLE-MODEL ROUND-ROBIN + STRIP)  */}
         {/* ========================================================= */}
         {activeTab === "multi_model" && (
           <div className="space-y-5">
@@ -930,7 +1033,7 @@ export function AIModal({ onInsert, initialContent, onDraftCreated, connectedPla
                   What would you like to post about?
                 </label>
                 <span className="text-[11px] text-subtle">
-                  Compares Groq, OpenRouter and Gemini side by side
+                  Writes with one model at a time — rotate or compare on demand
                 </span>
               </div>
               <textarea
@@ -1000,72 +1103,82 @@ export function AIModal({ onInsert, initialContent, onDraftCreated, connectedPla
 
             {/* Generate Action Button */}
             <button
-              onClick={handleGenerateMultiModel}
+              onClick={() => handleGenerateMultiModel()}
               disabled={modelLoading}
               className="w-full py-3 rounded-md gradient-brand text-white text-xs font-bold hover:opacity-95 transition flex items-center justify-center gap-2 shadow-lg disabled:opacity-60"
             >
               {modelLoading ? (
                 <>
                   <SpinnerIcon className="w-4 h-4 animate-spin" />
-                  <span>Evaluating across 3 LLM models in parallel…</span>
+                  <span>Generating with {modelLoadingLabel || "AI"}…</span>
                 </>
               ) : (
                 <>
                   <SparklesIcon className="w-4 h-4" />
-                  <span>Write with all 3 models</span>
+                  <span>
+                    {selectedModelProvider === "auto"
+                      ? `Write Caption (Next: ${getProviderTheme(nextProvider).name})`
+                      : `Write Caption with ${getProviderTheme(selectedModelProvider).name}`}
+                  </span>
                 </>
               )}
             </button>
 
-            {/* Candidates Comparison Grid */}
+            <FailoverNoticeBanner notice={modelFallbackNotice} />
+
+            {/* Session Comparison Strip & Selected Output */}
             {candidates.length > 0 && (
               <div className="space-y-4 pt-2">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
                     <h3 className="text-sm font-semibold text-fg">
-                      Compare the versions and pick one
+                      Generated versions ({candidates.length})
                     </h3>
                     <p className="text-[11px] text-muted">
-                      Click any model card below to inspect and use its generated copy.
+                      Click any version below to compare, or try another model on demand.
                     </p>
                   </div>
-                  <span className="text-[11px] font-medium text-accent-fg">
-                    {candidates.filter((c) => c.status === "success").length} of {candidates.length} models ready
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleGenerateMultiModel(getNextComparisonProvider())}
+                      disabled={modelLoading}
+                      className="px-2.5 py-1.5 rounded-md bg-surface-2 hover:bg-line border border-line text-xs font-semibold text-accent-fg transition flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      <RefreshIcon className={`w-3.5 h-3.5 ${modelLoading ? "animate-spin" : ""}`} />
+                      <span>
+                        Try Next Model (
+                        {getProviderTheme(
+                          getNextComparisonProvider() === "auto"
+                            ? nextProvider
+                            : getNextComparisonProvider()
+                        ).name}
+                        )
+                      </span>
+                    </button>
+                    {candidates.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCandidates([]);
+                          setSelectedCandidateIndex(0);
+                          setModelFallbackNotice(null);
+                          setSessionContextKey("");
+                        }}
+                        className="px-2 py-1.5 rounded text-[11px] text-muted hover:text-fg transition"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
                 </div>
 
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+                {/* Compact Session Strip */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {candidates.map((cand, idx) => {
                     const isSelected = selectedCandidateIndex === idx;
                     const isSuccess = cand.status === "success" && cand.caption;
-                    const isUnconfigured = cand.status === "not_configured";
-
-                    const providerTheme = {
-                      groq: {
-                        badge: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30",
-                        accent: "border-emerald-500/40",
-                        icon: "⚡",
-                        name: "Groq",
-                      },
-                      openrouter: {
-                        badge: "bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30",
-                        accent: "border-purple-500/40",
-                        icon: "🌐",
-                        name: "OpenRouter",
-                      },
-                      gemini: {
-                        badge: "bg-sky-500/10 text-sky-700 dark:text-sky-400 border-sky-500/30",
-                        accent: "border-sky-500/40",
-                        icon: "✨",
-                        name: "Google Gemini",
-                      },
-                    }[cand.provider] || {
-                      badge: "bg-indigo-500/10 text-accent-fg border-indigo-500/30",
-                      accent: "border-indigo-500/40",
-                      icon: "🤖",
-                      name: cand.label || "AI Model",
-                    };
-
+                    const providerTheme = getProviderTheme(cand.provider, cand.label);
                     const charCount = cand.caption ? cand.caption.length : 0;
                     const wordCount = cand.caption
                       ? cand.caption.split(/\s+/).filter(Boolean).length
@@ -1073,44 +1186,42 @@ export function AIModal({ onInsert, initialContent, onDraftCreated, connectedPla
 
                     return (
                       <div
-                        key={idx}
+                        key={`${cand.provider}-${idx}`}
                         onClick={() => isSuccess && setSelectedCandidateIndex(idx)}
-                        className={`p-3.5 rounded-lg border transition cursor-pointer flex flex-col justify-between ${
+                        className={`p-3 rounded-lg border transition cursor-pointer flex flex-col justify-between ${
                           isSelected
                             ? "bg-canvas border-indigo-500 ring-1 ring-indigo-500/40"
                             : "bg-canvas/60 border-line hover:border-subtle"
                         } ${!isSuccess ? "opacity-60 cursor-not-allowed" : ""}`}
                       >
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between">
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-1">
                             <span
                               className={`px-2 py-0.5 rounded text-[11px] font-bold border flex items-center gap-1 ${providerTheme.badge}`}
                             >
                               <span>{providerTheme.icon}</span>
-                              <span>{providerTheme.name}</span>
+                              <span>{cand.label || providerTheme.name}</span>
                             </span>
                             {isSelected && (
                               <span className="text-[10px] text-accent-fg font-semibold bg-indigo-500/10 px-2 py-0.5 rounded border border-indigo-500/30">
-                                Selected
+                                Active
                               </span>
                             )}
                           </div>
 
                           {isSuccess ? (
-                            <p className="text-xs text-fg line-clamp-4 leading-relaxed font-sans">
+                            <p className="text-xs text-fg line-clamp-3 leading-relaxed font-sans">
                               {cand.caption}
                             </p>
                           ) : (
                             <p className="text-xs text-subtle italic">
-                              {isUnconfigured
-                                ? "API key not configured in .env"
-                                : cand.error || "Generation error"}
+                              {cand.error || "Generation error"}
                             </p>
                           )}
                         </div>
 
                         {isSuccess && (
-                          <div className="flex items-center justify-between text-[10px] text-subtle pt-3 border-t border-line mt-2">
+                          <div className="flex items-center justify-between text-[10px] text-subtle pt-2 border-t border-line mt-2">
                             <span>{wordCount} words</span>
                             <span>{charCount} chars</span>
                           </div>
@@ -1124,13 +1235,15 @@ export function AIModal({ onInsert, initialContent, onDraftCreated, connectedPla
                 {selectedCandidate && (
                   <div className="p-4 rounded-lg bg-canvas border border-line space-y-3.5 shadow-inner">
                     <div className="flex items-center justify-between border-b border-line/80 pb-2.5">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-xs font-bold text-fg capitalize flex items-center gap-1.5">
                           {selectedCandidate.label || selectedCandidate.provider} version
                         </span>
-                        <span className="text-[10px] text-muted font-mono">
-                          ({selectedCandidate.model || "standard"})
-                        </span>
+                        <ProviderBadge
+                          provider={selectedCandidate.provider}
+                          label={selectedCandidate.label}
+                          model={selectedCandidate.model}
+                        />
                       </div>
                       <span className="text-xs font-mono text-muted">
                         {selectedCandidate.caption?.length || 0} characters
@@ -1377,6 +1490,8 @@ export function AIModal({ onInsert, initialContent, onDraftCreated, connectedPla
             {/* Repurposed Variants Preview */}
             {repurposeVariants.length > 0 && (
               <div className="mt-4 space-y-4 pt-4 border-t border-line">
+                <FailoverNoticeBanner notice={repurposeFallbackNotice} />
+
                 <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-md bg-canvas border border-line">
                   {repurposeVariants.map((v) => {
                     const spec = AVAILABLE_CHANNELS.find((c) => c.id === v.channel);
@@ -1409,11 +1524,10 @@ export function AIModal({ onInsert, initialContent, onDraftCreated, connectedPla
                         <span className="text-xs font-bold text-fg capitalize flex items-center gap-1.5">
                           {currentRepurposeVariant.channel} post
                         </span>
-                        {currentRepurposeVariant.provider === "template" && (
-                          <span className="text-[10px] px-2 py-0.5 rounded border font-medium bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30">
-                            Basic template
-                          </span>
-                        )}
+                        <ProviderBadge
+                          provider={currentRepurposeVariant.provider}
+                          model={currentRepurposeVariant.model}
+                        />
                       </div>
 
                       {currentRepurposeVariant.charCount >
@@ -1540,10 +1654,21 @@ export function AIModal({ onInsert, initialContent, onDraftCreated, connectedPla
               <span>{tagLoading ? "Finding hashtags…" : "Find hashtags"}</span>
             </button>
 
+            <FailoverNoticeBanner notice={tagFallbackNotice} />
+
             {generatedTags.length > 0 && (
               <div className="p-4 rounded-md bg-canvas border border-indigo-500/40 space-y-3">
-                <div className="flex items-center justify-between text-xs text-accent-fg font-semibold">
-                  <span>Suggested Hashtags ({generatedTags.length})</span>
+                <div className="flex items-center justify-between gap-2 text-xs text-accent-fg font-semibold flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <span>Suggested Hashtags ({generatedTags.length})</span>
+                    {tagMeta?.provider && (
+                      <ProviderBadge
+                        provider={tagMeta.provider}
+                        label={tagMeta.label}
+                        model={tagMeta.model}
+                      />
+                    )}
+                  </div>
                   <button
                     onClick={() => applyToEditor(`\n\n${generatedTags.join(" ")}`)}
                     className="px-3 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-medium transition"

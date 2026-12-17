@@ -2,6 +2,7 @@ const businessProfileModel = require("../models/businessProfile.model");
 const guardrailsService = require("../services/guardrails/guardrailsService");
 const contentAdaptationService = require("../services/contentAdaptation.service");
 const { getLlmAdapter, llmAdapterRegistry } = require("../services/llm/llmAdapterRegistry");
+const { llmModelRouter } = require("../services/llm/modelRouter");
 
 function checkProvider(provider, res) {
   if (provider && !llmAdapterRegistry.has(provider)) {
@@ -11,6 +12,16 @@ function checkProvider(provider, res) {
     return false;
   }
   return true;
+}
+
+function checkModelProvider(modelProvider, res) {
+  try {
+    llmModelRouter.normalizeModelProvider(modelProvider);
+    return true;
+  } catch (err) {
+    res.status(err.status || 400).json({ error: err.message });
+    return false;
+  }
 }
 
 const PLATFORM_STYLES = {
@@ -40,10 +51,18 @@ const PLATFORM_STYLES = {
   },
 };
 
+async function getModels(req, res) {
+  const status = await llmModelRouter.getModelStatus({
+    workspaceId: req.workspaceId,
+  });
+  return res.json(status);
+}
+
 async function generateCaption(req, res) {
-  const { topic, platform = "instagram", tone, provider } = req.body;
+  const { topic, platform = "instagram", tone, provider, modelProvider } = req.body;
   if (!topic) return res.status(400).json({ error: "topic is required" });
   if (!checkProvider(provider, res)) return;
+  if (!checkModelProvider(modelProvider, res)) return;
 
   let effectiveTone = tone;
   let profile = null;
@@ -66,6 +85,12 @@ async function generateCaption(req, res) {
 
   if (!effectiveTone) effectiveTone = "casual";
 
+  const routing = await llmModelRouter.resolveModelSelection({
+    workspaceId: req.workspaceId,
+    modelProvider,
+    adapterProvider: provider,
+  });
+
   const llmAdapter = getLlmAdapter(provider);
   const aiResult = await llmAdapter.generateCaption({
     ...req.body,
@@ -73,6 +98,9 @@ async function generateCaption(req, res) {
     businessProfile: profileContext,
     workspaceId: req.workspaceId,
     userId: req.user.id,
+    modelProvider: routing.modelProvider,
+    selectionMode: routing.selectionMode,
+    fallbackProviders: routing.fallbackProviders,
   });
 
   const style = PLATFORM_STYLES[platform] || PLATFORM_STYLES.instagram;
@@ -114,6 +142,14 @@ async function generateCaption(req, res) {
 
     return res.json({
       ...aiResult,
+      provider: aiResult.provider || routing.modelProvider,
+      label: aiResult.label || llmModelRouter.getProviderLabel(aiResult.provider || routing.modelProvider),
+      requestedProvider: aiResult.requestedProvider || routing.requestedProvider,
+      selectionMode: aiResult.selectionMode || routing.selectionMode,
+      fallbackUsed: Boolean(aiResult.fallbackUsed),
+      fallbackNotice: aiResult.fallbackNotice || null,
+      nextProvider: routing.nextProvider,
+      nextProviderLabel: routing.nextProviderLabel,
       guardrails,
       ...(Array.isArray(auditedCandidates) ? { candidates: auditedCandidates } : {}),
     });
@@ -126,11 +162,22 @@ async function generateCaption(req, res) {
     profile,
   });
 
+  const requestedLabel = llmModelRouter.getProviderLabel(routing.requestedProvider);
+  const fallbackNotice = `${requestedLabel} was unavailable — using built-in template fallback.`;
+
   return res.json({
     platform,
     caption: localCaption,
+    provider: "local",
+    label: "SteadyPost Fallback Engine",
     model: "steadypost-ai-engine-v2",
     tone: effectiveTone,
+    requestedProvider: routing.requestedProvider,
+    selectionMode: routing.selectionMode,
+    fallbackUsed: true,
+    fallbackNotice,
+    nextProvider: routing.nextProvider,
+    nextProviderLabel: routing.nextProviderLabel,
     guardrails,
     candidates: [
       {
@@ -147,16 +194,38 @@ async function generateCaption(req, res) {
 }
 
 async function suggestHashtags(req, res) {
-  const { content = "", platform = "instagram", maxTags = 8, provider } = req.body;
+  const { content = "", platform = "instagram", maxTags = 8, provider, modelProvider } = req.body;
   if (!content) return res.status(400).json({ error: "content is required" });
   if (!checkProvider(provider, res)) return;
+  if (!checkModelProvider(modelProvider, res)) return;
+
+  const routing = await llmModelRouter.resolveModelSelection({
+    workspaceId: req.workspaceId,
+    modelProvider,
+    adapterProvider: provider,
+  });
 
   const aiResult = await getLlmAdapter(provider).suggestHashtags({
     ...req.body,
     userId: req.user.id,
+    modelProvider: routing.modelProvider,
+    selectionMode: routing.selectionMode,
+    fallbackProviders: routing.fallbackProviders,
   });
 
-  if (aiResult) return res.json(aiResult);
+  if (aiResult) {
+    return res.json({
+      ...aiResult,
+      provider: aiResult.provider || routing.modelProvider,
+      label: aiResult.label || llmModelRouter.getProviderLabel(aiResult.provider || routing.modelProvider),
+      requestedProvider: aiResult.requestedProvider || routing.requestedProvider,
+      selectionMode: aiResult.selectionMode || routing.selectionMode,
+      fallbackUsed: Boolean(aiResult.fallbackUsed),
+      fallbackNotice: aiResult.fallbackNotice || null,
+      nextProvider: routing.nextProvider,
+      nextProviderLabel: routing.nextProviderLabel,
+    });
+  }
 
   const words = content
     .toLowerCase()
@@ -168,26 +237,46 @@ async function suggestHashtags(req, res) {
   const derivedTags = words.slice(0, 4).map((w) => `#${w.charAt(0).toUpperCase() + w.slice(1)}`);
   const combined = Array.from(new Set([...derivedTags, ...defaultTags])).slice(0, Number(maxTags) || 8);
 
+  const requestedLabel = llmModelRouter.getProviderLabel(routing.requestedProvider);
   return res.json({
     platform,
     hashtags: combined,
+    provider: "local",
+    label: "SteadyPost Fallback Engine",
     model: "steadypost-ai-engine-v2",
+    requestedProvider: routing.requestedProvider,
+    selectionMode: routing.selectionMode,
+    fallbackUsed: true,
+    fallbackNotice: `${requestedLabel} was unavailable — using built-in hashtag generator.`,
+    nextProvider: routing.nextProvider,
+    nextProviderLabel: routing.nextProviderLabel,
   });
 }
 
 async function repurposeContent(req, res) {
-  const { content, sourcePlatform = "twitter", targetPlatforms = [], provider } = req.body;
+  const { content, sourcePlatform = "twitter", targetPlatforms = [], provider, modelProvider } = req.body;
   if (!content || !targetPlatforms || targetPlatforms.length === 0) {
     return res.status(400).json({ error: "content and targetPlatforms are required" });
   }
   if (!checkProvider(provider, res)) return;
+  if (!checkModelProvider(modelProvider, res)) return;
+
+  const routing = await llmModelRouter.resolveModelSelection({
+    workspaceId: req.workspaceId,
+    modelProvider,
+    adapterProvider: provider,
+  });
 
   const aiResult = await getLlmAdapter(provider).repurposeContent({
     ...req.body,
     userId: req.user.id,
+    modelProvider: routing.modelProvider,
+    selectionMode: routing.selectionMode,
+    fallbackProviders: routing.fallbackProviders,
   });
 
   let activeRepurposed = aiResult?.repurposed;
+  const usedLocalFallback = !activeRepurposed;
   if (!activeRepurposed) {
     activeRepurposed = {};
     targetPlatforms.forEach((target) => {
@@ -224,19 +313,42 @@ async function repurposeContent(req, res) {
   );
   const guardrails = Object.fromEntries(entries);
 
+  const requestedLabel = llmModelRouter.getProviderLabel(routing.requestedProvider);
+  const activeProvider = usedLocalFallback ? "local" : aiResult.provider || routing.modelProvider;
+
   return res.json({
     sourcePlatform,
     repurposed: activeRepurposed,
     guardrails,
+    provider: activeProvider,
+    label: usedLocalFallback
+      ? "SteadyPost Fallback Engine"
+      : aiResult.label || llmModelRouter.getProviderLabel(activeProvider),
     model: aiResult?.model || "steadypost-ai-engine-v2",
+    requestedProvider: aiResult?.requestedProvider || routing.requestedProvider,
+    selectionMode: aiResult?.selectionMode || routing.selectionMode,
+    fallbackUsed: usedLocalFallback ? true : Boolean(aiResult?.fallbackUsed),
+    fallbackNotice: usedLocalFallback
+      ? `${requestedLabel} was unavailable — using built-in template fallback.`
+      : aiResult?.fallbackNotice || null,
+    nextProvider: routing.nextProvider,
+    nextProviderLabel: routing.nextProviderLabel,
   });
 }
 
 async function generateVariants(req, res) {
-  const { idea, topic, channels = ["twitter", "linkedin", "instagram", "facebook"], tone, provider } = req.body;
+  const {
+    idea,
+    topic,
+    channels = ["twitter", "linkedin", "instagram", "facebook"],
+    tone,
+    provider,
+    modelProvider,
+  } = req.body;
   const contentIdea = idea || topic;
   if (!contentIdea) return res.status(400).json({ error: "idea or topic is required" });
   if (!checkProvider(provider, res)) return;
+  if (!checkModelProvider(modelProvider, res)) return;
 
   let effectiveTone = tone;
   let businessProfile = null;
@@ -254,7 +366,9 @@ async function generateVariants(req, res) {
       channels,
       tone: effectiveTone,
       businessProfile,
+      workspaceId: req.workspaceId,
       llmProvider: provider,
+      modelProvider,
     });
     return res.json(result);
   } catch (err) {
@@ -262,4 +376,10 @@ async function generateVariants(req, res) {
   }
 }
 
-module.exports = { generateCaption, suggestHashtags, repurposeContent, generateVariants };
+module.exports = {
+  getModels,
+  generateCaption,
+  suggestHashtags,
+  repurposeContent,
+  generateVariants,
+};

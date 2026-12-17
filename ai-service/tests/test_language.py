@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.services import content_generator as cg
+from app.services import llm_providers
 
 
 class RecordingClient:
@@ -26,7 +27,16 @@ class RecordingClient:
 @pytest.fixture
 def client(monkeypatch):
     fake = RecordingClient()
-    monkeypatch.setattr(cg, "_get_active_model_and_client", lambda: (fake, "test-model", "test"))
+    monkeypatch.setenv("GROQ_API_KEY", "sk-test-groq")
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    llm_providers.reset_round_robin()
+    monkeypatch.setattr(
+        llm_providers,
+        "create_client",
+        lambda pid, timeout=None: (fake, "test-model", llm_providers.get_provider_label(pid)),
+    )
     return fake
 
 
@@ -61,14 +71,7 @@ def test_hashtags_are_asked_for_in_english(client):
     assert all("English" in p for p in system_prompts(client))
 
 
-def test_caption_prompt_asks_for_english(monkeypatch):
-    seen = []
-
-    def provider(messages):
-        seen.append(messages)
-        raise RuntimeError("not configured")
-
-    for name in ("_generate_with_groq", "_generate_with_openrouter", "_generate_with_gemini"):
-        monkeypatch.setattr(cg, name, provider)
+def test_caption_prompt_asks_for_english(client):
     cg.generate_caption("New sourdough loaf", "instagram", "casual")
-    assert seen and all("Write in English" in m[0]["content"] for m in seen)
+    prompts = system_prompts(client)
+    assert prompts and all("Write in English" in p for p in prompts)
