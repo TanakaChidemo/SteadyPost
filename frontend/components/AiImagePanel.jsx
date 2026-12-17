@@ -37,6 +37,7 @@ export function AiImagePanel({ caption, platforms, mediaUrls, maxMedia, onAttach
   // Bumped to drop results from a round that was replaced or closed.
   const roundRef = useRef(0);
   const promptTouched = useRef(false);
+  const panelRef = useRef(null);
   const [now, setNow] = useState(() => Date.now());
   const waiting = variants.some((v) => v.status === "cooldown");
 
@@ -46,6 +47,16 @@ export function AiImagePanel({ caption, platforms, mediaUrls, maxMedia, onAttach
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, [waiting]);
+
+  // On opening, bring the panel into view and move keyboard focus to it, so
+  // screen readers announce it and Tab goes on to its first field.
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    panel.focus({ preventScroll: true });
+    panel.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+  }, []);
 
   useEffect(() => {
     suggest({ quiet: true });
@@ -161,8 +172,10 @@ export function AiImagePanel({ caption, platforms, mediaUrls, maxMedia, onAttach
 
   return (
     <section
+      ref={panelRef}
+      tabIndex={-1}
       aria-label="Create images with AI"
-      className="mt-2 p-3 sm:p-4 rounded-xl bg-surface border border-line space-y-3"
+      className="mt-2 p-3 sm:p-4 rounded-xl bg-surface border border-line space-y-3 scroll-mt-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
       <div className="flex items-start justify-between gap-3">
         <div>

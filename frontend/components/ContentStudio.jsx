@@ -150,6 +150,13 @@ export function ContentStudio() {
   const [selectedAccountIds, setSelectedAccountIds] = useState([]);
   const [mediaUrls, setMediaUrls] = useState([]);
   const [showImagePanel, setShowImagePanel] = useState(false);
+  // Where focus goes back to when the AI image panel closes.
+  const imageButtonRef = useRef(null);
+  const imagePanelWasOpen = useRef(false);
+  useEffect(() => {
+    if (imagePanelWasOpen.current && !showImagePanel) imageButtonRef.current?.focus();
+    imagePanelWasOpen.current = showImagePanel;
+  }, [showImagePanel]);
   const [uploading, setUploading] = useState(false);
   const [previewPlatform, setPreviewPlatform] = useState("instagram");
   // The destination the Draft Live Feed View shows, when its platform has several.
@@ -1408,6 +1415,7 @@ export function ContentStudio() {
               {/* F18: AI images, just under the upload box. */}
               {canUseAi && !showImagePanel && (
                 <button
+                  ref={imageButtonRef}
                   type="button"
                   onClick={() => setShowImagePanel(true)}
                   className="mt-2 w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-md bg-indigo-500/15 border border-indigo-500/30 text-accent-fg hover:border-indigo-400 text-xs font-semibold transition"
