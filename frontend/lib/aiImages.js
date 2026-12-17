@@ -11,6 +11,8 @@ export const ASPECT_RATIOS = [
 export const VARIANT_COUNTS = [2, 3, 4];
 export const DEFAULT_VARIANT_COUNT = 2;
 export const MAX_PROMPT_LENGTH = 600;
+// Shortest description the backend accepts (imageGeneration.service MIN_PROMPT_LENGTH).
+export const MIN_PROMPT_LENGTH = 3;
 // Longest wait for the free image service the panel sits out by itself.
 export const MAX_AUTO_WAIT_SECONDS = 90;
 // How many times one option waits and tries again before giving up.

@@ -6,6 +6,7 @@ import {
   ASPECT_RATIOS,
   DEFAULT_VARIANT_COUNT,
   MAX_PROMPT_LENGTH,
+  MIN_PROMPT_LENGTH,
   VARIANT_COUNTS,
   canAttach,
   cssAspectRatio,
@@ -36,7 +37,6 @@ export function AiImagePanel({ caption, platforms, mediaUrls, maxMedia, onAttach
   const [providerLabel, setProviderLabel] = useState("");
   // Bumped to drop results from a round that was replaced or closed.
   const roundRef = useRef(0);
-  const promptTouched = useRef(false);
   const panelRef = useRef(null);
   const [now, setNow] = useState(() => Date.now());
   const waiting = variants.some((v) => v.status === "cooldown");
@@ -58,8 +58,9 @@ export function AiImagePanel({ caption, platforms, mediaUrls, maxMedia, onAttach
     panel.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
   }, []);
 
+  // The description box starts empty: the user writes their own, or asks for
+  // a suggestion with "Suggest from caption".
   useEffect(() => {
-    suggest({ quiet: true });
     api.ai.images
       .providers()
       .then((res) => {
@@ -75,18 +76,18 @@ export function AiImagePanel({ caption, platforms, mediaUrls, maxMedia, onAttach
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function suggest({ quiet = false } = {}) {
+  async function suggest() {
     setSuggesting(true);
     try {
       const res = await api.ai.images.suggestPrompt({ caption: caption || "" });
       if (res.prompt) {
-        // Don't overwrite what the user has typed while the suggestion loaded.
-        if (!quiet || !promptTouched.current) setPrompt(res.prompt);
-      } else if (!quiet) {
+        setPrompt(res.prompt);
+        setBlocked(null);
+      } else {
         addToast("info", "Write a caption or fill in your business profile first, or describe the image yourself");
       }
     } catch (err) {
-      if (!quiet) addToast("error", err.response?.data?.error || "Couldn't suggest a description");
+      addToast("error", err.response?.data?.error || "Couldn't suggest a description");
     } finally {
       setSuggesting(false);
     }
@@ -127,7 +128,7 @@ export function AiImagePanel({ caption, platforms, mediaUrls, maxMedia, onAttach
   }
 
   async function generateAll() {
-    if (prompt.trim().length < 3) {
+    if (prompt.trim().length < MIN_PROMPT_LENGTH) {
       return addToast("info", "Describe the image you want first");
     }
     const round = ++roundRef.current;
@@ -168,6 +169,8 @@ export function AiImagePanel({ caption, platforms, mediaUrls, maxMedia, onAttach
   }
 
   const ratioCss = cssAspectRatio(aspectRatio);
+  // The shape, count and Create buttons wait for a description of the image.
+  const ready = prompt.trim().length >= MIN_PROMPT_LENGTH;
   const full = mediaUrls.length >= maxMedia;
 
   return (
@@ -204,7 +207,7 @@ export function AiImagePanel({ caption, platforms, mediaUrls, maxMedia, onAttach
           </label>
           <button
             type="button"
-            onClick={() => suggest()}
+            onClick={suggest}
             disabled={suggesting}
             className="text-[11px] font-medium text-accent-fg hover:underline disabled:opacity-60"
           >
@@ -217,11 +220,10 @@ export function AiImagePanel({ caption, platforms, mediaUrls, maxMedia, onAttach
           maxLength={MAX_PROMPT_LENGTH}
           value={prompt}
           onChange={(e) => {
-            promptTouched.current = true;
             setPrompt(e.target.value);
             setBlocked(null);
           }}
-          placeholder="e.g. A loaf of sourdough on a wooden table in morning light"
+          placeholder="For example: a loaf of sourdough on a wooden table in morning light"
           className="w-full px-3 py-2 rounded-md bg-canvas border border-line text-xs text-fg placeholder:text-subtle focus:outline-none focus:border-indigo-500 leading-relaxed"
         />
         <div className="text-[10px] text-subtle text-right">
@@ -230,7 +232,7 @@ export function AiImagePanel({ caption, platforms, mediaUrls, maxMedia, onAttach
       </div>
 
       <div className="flex flex-col sm:flex-row sm:items-end gap-3">
-        <fieldset className="min-w-0">
+        <fieldset className="min-w-0" disabled={!ready || running} aria-describedby={ready ? undefined : "ai-image-needs-prompt"}>
           <legend className="text-xs font-medium text-muted mb-1">Shape</legend>
           <div className="flex flex-wrap gap-1.5">
             {ASPECT_RATIOS.map((r) => (
@@ -244,7 +246,7 @@ export function AiImagePanel({ caption, platforms, mediaUrls, maxMedia, onAttach
                   aspectRatio === r.value
                     ? "bg-accent-soft border-indigo-500/50 text-accent-fg"
                     : "bg-canvas border-line text-muted hover:text-fg"
-                }`}
+                } disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-muted`}
               >
                 {r.label} <span className="text-subtle">{r.value}</span>
               </button>
@@ -252,7 +254,7 @@ export function AiImagePanel({ caption, platforms, mediaUrls, maxMedia, onAttach
           </div>
         </fieldset>
 
-        <fieldset>
+        <fieldset disabled={!ready || running} aria-describedby={ready ? undefined : "ai-image-needs-prompt"}>
           <legend className="text-xs font-medium text-muted mb-1">How many</legend>
           <div className="flex gap-1.5">
             {VARIANT_COUNTS.map((n) => (
@@ -265,7 +267,7 @@ export function AiImagePanel({ caption, platforms, mediaUrls, maxMedia, onAttach
                   count === n
                     ? "bg-accent-soft border-indigo-500/50 text-accent-fg"
                     : "bg-canvas border-line text-muted hover:text-fg"
-                }`}
+                } disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-muted`}
               >
                 {n}
               </button>
@@ -276,13 +278,20 @@ export function AiImagePanel({ caption, platforms, mediaUrls, maxMedia, onAttach
         <button
           type="button"
           onClick={generateAll}
-          disabled={running || prompt.trim().length < 3}
+          disabled={running || !ready}
+          aria-describedby={ready ? undefined : "ai-image-needs-prompt"}
           className="sm:ml-auto flex items-center justify-center gap-1.5 px-4 py-2 rounded-md bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition disabled:opacity-60 disabled:cursor-not-allowed"
         >
           {running ? <SpinnerIcon className="w-3.5 h-3.5 animate-spin" /> : <SparklesIcon className="w-3.5 h-3.5" />}
           {running ? "Creating…" : variants.length > 0 ? "Create new set" : `Create ${count} images`}
         </button>
       </div>
+
+      {!ready && (
+        <p id="ai-image-needs-prompt" className="-mt-1 text-[11px] text-muted">
+          Describe the image first, then pick a shape and how many.
+        </p>
+      )}
 
       {blocked && (
         <div role="alert" className="p-2.5 rounded-md bg-rose-500/10 border border-rose-500/25 text-[11px] text-rose-700 dark:text-rose-300 space-y-1">
