@@ -10,38 +10,42 @@ export const DEFAULT_MODEL_LIST = [
 
 export const PROVIDER_THEMES = {
   groq: {
-    badge: "bg-emerald-500/10 text-emerald-300 border-emerald-500/30",
-    active: "border-emerald-500 bg-emerald-950/50 text-emerald-200 ring-1 ring-emerald-500/30",
+    badge: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
+    active:
+      "border-emerald-500 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 ring-1 ring-emerald-500/30",
     icon: "⚡",
     name: "Groq",
   },
   openrouter: {
-    badge: "bg-purple-500/10 text-purple-300 border-purple-500/30",
-    active: "border-purple-500 bg-purple-950/50 text-purple-200 ring-1 ring-purple-500/30",
+    badge: "bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30",
+    active:
+      "border-purple-500 bg-purple-500/15 text-purple-800 dark:text-purple-200 ring-1 ring-purple-500/30",
     icon: "🌐",
     name: "OpenRouter",
   },
   gemini: {
-    badge: "bg-sky-500/10 text-sky-300 border-sky-500/30",
-    active: "border-sky-500 bg-sky-950/50 text-sky-200 ring-1 ring-sky-500/30",
+    badge: "bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30",
+    active:
+      "border-sky-500 bg-sky-500/15 text-sky-800 dark:text-sky-200 ring-1 ring-sky-500/30",
     icon: "✨",
     name: "Google Gemini",
   },
   openai: {
-    badge: "bg-teal-500/10 text-teal-300 border-teal-500/30",
-    active: "border-teal-500 bg-teal-950/50 text-teal-200 ring-1 ring-teal-500/30",
+    badge: "bg-teal-500/10 text-teal-700 dark:text-teal-300 border-teal-500/30",
+    active:
+      "border-teal-500 bg-teal-500/15 text-teal-800 dark:text-teal-200 ring-1 ring-teal-500/30",
     icon: "🤖",
     name: "OpenAI",
   },
   template: {
-    badge: "bg-amber-950/40 text-amber-300 border-amber-700/60",
-    active: "border-amber-500 bg-amber-950/40 text-amber-200",
+    badge: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30",
+    active: "border-amber-500 bg-amber-500/15 text-amber-800 dark:text-amber-200",
     icon: "📝",
-    name: "Template Fallback",
+    name: "Basic template",
   },
   local: {
-    badge: "bg-amber-950/40 text-amber-300 border-amber-700/60",
-    active: "border-amber-500 bg-amber-950/40 text-amber-200",
+    badge: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30",
+    active: "border-amber-500 bg-amber-500/15 text-amber-800 dark:text-amber-200",
     icon: "📝",
     name: "SteadyPost Fallback",
   },
@@ -50,8 +54,8 @@ export const PROVIDER_THEMES = {
 export function getProviderTheme(providerId, fallbackLabel) {
   return (
     PROVIDER_THEMES[providerId] || {
-      badge: "bg-indigo-500/10 text-indigo-300 border-indigo-500/30",
-      active: "border-indigo-500 bg-indigo-950/50 text-indigo-200",
+      badge: "bg-indigo-500/10 text-accent-fg border-indigo-500/30",
+      active: "border-indigo-500 bg-indigo-500/15 text-accent-fg",
       icon: "🤖",
       name: fallbackLabel || providerId || "AI Model",
     }
@@ -80,7 +84,7 @@ export function FailoverNoticeBanner({ notice, className = "" }) {
   return (
     <div
       role="status"
-      className={`flex items-start gap-2 px-3 py-2 rounded-md bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 leading-relaxed ${className}`}
+      className={`flex items-start gap-2 px-3 py-2 rounded-md bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-800 dark:text-amber-200 leading-relaxed ${className}`}
     >
       <span className="shrink-0 mt-0.5">⚠️</span>
       <span>{notice}</span>
@@ -101,26 +105,26 @@ export function ModelSelector({
 
   return (
     <div
-      className={`rounded-lg bg-slate-950/80 border border-slate-800 ${
+      className={`rounded-lg bg-canvas border border-line ${
         compact ? "p-2.5" : "p-3"
       } ${className}`}
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
-        <div className="flex items-center gap-2">
-          <span className="text-[11px] font-semibold text-slate-300 uppercase tracking-wider">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-[11px] font-semibold text-fg uppercase tracking-wider">
             AI Model
           </span>
           {value === "auto" ? (
-            <span className="text-[11px] text-slate-400">
+            <span className="text-[11px] text-muted">
               Round-robin · Next up:{" "}
-              <span className="text-indigo-300 font-semibold">
+              <span className="text-accent-fg font-semibold">
                 {nextTheme.icon} {nextTheme.name}
               </span>
             </span>
           ) : (
-            <span className="text-[11px] text-slate-400">
+            <span className="text-[11px] text-muted">
               Pinned manually{" "}
-              <span className="text-slate-500">(auto-failover enabled)</span>
+              <span className="text-subtle">(auto-failover enabled)</span>
             </span>
           )}
         </div>
@@ -132,8 +136,8 @@ export function ModelSelector({
           onClick={() => onChange?.("auto")}
           className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-semibold transition ${
             value === "auto"
-              ? "border-indigo-500 bg-indigo-950/60 text-indigo-200 ring-1 ring-indigo-500/40"
-              : "border-slate-800 bg-slate-900/70 text-slate-400 hover:border-slate-700 hover:text-slate-200"
+              ? "border-indigo-500 bg-indigo-500/15 text-accent-fg ring-1 ring-indigo-500/30"
+              : "border-line bg-surface text-muted hover:border-subtle hover:text-fg"
           }`}
           title="Rotates automatically across configured AI models one at a time"
         >
@@ -159,13 +163,13 @@ export function ModelSelector({
               className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-semibold transition ${
                 isSelected
                   ? theme.active
-                  : "border-slate-800 bg-slate-900/70 text-slate-400 hover:border-slate-700 hover:text-slate-200"
+                  : "border-line bg-surface text-muted hover:border-subtle hover:text-fg"
               } ${isUnconfigured && !isSelected ? "opacity-60" : ""}`}
             >
               <span>{theme.icon}</span>
               <span>{m.label || theme.name}</span>
               {isUnconfigured && (
-                <span className="text-[10px] text-slate-500 font-normal">(off)</span>
+                <span className="text-[10px] text-subtle font-normal">(off)</span>
               )}
             </button>
           );

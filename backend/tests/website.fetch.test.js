@@ -1,6 +1,7 @@
 const http = require("http");
 const zlib = require("zlib");
 const {
+  ACCEPT_LANGUAGE,
   createFetcher,
   fetchPage,
   isPublicAddress,
@@ -43,9 +44,25 @@ describe("normaliseUrl", () => {
     ["https://user:pass@rosies.example", "INVALID_URL"],
     ["https://rosies.example:8080", "INVALID_URL"],
     ["http://exa mple.com", "INVALID_URL"],
+    ["facebook.com", "SOCIAL_PROFILE"],
+    ["https://www.facebook.com/rosiesbakery", "SOCIAL_PROFILE"],
+    ["m.facebook.com/rosies", "SOCIAL_PROFILE"],
+    ["fb.me/rosies", "SOCIAL_PROFILE"],
+    ["instagram.com/rosies", "SOCIAL_PROFILE"],
+    ["https://x.com/rosies", "SOCIAL_PROFILE"],
+    ["twitter.com/rosies", "SOCIAL_PROFILE"],
+    ["linkedin.com/company/rosies", "SOCIAL_PROFILE"],
+    ["www.tiktok.com/@rosies", "SOCIAL_PROFILE"],
   ])("rejects %p", (input, code) => {
     expect(() => normaliseUrl(input)).toThrow(expect.objectContaining({ code }));
   });
+
+  it.each(["notfacebook.com", "facebook.com.example.org", "rosiesbakery.co.zw"])(
+    "allows %p, which only looks like a social site",
+    (input) => {
+      expect(() => normaliseUrl(input)).not.toThrow();
+    }
+  );
 });
 
 describe("fetchPage against a local server", () => {
@@ -92,6 +109,11 @@ describe("fetchPage against a local server", () => {
     setTimeout(() => res.writeHead(200, { "Content-Type": "text/html" }).end("late"), 500);
   };
   routes["/error"] = (req, res) => res.writeHead(500).end();
+  routes["/language"] = (req, res) => {
+    res.writeHead(200, { "Content-Type": "text/html" });
+    res.end(String(req.headers["accept-language"] || ""));
+  };
+  routes["/to-facebook"] = (req, res) => res.writeHead(302, { Location: "https://www.facebook.com/rosies" }).end();
 
   it("refuses loopback with the default (production) fetcher", async () => {
     // Port check runs first, so use a production-style fetcher that allows the port.
@@ -110,6 +132,15 @@ describe("fetchPage against a local server", () => {
   it("returns the HTML and final URL", async () => {
     const result = await localFetch()(`${base}/page`);
     expect(result).toEqual({ url: `${base}/page`, html: "<html><head><title>Hi</title></head></html>" });
+  });
+
+  it("asks for English, so sites with several languages don't pick one by location", async () => {
+    expect((await localFetch()(`${base}/language`)).html).toBe(ACCEPT_LANGUAGE);
+    expect(ACCEPT_LANGUAGE).toMatch(/^en\b/);
+  });
+
+  it("refuses a site that redirects to a social media profile", async () => {
+    await expect(localFetch()(`${base}/to-facebook`)).rejects.toMatchObject({ code: "SOCIAL_PROFILE" });
   });
 
   it("follows redirects and reports where it ended up", async () => {

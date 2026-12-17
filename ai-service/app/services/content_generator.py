@@ -11,6 +11,14 @@ from app.services.llm_providers import (
     PRIMARY_PROVIDER_IDS,
 )
 
+# The app works in English. Without this, a topic, business profile or source
+# post in another language (e.g. text prefilled from a foreign-language
+# website) leads the model to answer in that language.
+LANGUAGE_RULE = (
+    " Write in English, even if the topic, business details or source text "
+    "are in another language."
+)
+
 load_dotenv()
 
 PLATFORM_CONSTRAINTS = {
@@ -93,7 +101,7 @@ def generate_caption(
             "role": "system",
             "content": (
                 f"You are a social media copywriter. Write for {platform}: "
-                f"{constraint}. Tone: {tone}.{profile_context}"
+                f"{constraint}. Tone: {tone}.{profile_context}" + LANGUAGE_RULE
             ),
         },
         {"role": "user", "content": f"Write a caption about: {topic}"},
@@ -180,7 +188,7 @@ def generate_hashtags(
                     "role": "system",
                     "content": f"Generate up to {max_tags} relevant, non-generic hashtags "
                     f"for {platform}. Return only the hashtags, space-separated, no "
-                    "explanation.",
+                    "explanation. Hashtags must be English words.",
                 },
                 {"role": "user", "content": content},
             ],
@@ -257,7 +265,8 @@ def repurpose_content(
                     {
                         "role": "system",
                         "content": f"Rewrite the given {source_platform} post for "
-                        f"{target}: {constraint}. Preserve the core message and intent.",
+                        f"{target}: {constraint}. Preserve the core message and intent."
+                        + LANGUAGE_RULE,
                     },
                     {"role": "user", "content": content},
                 ],
@@ -382,7 +391,7 @@ def _generate_single_channel_variant_strict(
         f"You are an expert social media copywriter. Write a platform-native post "
         f"for {ch} based on the given idea. Requirements: {constraint}. "
         f"Tone: {tone}.{profile_context} Return ONLY the post body text without "
-        f"any meta commentary or markdown quotes."
+        f"any meta commentary or markdown quotes." + LANGUAGE_RULE
     )
     user_prompt = f"Idea to adapt:\n{idea}"
     if source_post and source_post.get("body"):
@@ -732,6 +741,8 @@ def generate_campaign_plan(
         "  ]\n"
         "}\n"
         "No markdown fences, no commentary outside the JSON."
+        + LANGUAGE_RULE
+        + " This applies to every text value in the JSON."
     )
     user_prompt = (
         f"Campaign goal: {clean_goal}\n"

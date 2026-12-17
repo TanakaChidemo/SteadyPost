@@ -9,6 +9,40 @@
     --bg-card: #1f2937;
     --border-subtle: #374151;
   }
+
+  /* Theme tokens (space-separated RGB so Tailwind can add opacity). The
+     toggle sets data-theme on <html>; a page not yet restyled pins its own
+     area with data-theme="dark". Dark is the default. */
+  :root,
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --canvas: 9 11 20;
+    --surface: 17 20 32;
+    --surface-2: 25 29 45;
+    --line: 39 44 63;
+    --fg: 241 245 249;
+    --muted: 160 171 192;
+    --subtle: 108 119 141;
+    --accent: 99 102 241;
+    --accent-fg: 165 180 252;
+    --accent-soft: 31 33 74;
+  }
+
+  [data-theme="light"] {
+    color-scheme: light;
+    --canvas: 246 247 251;
+    --surface: 255 255 255;
+    /* Greys sized for contrast on white and on the canvas: subtle text is
+       about 6:1 (AA needs 4.5:1), and borders show without looking heavy. */
+    --surface-2: 236 239 245;
+    --line: 196 202 216;
+    --fg: 15 23 42;
+    --muted: 51 63 82;
+    --subtle: 90 100 120;
+    --accent: 79 70 229;
+    --accent-fg: 67 56 202;
+    --accent-soft: 238 240 255;
+  }
 }
 
 body {
@@ -25,11 +59,11 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: #111827;
+  background: rgb(var(--surface));
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #374151;
+  background: rgb(var(--line));
   border-radius: 4px;
 }
 
@@ -74,4 +108,21 @@ body {
 
 .animate-fade-in {
   animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Phones: form fields at 16px, or iOS zooms the page in when one is tapped. */
+@media (max-width: 639px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
+/* A row you can swipe sideways without a scrollbar showing. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }

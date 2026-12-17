@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { format } from "date-fns";
 import { useAppStore } from "../lib/store";
@@ -13,6 +13,7 @@ import {
   ModelSelector,
   ProviderBadge,
 } from "./ModelSelector";
+import { STATUS_LABELS } from "../lib/dashboard";
 import {
   buildCalendarDays,
   groupPostsByDay,
@@ -21,7 +22,6 @@ import {
   computeCampaignProgress,
 } from "../lib/campaignCalendar";
 import {
-  CalendarIcon,
   SparklesIcon,
   PlusIcon,
   TrashIcon,
@@ -45,7 +45,7 @@ const CHANNELS = [
     short: "IG",
     icon: InstagramIcon,
     maxChars: 2200,
-    badge: "text-pink-300 border-pink-500/40 bg-pink-500/10",
+    badge: "text-pink-700 dark:text-pink-300 border-pink-500/40 bg-pink-500/10",
   },
   {
     id: "facebook",
@@ -53,7 +53,7 @@ const CHANNELS = [
     short: "FB",
     icon: FacebookIcon,
     maxChars: 5000,
-    badge: "text-blue-300 border-blue-500/40 bg-blue-500/10",
+    badge: "text-blue-700 dark:text-blue-300 border-blue-500/40 bg-blue-500/10",
   },
   {
     id: "twitter",
@@ -61,7 +61,7 @@ const CHANNELS = [
     short: "X",
     icon: TwitterIcon,
     maxChars: 280,
-    badge: "text-sky-300 border-sky-500/40 bg-sky-500/10",
+    badge: "text-sky-700 dark:text-sky-300 border-sky-500/40 bg-sky-500/10",
   },
   {
     id: "linkedin",
@@ -69,7 +69,7 @@ const CHANNELS = [
     short: "LI",
     icon: LinkedInIcon,
     maxChars: 3000,
-    badge: "text-blue-200 border-blue-400/40 bg-blue-400/10",
+    badge: "text-blue-800 dark:text-blue-200 border-blue-400/40 bg-blue-400/10",
   },
   {
     id: "gbp",
@@ -77,7 +77,7 @@ const CHANNELS = [
     short: "GBP",
     icon: GoogleIcon,
     maxChars: 1500,
-    badge: "text-amber-300 border-amber-500/40 bg-amber-500/10",
+    badge: "text-amber-700 dark:text-amber-300 border-amber-500/40 bg-amber-500/10",
   },
 ];
 
@@ -100,23 +100,23 @@ const TONE_OPTIONS = [
 ];
 
 const CAMPAIGN_STATUS_STYLES = {
-  planning: "bg-slate-800 text-slate-300 border-slate-700",
-  active: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
-  paused: "bg-amber-500/15 text-amber-300 border-amber-500/30",
-  completed: "bg-indigo-500/15 text-indigo-300 border-indigo-500/30",
+  planning: "bg-surface-2 text-fg border-line",
+  active: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
+  paused: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
+  completed: "bg-indigo-500/15 text-accent-fg border-indigo-500/30",
 };
 
 // Reuses the exact post status palette from ContentStudio.jsx so statuses look identical everywhere (#01 / #18).
 const POST_STATUS_STYLES = {
-  draft: "bg-slate-800 text-slate-300 border-slate-700",
-  pending_approval: "bg-amber-500/10 text-amber-300 border-amber-500/30",
-  approved: "bg-indigo-500/10 text-indigo-300 border-indigo-500/30",
-  changes_requested: "bg-orange-500/10 text-orange-300 border-orange-500/30",
-  rejected: "bg-rose-500/10 text-rose-300 border-rose-500/30",
-  scheduled: "bg-sky-500/10 text-sky-300 border-sky-500/30",
-  publishing: "bg-purple-500/10 text-purple-300 border-purple-500/30",
-  published: "bg-emerald-500/10 text-emerald-300 border-emerald-500/30",
-  failed: "bg-rose-500/10 text-rose-300 border-rose-500/30",
+  draft: "bg-surface-2 text-fg border-line",
+  pending_approval: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30",
+  approved: "bg-indigo-500/10 text-accent-fg border-indigo-500/30",
+  changes_requested: "bg-orange-500/10 text-orange-700 dark:text-orange-300 border-orange-500/30",
+  rejected: "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/30",
+  scheduled: "bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30",
+  publishing: "bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30",
+  published: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
+  failed: "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/30",
 };
 
 function normalizeChannelId(ch) {
@@ -131,6 +131,15 @@ function formatShortDate(iso) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
   return format(d, "MMM d, yyyy");
+}
+
+/** "Dec 16, 2026 – Dec 22, 2026", one end if only one is set, or "No dates yet". */
+function formatDateRange(start, end) {
+  const [a, b] = [start, end].map((iso) => (iso && !Number.isNaN(new Date(iso).getTime()) ? formatShortDate(iso) : null));
+  if (a && b) return `${a} – ${b}`;
+  if (a) return `From ${a}`;
+  if (b) return `Until ${b}`;
+  return "No dates yet";
 }
 
 function formatTime(iso) {
@@ -169,6 +178,7 @@ export function CampaignPlanner() {
 
   // Workspace data
   const [campaigns, setCampaigns] = useState([]);
+  const detailRef = useRef(null);
   const [loadingList, setLoadingList] = useState(false);
   const [statusFilter, setStatusFilter] = useState("all");
   const [selectedCampaignId, setSelectedCampaignId] = useState(null);
@@ -215,6 +225,9 @@ export function CampaignPlanner() {
   const connectedPlatforms = useMemo(() => {
     return new Set(socialAccounts.map((a) => normalizeChannelId(a.platform)));
   }, [socialAccounts]);
+  // A channel can be picked once it's connected; with nothing connected yet,
+  // any channel can be planned for.
+  const channelUsable = (id) => connectedPlatforms.size === 0 || connectedPlatforms.has(id);
 
   // Load workspace campaigns + business profile on auth/workspace change
   useEffect(() => {
@@ -528,7 +541,10 @@ export function CampaignPlanner() {
 
   function openAddPostModal() {
     if (!selectedCampaign) return;
-    const defaultChannel = selectedCampaign.channels?.[0] || "instagram";
+    // The campaign's first connected channel, else any connected one.
+    const campaignChannels = (selectedCampaign.channels || []).map(normalizeChannelId);
+    const defaultChannel =
+      campaignChannels.find(channelUsable) || [...connectedPlatforms][0] || campaignChannels[0] || "facebook";
     const defaultSchedule = selectedCampaign.startDate
       ? toDateTimeLocalValue(selectedCampaign.startDate)
       : toDateTimeLocalValue(new Date(Date.now() + 24 * 60 * 60 * 1000));
@@ -646,9 +662,9 @@ export function CampaignPlanner() {
 
   if (!authReady) {
     return (
-      <div className="flex items-center justify-center py-20 text-slate-400 text-sm gap-2">
+      <div className="flex items-center justify-center py-20 text-muted text-sm gap-2">
         <SpinnerIcon className="w-4 h-4 animate-spin" />
-        <span>Loading Campaign Planner...</span>
+        <span>Loading campaigns…</span>
       </div>
     );
   }
@@ -669,16 +685,16 @@ export function CampaignPlanner() {
 
     if (posts.length === 0) {
       return (
-        <div className="p-8 rounded-lg border border-dashed border-slate-800 text-center text-xs text-slate-400 space-y-2">
+        <div className="p-8 rounded-lg border border-dashed border-line text-center text-xs text-muted space-y-2">
           <p>No posts scheduled in this campaign yet.</p>
           {kind === "saved" && canWrite && (
             <button
               type="button"
               onClick={openAddPostModal}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-indigo-600/20 border border-indigo-500/40 text-indigo-300 font-semibold hover:bg-indigo-600/30 transition"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-indigo-600/20 border border-indigo-500/40 text-accent-fg font-semibold hover:bg-indigo-600/30 transition"
             >
               <PlusIcon className="w-3.5 h-3.5" />
-              <span>Add First Post Slot</span>
+              <span>Add the first post</span>
             </button>
           )}
         </div>
@@ -688,7 +704,7 @@ export function CampaignPlanner() {
     if (viewLayout === "calendar") {
       return (
         <div className="space-y-4">
-          <div className="grid grid-cols-7 gap-1.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider px-1">
+          <div className="grid grid-cols-7 gap-1.5 text-[11px] font-semibold text-subtle px-1">
             {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
               <div key={d} className="text-center">
                 {d}
@@ -703,24 +719,24 @@ export function CampaignPlanner() {
                   key={cell.key}
                   className={`min-h-[118px] p-2 rounded-lg border flex flex-col gap-1.5 transition ${
                     cell.inCampaignRange
-                      ? "bg-slate-900/90 border-slate-800"
-                      : "bg-slate-950/50 border-slate-900 opacity-60"
+                      ? "bg-surface/90 border-line"
+                      : "bg-canvas/50 border-line opacity-60"
                   } ${cell.isToday ? "ring-1 ring-indigo-500/50" : ""}`}
                 >
                   <div className="flex items-center justify-between text-[11px]">
                     <span
                       className={`font-semibold ${
                         cell.isToday
-                          ? "text-indigo-400"
+                          ? "text-accent-fg"
                           : cell.inCampaignRange
-                          ? "text-slate-300"
-                          : "text-slate-600"
+                          ? "text-fg"
+                          : "text-subtle"
                       }`}
                     >
                       {cell.monthShort} {cell.dayNumber}
                     </span>
                     {dayPosts.length > 0 && (
-                      <span className="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 text-[10px] font-semibold">
+                      <span className="px-1.5 py-0.5 rounded bg-indigo-500/15 text-accent-fg text-[10px] font-semibold">
                         {dayPosts.length}
                       </span>
                     )}
@@ -746,8 +762,8 @@ export function CampaignPlanner() {
                           onClick={() => editable && openEditModal(kind, post, previewIdx)}
                           className={`w-full text-left p-1.5 rounded border text-[11px] transition ${
                             editable
-                              ? "bg-slate-950 border-slate-800 hover:border-indigo-500/50 cursor-pointer"
-                              : "bg-slate-950/70 border-slate-800/70 cursor-default"
+                              ? "bg-canvas border-line hover:border-indigo-500/50 cursor-pointer"
+                              : "bg-canvas/70 border-line/70 cursor-default"
                           }`}
                           title={postTitle}
                         >
@@ -756,21 +772,21 @@ export function CampaignPlanner() {
                               <Icon className="w-3 h-3 shrink-0" />
                               <span>{chMeta.short}</span>
                             </span>
-                            <span className="text-[10px] text-slate-500">{formatTime(post.scheduledAt)}</span>
+                            <span className="text-[10px] text-subtle">{formatTime(post.scheduledAt)}</span>
                           </div>
-                          <div className="text-slate-200 font-medium line-clamp-2 leading-snug">
+                          <div className="text-fg font-medium line-clamp-2 leading-snug">
                             {postTitle || "Untitled Post"}
                           </div>
                           <div className="flex items-center justify-between gap-1 mt-1">
                             <span
-                              className={`px-1 py-0.2 rounded border text-[9px] font-semibold uppercase ${
+                              className={`px-1 py-px rounded border text-[9px] font-semibold ${
                                 POST_STATUS_STYLES[postStatus] || POST_STATUS_STYLES.draft
                               }`}
                             >
-                              {postStatus.replace(/_/g, " ")}
+                              {STATUS_LABELS[postStatus] || postStatus}
                             </span>
                             {guardrails && !guardrails.passed && (
-                              <span className="text-[9px] text-rose-400 font-semibold" title="Guardrails flagged">
+                              <span className="text-[9px] text-rose-600 dark:text-rose-400 font-semibold" title="Guardrails flagged">
                                 ⚠️
                               </span>
                             )}
@@ -785,8 +801,8 @@ export function CampaignPlanner() {
           </div>
 
           {unscheduled.length > 0 && (
-            <div className="p-3 rounded-lg bg-slate-900/60 border border-slate-800 space-y-2">
-              <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+            <div className="p-3 rounded-lg bg-surface/60 border border-line space-y-2">
+              <p className="text-xs font-semibold text-fg">
                 Unscheduled Posts ({unscheduled.length})
               </p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
@@ -797,17 +813,17 @@ export function CampaignPlanner() {
                   return (
                     <div
                       key={post.id || `unsched_${idx}`}
-                      className="p-2.5 rounded bg-slate-950 border border-slate-800 flex items-center justify-between gap-2 text-xs"
+                      className="p-2.5 rounded bg-canvas border border-line flex items-center justify-between gap-2 text-xs"
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         <Icon className={`w-3.5 h-3.5 shrink-0 ${chMeta.badge.split(" ")[0]}`} />
-                        <span className="text-slate-200 truncate">{title || "Untitled Post"}</span>
+                        <span className="text-fg truncate">{title || "Untitled Post"}</span>
                       </div>
                       {canWrite && (
                         <button
                           type="button"
                           onClick={() => openEditModal(kind, post, posts.indexOf(post))}
-                          className="text-[11px] text-indigo-400 hover:text-indigo-300 shrink-0"
+                          className="text-[11px] text-accent-fg hover:text-accent-fg shrink-0"
                         >
                           Schedule
                         </button>
@@ -831,9 +847,9 @@ export function CampaignPlanner() {
           return (
             <div key={dayKey} className="space-y-2">
               <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-indigo-300">{dayLabel}</span>
-                <div className="flex-1 h-px bg-slate-800" />
-                <span className="text-[11px] text-slate-500">{dayPosts.length} post(s)</span>
+                <span className="text-xs font-bold text-accent-fg">{dayLabel}</span>
+                <div className="flex-1 h-px bg-surface-2" />
+                <span className="text-[11px] text-subtle">{dayPosts.length} post(s)</span>
               </div>
               <div className="space-y-2.5">
                 {dayPosts.map((post, idx) => {
@@ -856,7 +872,7 @@ export function CampaignPlanner() {
                   return (
                     <div
                       key={post.id || `${dayKey}_${idx}`}
-                      className="p-4 rounded-lg bg-slate-950/90 border border-slate-800 hover:border-slate-700 transition space-y-2.5"
+                      className="p-4 rounded-lg bg-canvas/90 border border-line hover:border-subtle transition space-y-2.5"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
@@ -866,28 +882,28 @@ export function CampaignPlanner() {
                             <Icon className="w-3.5 h-3.5" />
                             <span>{chMeta.label}</span>
                           </span>
-                          <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
-                            <ClockIcon className="w-3 h-3 text-slate-500" />
+                          <span className="inline-flex items-center gap-1 text-[11px] text-muted">
+                            <ClockIcon className="w-3 h-3 text-subtle" />
                             {formatTime(post.scheduledAt)}
                           </span>
                           {pillar && (
-                            <span className="px-2 py-0.5 rounded bg-indigo-500/10 border border-indigo-500/30 text-[10px] font-semibold text-indigo-300">
+                            <span className="px-2 py-0.5 rounded bg-indigo-500/10 border border-indigo-500/30 text-[10px] font-semibold text-accent-fg">
                               {pillar}
                             </span>
                           )}
                           <span
-                            className={`px-2 py-0.5 rounded border text-[10px] font-semibold uppercase ${
+                            className={`px-2 py-0.5 rounded border text-[10px] font-semibold ${
                               POST_STATUS_STYLES[postStatus] || POST_STATUS_STYLES.draft
                             }`}
                           >
-                            {postStatus.replace(/_/g, " ")}
+                            {STATUS_LABELS[postStatus] || postStatus}
                           </span>
                           {guardrails && (
                             <span
                               className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold ${
                                 guardrails.passed
-                                  ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/30"
-                                  : "bg-rose-500/10 text-rose-300 border-rose-500/30"
+                                  ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                                  : "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/30"
                               }`}
                             >
                               {guardrails.passed
@@ -902,7 +918,7 @@ export function CampaignPlanner() {
                             <button
                               type="button"
                               onClick={() => openEditModal(kind, post, previewIdx)}
-                              className="px-2.5 py-1 rounded bg-slate-900 border border-slate-700 text-[11px] text-slate-200 hover:border-indigo-500 transition"
+                              className="px-2.5 py-1 rounded bg-surface border border-line text-[11px] text-fg hover:border-indigo-500 transition"
                             >
                               Edit
                             </button>
@@ -912,7 +928,7 @@ export function CampaignPlanner() {
                               href={`/dashboard/content?campaignId=${encodeURIComponent(
                                 selectedCampaign.id
                               )}&draftId=${encodeURIComponent(post.id)}`}
-                              className="px-2.5 py-1 rounded bg-indigo-600/15 border border-indigo-500/30 text-[11px] text-indigo-300 hover:bg-indigo-600/25 transition"
+                              className="px-2.5 py-1 rounded bg-indigo-600/15 border border-indigo-500/30 text-[11px] text-accent-fg hover:bg-indigo-600/25 transition"
                             >
                               Open in Studio →
                             </Link>
@@ -925,7 +941,7 @@ export function CampaignPlanner() {
                                   ? handleRemovePreviewPost(previewIdx)
                                   : handleDeleteSavedPost(post.id)
                               }
-                              className="p-1 text-slate-500 hover:text-rose-400 transition"
+                              className="p-1 text-subtle hover:text-rose-600 dark:hover:text-rose-400 transition"
                               title="Remove post"
                             >
                               <TrashIcon className="w-3.5 h-3.5" />
@@ -935,14 +951,14 @@ export function CampaignPlanner() {
                       </div>
 
                       <div>
-                        <h4 className="text-xs font-bold text-white">{title || "Untitled Post"}</h4>
-                        <p className="text-xs text-slate-300 whitespace-pre-wrap leading-relaxed mt-1">{body}</p>
+                        <h4 className="text-xs font-bold text-fg">{title || "Untitled Post"}</h4>
+                        <p className="text-xs text-fg whitespace-pre-wrap leading-relaxed mt-1">{body}</p>
                       </div>
 
                       {hashtags.length > 0 && (
                         <div className="flex flex-wrap gap-1.5 pt-0.5">
                           {hashtags.map((tag, ti) => (
-                            <span key={`${tag}_${ti}`} className="text-[11px] text-indigo-400">
+                            <span key={`${tag}_${ti}`} className="text-[11px] text-accent-fg">
                               {tag}
                             </span>
                           ))}
@@ -959,19 +975,19 @@ export function CampaignPlanner() {
         {unscheduled.length > 0 && (
           <div className="space-y-2">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-slate-400">Unscheduled</span>
-              <div className="flex-1 h-px bg-slate-800" />
+              <span className="text-xs font-bold text-muted">Unscheduled</span>
+              <div className="flex-1 h-px bg-surface-2" />
             </div>
             {unscheduled.map((post, idx) => (
               <div
                 key={post.id || `unsched_tl_${idx}`}
-                className="p-3 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-between gap-2 text-xs"
+                className="p-3 rounded-lg bg-canvas border border-line flex items-center justify-between gap-2 text-xs"
               >
                 <div className="min-w-0">
-                  <div className="font-semibold text-white truncate">
+                  <div className="font-semibold text-fg truncate">
                     {kind === "preview" ? post.title : post.content?.title}
                   </div>
-                  <div className="text-slate-400 truncate">
+                  <div className="text-muted truncate">
                     {kind === "preview" ? post.body : post.content?.body}
                   </div>
                 </div>
@@ -979,7 +995,7 @@ export function CampaignPlanner() {
                   <button
                     type="button"
                     onClick={() => openEditModal(kind, post, posts.indexOf(post))}
-                    className="px-2.5 py-1 rounded bg-slate-900 border border-slate-700 text-[11px] text-slate-200 hover:border-indigo-500 shrink-0"
+                    className="px-2.5 py-1 rounded bg-surface border border-line text-[11px] text-fg hover:border-indigo-500 shrink-0"
                   >
                     Edit / Schedule
                   </button>
@@ -993,52 +1009,45 @@ export function CampaignPlanner() {
   }
 
   return (
-    <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800">
-        <div>
-          <h1 className="text-2xl font-bold text-white tracking-tight flex items-center gap-2">
-            <CalendarIcon className="w-6 h-6 text-indigo-400" />
-            <span>Goal-Based Campaign Planner</span>
-          </h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Turn one stated goal into a coordinated multi-post, multi-channel campaign calendar in minutes.
+    // Like Home and the Content Studio: on desktop the page fills the space
+    // between the navbar and the footer, and each column scrolls on its own.
+    <div className="flex flex-col gap-4 lg:h-[calc(100dvh-10.75rem-2px)] lg:min-h-[36rem]">
+      <header className="shrink-0 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="min-w-0">
+          {currentWorkspace?.name && <p className="text-xs font-medium text-subtle">{currentWorkspace.name}</p>}
+          <h1 className="mt-0.5 text-2xl font-bold text-fg tracking-tight">Campaigns</h1>
+          <p className="mt-1 text-sm text-muted">
+            Turn one goal into a week or more of posts across your channels, then send them for approval together.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          {canWrite && (
-            <button
-              type="button"
-              onClick={() => {
-                setMode("builder");
-                setSelectedCampaignId(null);
-              }}
-              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-semibold transition ${
-                mode === "builder"
-                  ? "gradient-brand text-white"
-                  : "bg-slate-900 border border-slate-700 text-slate-200 hover:border-indigo-500"
-              }`}
-            >
-              <PlusIcon className="w-4 h-4" />
-              <span>Plan New Campaign</span>
-            </button>
-          )}
-        </div>
-      </div>
+        {canWrite && (
+          <button
+            type="button"
+            onClick={() => {
+              setMode("builder");
+              setSelectedCampaignId(null);
+            }}
+            className="flex items-center gap-1.5 px-4 py-2.5 rounded-lg gradient-brand text-white text-sm font-semibold shadow-sm shadow-indigo-500/25 hover:opacity-95 transition shrink-0 self-start sm:self-auto"
+          >
+            <PlusIcon className="w-4 h-4" />
+            <span>Plan a campaign</span>
+          </button>
+        )}
+      </header>
 
       {/* Main Split Layout */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        {/* Left Sidebar: Saved Campaigns */}
-        <div className="xl:col-span-4 space-y-3 p-4 rounded-lg bg-slate-900/80 border border-slate-800">
+      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* Left column: the business's campaigns */}
+        <div className="lg:col-span-4 flex flex-col gap-3 p-4 rounded-2xl bg-surface border border-line min-w-0 lg:min-h-0">
           <div className="flex items-center justify-between">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-              Campaigns ({campaigns.length})
+            <h2 className="text-sm font-semibold text-fg">
+              Your campaigns <span className="text-subtle font-medium">{campaigns.length}</span>
             </h2>
             <button
               type="button"
               onClick={() => loadCampaigns()}
-              className="text-slate-500 hover:text-slate-200 p-1"
+              className="text-subtle hover:text-fg p-1"
               title="Refresh campaigns"
             >
               <RefreshIcon className={`w-3.5 h-3.5 ${loadingList ? "animate-spin" : ""}`} />
@@ -1053,8 +1062,8 @@ export function CampaignPlanner() {
                 onClick={() => setStatusFilter(st)}
                 className={`px-2 py-1 rounded text-[11px] font-medium capitalize transition ${
                   statusFilter === st
-                    ? "bg-indigo-600/25 text-indigo-300 border border-indigo-500/40"
-                    : "bg-slate-950 text-slate-400 border border-slate-800 hover:text-slate-200"
+                    ? "bg-indigo-600 text-white border border-indigo-600"
+                    : "bg-canvas text-muted border border-line hover:text-fg"
                 }`}
               >
                 {st}
@@ -1062,14 +1071,14 @@ export function CampaignPlanner() {
             ))}
           </div>
 
-          <div className="space-y-2 max-h-[540px] overflow-y-auto pr-0.5">
+          <div className="space-y-2 max-h-[540px] overflow-y-auto pr-0.5 lg:max-h-none lg:flex-1 lg:min-h-0">
             {loadingList && campaigns.length === 0 && (
-              <p className="text-xs text-slate-500 py-6 text-center">Loading campaigns...</p>
+              <p className="text-xs text-subtle py-6 text-center">Loading campaigns...</p>
             )}
             {!loadingList && filteredCampaigns.length === 0 && (
-              <div className="p-4 rounded-md bg-slate-950/70 border border-slate-800 text-xs text-slate-400 space-y-1.5">
-                <p className="font-semibold text-slate-300">No campaigns yet</p>
-                <p className="text-[11px] text-slate-500">
+              <div className="p-4 rounded-md bg-canvas/70 border border-line text-xs text-muted space-y-1.5">
+                <p className="font-semibold text-fg">No campaigns yet</p>
+                <p className="text-[11px] text-subtle">
                   {canWrite
                     ? "Enter a goal on the right to generate your first week of multi-channel posts."
                     : "Campaigns created for this workspace will appear here."}
@@ -1087,22 +1096,26 @@ export function CampaignPlanner() {
                     setSelectedCampaignId(camp.id);
                     setMode("detail");
                     loadCampaignDetail(camp.id);
+                    // On phones the campaign opens below the list: bring it into view.
+                    if (window.innerWidth < 1024) {
+                      setTimeout(() => detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+                    }
                   }}
                   className={`w-full text-left p-3 rounded-lg border transition space-y-2 ${
                     isSelected
-                      ? "bg-indigo-950/40 border-indigo-500/60"
-                      : "bg-slate-950/80 border-slate-800 hover:border-slate-700"
+                      ? "bg-indigo-500/10 border-indigo-500/60"
+                      : "bg-canvas/80 border-line hover:border-subtle"
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-white truncate">{camp.name}</div>
+                      <div className="text-xs font-bold text-fg truncate">{camp.name}</div>
                       {camp.goal && (
-                        <div className="text-[11px] text-slate-400 line-clamp-1 mt-0.5">{camp.goal}</div>
+                        <div className="text-[11px] text-muted line-clamp-1 mt-0.5">{camp.goal}</div>
                       )}
                     </div>
                     <span
-                      className={`px-1.5 py-0.5 rounded border text-[9px] font-bold uppercase shrink-0 ${
+                      className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold capitalize shrink-0 ${
                         CAMPAIGN_STATUS_STYLES[camp.status] || CAMPAIGN_STATUS_STYLES.planning
                       }`}
                     >
@@ -1110,14 +1123,14 @@ export function CampaignPlanner() {
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between text-[10px] text-slate-500">
+                  <div className="flex items-center justify-between text-[10px] text-subtle">
                     <span>
-                      {formatShortDate(camp.startDate)} – {formatShortDate(camp.endDate)}
+                      {formatDateRange(camp.startDate, camp.endDate)}
                     </span>
-                    <span className="font-semibold text-slate-300">{camp.postStats?.total || 0} posts</span>
+                    <span className="font-semibold text-fg">{camp.postStats?.total || 0} posts</span>
                   </div>
 
-                  <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                  <div className="w-full h-1.5 rounded-full bg-surface-2 overflow-hidden">
                     <div
                       className="h-full bg-gradient-to-r from-indigo-500 to-emerald-400 transition-all"
                       style={{ width: `${progress}%` }}
@@ -1129,22 +1142,22 @@ export function CampaignPlanner() {
           </div>
         </div>
 
-        {/* Right Panel: Builder OR Selected Campaign Detail */}
-        <div className="xl:col-span-8 space-y-6">
+        {/* Right column: the planner, or the campaign that's open */}
+        <div ref={detailRef} className="scroll-mt-20 lg:col-span-8 space-y-4 min-w-0 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
           {mode === "builder" && canWrite && (
             <>
               {/* Goal-to-Campaign Form */}
               <form
                 onSubmit={handleGeneratePlan}
-                className="p-5 rounded-lg bg-slate-900/80 border border-slate-800 space-y-5"
+                className="p-4 rounded-2xl bg-surface border border-line space-y-4"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
-                    <h2 className="text-sm font-bold text-white flex items-center gap-2">
-                      <SparklesIcon className="w-4 h-4 text-indigo-400" />
-                      <span>Plan a Campaign from Your Goal</span>
+                    <h2 className="text-sm font-bold text-fg flex items-center gap-2">
+                      <SparklesIcon className="w-4 h-4 text-accent-fg" />
+                      <span>Plan a campaign from a goal</span>
                     </h2>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
+                    <p className="text-[11px] text-muted mt-0.5">
                       Describe what you want to achieve. SteadyPost builds a full multi-channel arc with dates, copy, and guardrails.
                     </p>
                   </div>
@@ -1153,34 +1166,35 @@ export function CampaignPlanner() {
                     <button
                       type="button"
                       onClick={() => setBusinessProfileOpen(true)}
-                      className="text-[11px] px-2.5 py-1 rounded bg-slate-950 border border-slate-800 text-slate-300 hover:border-indigo-500/50 transition self-start"
+                      className="text-[11px] px-2.5 py-1 rounded bg-canvas border border-line text-fg hover:border-indigo-500/50 transition self-start"
                     >
                       {businessProfile.offer
-                        ? `Using Profile: ${businessProfile.businessType || "Business"}`
-                        : "Set Business Profile →"}
+                        ? `Using your profile: ${businessProfile.businessType || "business"}`
+                        : "Set up your business profile →"}
                     </button>
                   )}
                 </div>
 
                 {/* Goal Input & Presets */}
                 <div className="space-y-2">
-                  <label className="block text-xs font-semibold text-slate-300">
-                    What is your campaign goal? <span className="text-rose-400">*</span>
+                  <label className="block text-xs font-semibold text-fg">
+                    What is your campaign goal? <span className="text-rose-600 dark:text-rose-400">*</span>
                   </label>
                   <textarea
                     rows={3}
                     value={goal}
                     onChange={(e) => setGoal(e.target.value)}
                     placeholder='e.g. "Promote our new weekend espresso tasting class and fill 15 spots by Sunday"'
-                    className="w-full px-3.5 py-2.5 rounded-md bg-slate-950 border border-slate-800 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                    className="w-full px-3.5 py-2.5 rounded-md bg-canvas border border-line text-sm text-fg placeholder:text-subtle focus:outline-none focus:border-indigo-500"
                   />
-                  <div className="flex flex-wrap gap-1.5">
+                  {/* On phones, one row to swipe through rather than a tall stack. */}
+                  <div className="no-scrollbar flex gap-1.5 overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap sm:overflow-visible">
                     {GOAL_PRESETS.map((preset) => (
                       <button
                         key={preset}
                         type="button"
                         onClick={() => setGoal(preset)}
-                        className="px-2.5 py-1 rounded-full bg-slate-950 border border-slate-800 text-[11px] text-slate-400 hover:text-indigo-300 hover:border-indigo-500/40 transition"
+                        className="shrink-0 whitespace-nowrap sm:whitespace-normal px-2.5 py-1 rounded-full bg-canvas border border-line text-[11px] text-muted hover:text-accent-fg hover:border-indigo-500/40 transition"
                       >
                         {preset}
                       </button>
@@ -1190,63 +1204,68 @@ export function CampaignPlanner() {
 
                 {/* Channels */}
                 <div className="space-y-2">
-                  <label className="block text-xs font-semibold text-slate-300">Target Channels</label>
+                  <label className="block text-xs font-semibold text-fg">Channels</label>
                   <div className="flex flex-wrap gap-2">
-                    {CHANNELS.map((ch) => {
+                    {[...CHANNELS]
+                      .sort((a, b) => Number(channelUsable(b.id)) - Number(channelUsable(a.id)))
+                      .map((ch) => {
                       const Icon = ch.icon;
                       const active = selectedChannels.includes(ch.id);
                       const connected = connectedPlatforms.has(ch.id);
+                      const usable = channelUsable(ch.id);
                       return (
                         <button
                           key={ch.id}
                           type="button"
                           onClick={() => toggleChannel(ch.id)}
-                          className={`flex items-center gap-2 px-3 py-1.5 rounded-md border text-xs font-medium transition ${
+                          disabled={!usable}
+                          title={usable ? undefined : `${ch.label} isn't connected`}
+                          className={`flex items-center gap-2 px-3 py-1.5 rounded-md border text-xs font-medium transition disabled:opacity-40 disabled:cursor-not-allowed ${
                             active
                               ? ch.badge
-                              : "bg-slate-950 border-slate-800 text-slate-500 hover:text-slate-300"
+                              : "bg-canvas border-line text-subtle hover:text-fg"
                           }`}
                         >
                           <Icon className="w-3.5 h-3.5" />
                           <span>{ch.label}</span>
-                          {connected && (
-                            <span
-                              className="w-1.5 h-1.5 rounded-full bg-emerald-400"
-                              title="Connected account"
-                            />
-                          )}
-                        </button>
+</button>
                       );
                     })}
                   </div>
+                  {connectedPlatforms.size > 0 && connectedPlatforms.size < CHANNELS.length && (
+                    <p className="text-[11px] text-subtle">Greyed-out channels aren&apos;t connected yet. Connect them under Social Accounts.</p>
+                  )}
+                  {connectedPlatforms.size === 0 && (
+                    <p className="text-[11px] text-subtle">No channels connected yet: you can plan now and connect them before publishing.</p>
+                  )}
                 </div>
 
                 {/* Schedule Window, Cadence & Tone */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                   <div className="space-y-1">
-                    <label className="block text-[11px] font-semibold text-slate-400">Start Date</label>
+                    <label className="block text-[11px] font-semibold text-muted">Starts</label>
                     <input
                       type="date"
                       value={startDate}
                       onChange={(e) => setStartDate(e.target.value)}
-                      className="w-full px-3 py-2 rounded-md bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-indigo-500"
+                      className="w-full px-3 py-2 rounded-md bg-canvas border border-line text-xs text-fg focus:outline-none focus:border-indigo-500"
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="block text-[11px] font-semibold text-slate-400">End Date</label>
+                    <label className="block text-[11px] font-semibold text-muted">Ends</label>
                     <input
                       type="date"
                       value={endDate}
                       onChange={(e) => setEndDate(e.target.value)}
-                      className="w-full px-3 py-2 rounded-md bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-indigo-500"
+                      className="w-full px-3 py-2 rounded-md bg-canvas border border-line text-xs text-fg focus:outline-none focus:border-indigo-500"
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="block text-[11px] font-semibold text-slate-400">Posts / Week</label>
+                    <label className="block text-[11px] font-semibold text-muted">Posts a week</label>
                     <select
                       value={postsPerWeek}
                       onChange={(e) => setPostsPerWeek(Number(e.target.value))}
-                      className="w-full px-3 py-2 rounded-md bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-indigo-500"
+                      className="w-full px-3 py-2 rounded-md bg-canvas border border-line text-xs text-fg focus:outline-none focus:border-indigo-500"
                     >
                       <option value={3}>3 posts / week (Light)</option>
                       <option value={5}>5 posts / week (Balanced)</option>
@@ -1255,11 +1274,11 @@ export function CampaignPlanner() {
                     </select>
                   </div>
                   <div className="space-y-1">
-                    <label className="block text-[11px] font-semibold text-slate-400">Tone</label>
+                    <label className="block text-[11px] font-semibold text-muted">Tone</label>
                     <select
                       value={tone}
                       onChange={(e) => setTone(e.target.value)}
-                      className="w-full px-3 py-2 rounded-md bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-indigo-500"
+                      className="w-full px-3 py-2 rounded-md bg-canvas border border-line text-xs text-fg focus:outline-none focus:border-indigo-500"
                     >
                       {TONE_OPTIONS.map((t) => (
                         <option key={t.value} value={t.value}>
@@ -1273,17 +1292,17 @@ export function CampaignPlanner() {
                 {/* Quick duration pills + optional name/notes */}
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                   <div className="flex items-center gap-1.5 text-[11px]">
-                    <span className="text-slate-500">Quick length:</span>
+                    <span className="text-subtle">Quick length:</span>
                     {[
-                      { label: "1 Week", days: 7 },
-                      { label: "2 Weeks", days: 14 },
-                      { label: "1 Month", days: 30 },
+                      { label: "1 week", days: 7 },
+                      { label: "2 weeks", days: 14 },
+                      { label: "1 month", days: 30 },
                     ].map((opt) => (
                       <button
                         key={opt.label}
                         type="button"
                         onClick={() => applyDurationPreset(opt.days)}
-                        className="px-2 py-1 rounded bg-slate-950 border border-slate-800 text-slate-300 hover:border-indigo-500/50 transition"
+                        className="px-2 py-1 rounded bg-canvas border border-line text-fg hover:border-indigo-500/50 transition"
                       >
                         {opt.label}
                       </button>
@@ -1293,27 +1312,27 @@ export function CampaignPlanner() {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <label className="block text-[11px] font-semibold text-slate-400">
-                      Campaign Name <span className="text-slate-600">(optional)</span>
+                    <label className="block text-[11px] font-semibold text-muted">
+                      Campaign name <span className="text-subtle">(optional)</span>
                     </label>
                     <input
                       type="text"
                       value={campaignName}
                       onChange={(e) => setCampaignName(e.target.value)}
                       placeholder="Auto-generated from goal if left blank"
-                      className="w-full px-3 py-2 rounded-md bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500"
+                      className="w-full px-3 py-2 rounded-md bg-canvas border border-line text-xs text-fg placeholder:text-subtle focus:outline-none focus:border-indigo-500"
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="block text-[11px] font-semibold text-slate-400">
-                      Extra Notes / Offer Details <span className="text-slate-600">(optional)</span>
+                    <label className="block text-[11px] font-semibold text-muted">
+                      Notes or offer details <span className="text-subtle">(optional)</span>
                     </label>
                     <input
                       type="text"
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
                       placeholder="e.g. Mention 15% off with code SPRING15"
-                      className="w-full px-3 py-2 rounded-md bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500"
+                      className="w-full px-3 py-2 rounded-md bg-canvas border border-line text-xs text-fg placeholder:text-subtle focus:outline-none focus:border-indigo-500"
                     />
                   </div>
                 </div>
@@ -1326,7 +1345,7 @@ export function CampaignPlanner() {
                   nextProvider={nextProvider}
                 />
 
-                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800/80">
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-line/80">
                   <button
                     type="submit"
                     disabled={generating}
@@ -1335,12 +1354,12 @@ export function CampaignPlanner() {
                     {generating ? (
                       <>
                         <SpinnerIcon className="w-4 h-4 animate-spin" />
-                        <span>Building Campaign Plan...</span>
+                        <span>Planning your campaign…</span>
                       </>
                     ) : (
                       <>
                         <SparklesIcon className="w-4 h-4" />
-                        <span>{previewPlan ? "Regenerate Plan" : "Generate Campaign Plan"}</span>
+                        <span>{previewPlan ? "Plan again" : "Plan the campaign"}</span>
                       </>
                     )}
                   </button>
@@ -1349,36 +1368,36 @@ export function CampaignPlanner() {
 
               {/* Preview Stage (Editable before committing drafts) */}
               {previewPlan && (
-                <div className="p-5 rounded-lg bg-slate-900/90 border border-indigo-500/40 space-y-5">
+                <div className="p-5 rounded-2xl bg-surface border border-indigo-500/40 space-y-5">
                   <FailoverNoticeBanner
                     notice={previewPlan.fallbackUsed ? previewPlan.fallbackNotice : null}
                   />
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-slate-800">
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-line">
                     <div className="space-y-1.5 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="px-2 py-0.5 rounded bg-indigo-500/20 border border-indigo-500/40 text-[10px] font-bold uppercase text-indigo-300">
-                          Draft Plan Preview
+                        <span className="px-2 py-0.5 rounded bg-indigo-500/15 border border-indigo-500/40 text-[10px] font-semibold text-accent-fg">
+                          Plan preview
                         </span>
                         <ProviderBadge
                           provider={previewPlan.provider}
                           label={previewPlan.label}
                           model={previewPlan.model}
                         />
-                        <span className="text-[11px] text-slate-500">
+                        <span className="text-[11px] text-subtle">
                           {previewPlan.posts.length} posts · {formatShortDate(previewPlan.startDate)} –{" "}
                           {formatShortDate(previewPlan.endDate)}
                         </span>
                       </div>
-                      <h3 className="text-base font-bold text-white">
+                      <h3 className="text-base font-bold text-fg">
                         {campaignName || previewPlan.name}
                       </h3>
-                      <p className="text-xs text-slate-300 leading-relaxed">{previewPlan.strategySummary}</p>
+                      <p className="text-xs text-fg leading-relaxed">{previewPlan.strategySummary}</p>
                       {previewPlan.contentPillars?.length > 0 && (
                         <div className="flex flex-wrap gap-1.5 pt-1">
                           {previewPlan.contentPillars.map((pillar) => (
                             <span
                               key={pillar}
-                              className="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-[11px] text-indigo-300"
+                              className="px-2 py-0.5 rounded bg-canvas border border-line text-[11px] text-accent-fg"
                             >
                               {pillar}
                             </span>
@@ -1391,7 +1410,7 @@ export function CampaignPlanner() {
                       <button
                         type="button"
                         onClick={() => setPreviewPlan(null)}
-                        className="px-3 py-2 rounded-md bg-slate-950 border border-slate-800 text-xs text-slate-400 hover:text-white transition"
+                        className="px-3 py-2 rounded-md bg-canvas border border-line text-xs text-muted hover:text-fg transition"
                       >
                         Discard
                       </button>
@@ -1406,24 +1425,24 @@ export function CampaignPlanner() {
                         ) : (
                           <CheckIcon className="w-3.5 h-3.5" />
                         )}
-                        <span>{savingPlan ? "Saving..." : "Save Campaign & Drafts"}</span>
+                        <span>{savingPlan ? "Saving…" : "Save campaign and drafts"}</span>
                       </button>
                     </div>
                   </div>
 
                   {/* Layout Toggle */}
                   <div className="flex items-center justify-between">
-                    <span className="text-xs text-slate-400">
+                    <span className="text-xs text-muted">
                       Click any post below to tweak copy, channel, or schedule before saving.
                     </span>
-                    <div className="inline-flex rounded-md bg-slate-950 border border-slate-800 p-0.5 text-[11px]">
+                    <div className="inline-flex rounded-md bg-canvas border border-line p-0.5 text-[11px]">
                       <button
                         type="button"
                         onClick={() => setViewLayout("calendar")}
                         className={`px-3 py-1 rounded font-semibold transition ${
                           viewLayout === "calendar"
-                            ? "bg-indigo-600/30 text-indigo-200"
-                            : "text-slate-400 hover:text-white"
+                            ? "bg-indigo-600/30 text-accent-fg"
+                            : "text-muted hover:text-fg"
                         }`}
                       >
                         Calendar
@@ -1433,8 +1452,8 @@ export function CampaignPlanner() {
                         onClick={() => setViewLayout("timeline")}
                         className={`px-3 py-1 rounded font-semibold transition ${
                           viewLayout === "timeline"
-                            ? "bg-indigo-600/30 text-indigo-200"
-                            : "text-slate-400 hover:text-white"
+                            ? "bg-indigo-600/30 text-accent-fg"
+                            : "text-muted hover:text-fg"
                         }`}
                       >
                         Timeline
@@ -1454,61 +1473,61 @@ export function CampaignPlanner() {
           )}
 
           {mode === "detail" && (
-            <div className="p-5 rounded-lg bg-slate-900/80 border border-slate-800 space-y-5">
+            <div className="p-5 rounded-2xl bg-surface border border-line space-y-5">
               {loadingDetail || !selectedCampaign ? (
-                <div className="flex items-center justify-center py-16 text-slate-400 text-xs gap-2">
+                <div className="flex items-center justify-center py-16 text-muted text-xs gap-2">
                   <SpinnerIcon className="w-4 h-4 animate-spin" />
                   <span>Loading campaign...</span>
                 </div>
               ) : (
                 <>
                   {/* Campaign Header */}
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-slate-800">
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-line">
                     <div className="space-y-1.5 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         {canWrite ? (
                           <select
                             value={selectedCampaign.status}
                             onChange={(e) => handleUpdateCampaignStatus(e.target.value)}
-                            className={`px-2 py-0.5 rounded border text-[11px] font-bold uppercase focus:outline-none ${
+                            className={`px-2 py-0.5 rounded border text-[11px] font-semibold focus:outline-none ${
                               CAMPAIGN_STATUS_STYLES[selectedCampaign.status] || CAMPAIGN_STATUS_STYLES.planning
                             }`}
                           >
-                            <option value="planning" className="bg-slate-900 text-slate-200">
+                            <option value="planning" className="bg-surface text-fg">
                               Planning
                             </option>
-                            <option value="active" className="bg-slate-900 text-emerald-300">
+                            <option value="active" className="bg-surface text-emerald-700 dark:text-emerald-300">
                               Active
                             </option>
-                            <option value="paused" className="bg-slate-900 text-amber-300">
+                            <option value="paused" className="bg-surface text-amber-700 dark:text-amber-300">
                               Paused
                             </option>
-                            <option value="completed" className="bg-slate-900 text-indigo-300">
+                            <option value="completed" className="bg-surface text-accent-fg">
                               Completed
                             </option>
                           </select>
                         ) : (
                           <span
-                            className={`px-2 py-0.5 rounded border text-[10px] font-bold uppercase ${
+                            className={`px-2 py-0.5 rounded border text-[10px] font-semibold capitalize ${
                               CAMPAIGN_STATUS_STYLES[selectedCampaign.status] || CAMPAIGN_STATUS_STYLES.planning
                             }`}
                           >
                             {selectedCampaign.status}
                           </span>
                         )}
-                        <span className="text-[11px] text-slate-400">
-                          {formatShortDate(selectedCampaign.startDate)} – {formatShortDate(selectedCampaign.endDate)}
+                        <span className="text-[11px] text-muted">
+                          {formatDateRange(selectedCampaign.startDate, selectedCampaign.endDate)}
                         </span>
                       </div>
 
-                      <h2 className="text-lg font-bold text-white">{selectedCampaign.name}</h2>
+                      <h2 className="text-lg font-bold text-fg">{selectedCampaign.name}</h2>
                       {selectedCampaign.goal && (
-                        <p className="text-xs text-indigo-300">
-                          <span className="text-slate-500">Goal:</span> {selectedCampaign.goal}
+                        <p className="text-xs text-accent-fg">
+                          <span className="text-subtle">Goal:</span> {selectedCampaign.goal}
                         </p>
                       )}
                       {selectedCampaign.strategySummary && (
-                        <p className="text-xs text-slate-300 leading-relaxed">
+                        <p className="text-xs text-fg leading-relaxed">
                           {selectedCampaign.strategySummary}
                         </p>
                       )}
@@ -1517,7 +1536,7 @@ export function CampaignPlanner() {
                           {selectedCampaign.contentPillars.map((pillar) => (
                             <span
                               key={pillar}
-                              className="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-[11px] text-indigo-300"
+                              className="px-2 py-0.5 rounded bg-canvas border border-line text-[11px] text-accent-fg"
                             >
                               {pillar}
                             </span>
@@ -1530,7 +1549,7 @@ export function CampaignPlanner() {
                       <button
                         type="button"
                         onClick={() => setDeleteTarget(selectedCampaign)}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-rose-950/40 border border-rose-500/30 text-rose-300 text-xs font-medium hover:bg-rose-950/70 transition self-start"
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-medium hover:bg-rose-500/20 transition self-start"
                       >
                         <TrashIcon className="w-3.5 h-3.5" />
                         <span>Delete</span>
@@ -1539,25 +1558,25 @@ export function CampaignPlanner() {
                   </div>
 
                   {/* Campaign Progress & Bulk Workflow Bar */}
-                  <div className="p-3.5 rounded-lg bg-slate-950/80 border border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                  <div className="p-3.5 rounded-lg bg-canvas/80 border border-line flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                      <span className="font-semibold text-white">
-                        {selectedCampaign.postStats?.total || 0} Total
+                      <span className="font-semibold text-fg">
+                        {selectedCampaign.postStats?.total || 0} posts
                       </span>
-                      <span className="text-slate-600">·</span>
-                      <span className="text-slate-400">
-                        Draft: <strong className="text-slate-200">{selectedCampaign.postStats?.draft || 0}</strong>
+                      <span className="text-subtle">·</span>
+                      <span className="text-muted">
+                        Drafts: <strong className="text-fg">{selectedCampaign.postStats?.draft || 0}</strong>
                       </span>
-                      <span className="text-amber-400">
-                        Pending: <strong>{selectedCampaign.postStats?.pending_approval || 0}</strong>
+                      <span className="text-amber-700 dark:text-amber-400">
+                        Awaiting approval: <strong>{selectedCampaign.postStats?.pending_approval || 0}</strong>
                       </span>
-                      <span className="text-indigo-300">
+                      <span className="text-accent-fg">
                         Approved: <strong>{selectedCampaign.postStats?.approved || 0}</strong>
                       </span>
-                      <span className="text-sky-300">
+                      <span className="text-sky-700 dark:text-sky-300">
                         Scheduled: <strong>{selectedCampaign.postStats?.scheduled || 0}</strong>
                       </span>
-                      <span className="text-emerald-400">
+                      <span className="text-emerald-700 dark:text-emerald-400">
                         Published: <strong>{selectedCampaign.postStats?.published || 0}</strong>
                       </span>
                     </div>
@@ -1567,10 +1586,10 @@ export function CampaignPlanner() {
                         <button
                           type="button"
                           onClick={openAddPostModal}
-                          className="flex items-center gap-1 px-3 py-1.5 rounded bg-slate-900 border border-slate-700 text-xs text-slate-200 hover:border-indigo-500 transition"
+                          className="flex items-center gap-1 px-3 py-1.5 rounded bg-surface border border-line text-xs text-fg hover:border-indigo-500 transition"
                         >
                           <PlusIcon className="w-3.5 h-3.5" />
-                          <span>Add Post</span>
+                          <span>Add a post</span>
                         </button>
                       )}
                       {canSubmit &&
@@ -1580,14 +1599,14 @@ export function CampaignPlanner() {
                             type="button"
                             onClick={handleBulkSubmit}
                             disabled={Boolean(bulkBusy)}
-                            className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs font-semibold hover:bg-amber-500/25 disabled:opacity-50 transition"
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-amber-500/15 border border-amber-500/40 text-amber-800 dark:text-amber-200 text-xs font-semibold hover:bg-amber-500/25 disabled:opacity-50 transition"
                           >
                             {bulkBusy === "submit" ? (
                               <SpinnerIcon className="w-3.5 h-3.5 animate-spin" />
                             ) : (
                               <SendIcon className="w-3.5 h-3.5" />
                             )}
-                            <span>Submit Drafts</span>
+                            <span>Submit drafts</span>
                           </button>
                         )}
                       {canReview &&
@@ -1604,7 +1623,7 @@ export function CampaignPlanner() {
                             ) : (
                               <CheckIcon className="w-3.5 h-3.5" />
                             )}
-                            <span>Approve & Schedule All</span>
+                            <span>Approve and schedule all</span>
                           </button>
                         )}
                       {canPublish && selectedCampaign.postStats?.approved > 0 && (
@@ -1627,15 +1646,15 @@ export function CampaignPlanner() {
 
                   {/* View Toggle */}
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-300">Campaign Schedule</span>
-                    <div className="inline-flex rounded-md bg-slate-950 border border-slate-800 p-0.5 text-[11px]">
+                    <span className="text-xs font-semibold text-fg">Schedule</span>
+                    <div className="inline-flex rounded-md bg-canvas border border-line p-0.5 text-[11px]">
                       <button
                         type="button"
                         onClick={() => setViewLayout("calendar")}
                         className={`px-3 py-1 rounded font-semibold transition ${
                           viewLayout === "calendar"
-                            ? "bg-indigo-600/30 text-indigo-200"
-                            : "text-slate-400 hover:text-white"
+                            ? "bg-indigo-600/30 text-accent-fg"
+                            : "text-muted hover:text-fg"
                         }`}
                       >
                         Calendar
@@ -1645,8 +1664,8 @@ export function CampaignPlanner() {
                         onClick={() => setViewLayout("timeline")}
                         className={`px-3 py-1 rounded font-semibold transition ${
                           viewLayout === "timeline"
-                            ? "bg-indigo-600/30 text-indigo-200"
-                            : "text-slate-400 hover:text-white"
+                            ? "bg-indigo-600/30 text-accent-fg"
+                            : "text-muted hover:text-fg"
                         }`}
                       >
                         Timeline
@@ -1666,7 +1685,7 @@ export function CampaignPlanner() {
           )}
 
           {mode === "builder" && !canWrite && (
-            <div className="p-8 rounded-lg bg-slate-900/80 border border-slate-800 text-center text-xs text-slate-400">
+            <div className="p-8 rounded-2xl bg-surface border border-line text-center text-xs text-muted">
               Select a campaign on the left to view its schedule. Viewers have read-only access.
             </div>
           )}
@@ -1675,19 +1694,19 @@ export function CampaignPlanner() {
 
       {/* Inline Post Quick-Editor Modal */}
       {editingPost && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
           <form
             onSubmit={handleSavePostEdit}
-            className="w-full max-w-lg rounded-xl bg-slate-900 border border-slate-700 p-5 space-y-4 shadow-2xl"
+            className="w-full max-w-lg rounded-2xl bg-surface border border-line p-5 space-y-4 shadow-2xl"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-white">
-                {editingPost.kind === "new" ? "Add Campaign Post Slot" : "Edit Campaign Post"}
+              <h3 className="text-sm font-bold text-fg">
+                {editingPost.kind === "new" ? "Add a post to the campaign" : "Edit post"}
               </h3>
               <button
                 type="button"
                 onClick={() => setEditingPost(null)}
-                className="text-slate-400 hover:text-white p-1"
+                className="text-muted hover:text-fg p-1"
               >
                 <XIcon className="w-4 h-4" />
               </button>
@@ -1695,45 +1714,50 @@ export function CampaignPlanner() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label className="block text-[11px] font-semibold text-slate-400">Channel</label>
+                <label className="block text-[11px] font-semibold text-muted">Channel</label>
                 <select
                   value={editingPost.channel}
                   onChange={(e) => setEditingPost({ ...editingPost, channel: e.target.value })}
-                  className="w-full px-3 py-2 rounded-md bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-indigo-500"
+                  className="w-full px-3 py-2 rounded-md bg-canvas border border-line text-xs text-fg focus:outline-none focus:border-indigo-500"
                 >
-                  {CHANNELS.map((ch) => (
-                    <option key={ch.id} value={ch.id}>
-                      {ch.label}
-                    </option>
-                  ))}
+                  {CHANNELS.map((ch) => {
+                    // A post already on an unconnected channel keeps showing it.
+                    const usable = channelUsable(ch.id) || ch.id === editingPost.channel;
+                    return (
+                      <option key={ch.id} value={ch.id} disabled={!usable}>
+                        {ch.label}
+                        {usable ? "" : " (not connected)"}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="block text-[11px] font-semibold text-slate-400">Scheduled Date & Time</label>
+                <label className="block text-[11px] font-semibold text-muted">Publish on</label>
                 <input
                   type="datetime-local"
                   value={editingPost.scheduledAtInput}
                   onChange={(e) => setEditingPost({ ...editingPost, scheduledAtInput: e.target.value })}
-                  className="w-full px-3 py-2 rounded-md bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-indigo-500"
+                  className="w-full px-3 py-2 rounded-md bg-canvas border border-line text-xs text-fg focus:outline-none focus:border-indigo-500"
                 />
               </div>
             </div>
 
             <div className="space-y-1">
-              <label className="block text-[11px] font-semibold text-slate-400">Post Title</label>
+              <label className="block text-[11px] font-semibold text-muted">Title</label>
               <input
                 type="text"
                 value={editingPost.title}
                 onChange={(e) => setEditingPost({ ...editingPost, title: e.target.value })}
                 placeholder="Short descriptive title"
-                className="w-full px-3 py-2 rounded-md bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-indigo-500"
+                className="w-full px-3 py-2 rounded-md bg-canvas border border-line text-xs text-fg focus:outline-none focus:border-indigo-500"
               />
             </div>
 
             <div className="space-y-1">
               <div className="flex items-center justify-between text-[11px]">
-                <label className="font-semibold text-slate-400">Post Copy</label>
-                <span className="text-slate-500">
+                <label className="font-semibold text-muted">Post copy</label>
+                <span className="text-subtle">
                   {editingPost.body.length} / {CHANNEL_MAP[editingPost.channel]?.maxChars || 2200} chars
                 </span>
               </div>
@@ -1741,28 +1765,28 @@ export function CampaignPlanner() {
                 rows={5}
                 value={editingPost.body}
                 onChange={(e) => setEditingPost({ ...editingPost, body: e.target.value })}
-                className="w-full px-3 py-2 rounded-md bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-indigo-500"
+                className="w-full px-3 py-2 rounded-md bg-canvas border border-line text-xs text-fg focus:outline-none focus:border-indigo-500"
               />
             </div>
 
             <div className="space-y-1">
-              <label className="block text-[11px] font-semibold text-slate-400">
-                Hashtags <span className="text-slate-600">(space or comma separated)</span>
+              <label className="block text-[11px] font-semibold text-muted">
+                Hashtags <span className="text-subtle">(space or comma separated)</span>
               </label>
               <input
                 type="text"
                 value={editingPost.hashtagsInput}
                 onChange={(e) => setEditingPost({ ...editingPost, hashtagsInput: e.target.value })}
                 placeholder="#LocalBusiness #NewService"
-                className="w-full px-3 py-2 rounded-md bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-indigo-500"
+                className="w-full px-3 py-2 rounded-md bg-canvas border border-line text-xs text-fg focus:outline-none focus:border-indigo-500"
               />
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-line">
               <button
                 type="button"
                 onClick={() => setEditingPost(null)}
-                className="px-3.5 py-2 rounded-md bg-slate-950 border border-slate-800 text-xs text-slate-400 hover:text-white"
+                className="px-3.5 py-2 rounded-md bg-canvas border border-line text-xs text-muted hover:text-fg"
               >
                 Cancel
               </button>
@@ -1771,7 +1795,7 @@ export function CampaignPlanner() {
                 disabled={savingPostEdit}
                 className="px-4 py-2 rounded-md gradient-brand text-white text-xs font-semibold hover:opacity-95 disabled:opacity-60"
               >
-                {savingPostEdit ? "Saving..." : "Save Post"}
+                {savingPostEdit ? "Saving…" : "Save post"}
               </button>
             </div>
           </form>
@@ -1780,19 +1804,19 @@ export function CampaignPlanner() {
 
       {/* Delete Campaign Confirmation Modal */}
       {deleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-xl bg-slate-900 border border-slate-700 p-5 space-y-4 shadow-2xl">
-            <h3 className="text-sm font-bold text-white">Delete campaign &ldquo;{deleteTarget.name}&rdquo;?</h3>
-            <p className="text-xs text-slate-400 leading-relaxed">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-2xl bg-surface border border-line p-5 space-y-4 shadow-2xl">
+            <h3 className="text-sm font-bold text-fg">Delete campaign &ldquo;{deleteTarget.name}&rdquo;?</h3>
+            <p className="text-xs text-muted leading-relaxed">
               By default, all posts in this campaign are kept and simply unlinked from the campaign.
               Scheduled and published posts are never deleted.
             </p>
-            <label className="flex items-start gap-2.5 p-3 rounded-lg bg-slate-950 border border-slate-800 cursor-pointer text-xs text-slate-300">
+            <label className="flex items-start gap-2.5 p-3 rounded-lg bg-canvas border border-line cursor-pointer text-xs text-fg">
               <input
                 type="checkbox"
                 checked={deleteDraftsToo}
                 onChange={(e) => setDeleteDraftsToo(e.target.checked)}
-                className="mt-0.5 rounded border-slate-700 bg-slate-900 text-indigo-500"
+                className="mt-0.5 rounded border-line bg-surface text-indigo-500"
               />
               <span>
                 Also delete un-published <strong>draft</strong> posts belonging to this campaign
@@ -1805,7 +1829,7 @@ export function CampaignPlanner() {
                   setDeleteTarget(null);
                   setDeleteDraftsToo(false);
                 }}
-                className="px-3.5 py-2 rounded-md bg-slate-950 border border-slate-800 text-xs text-slate-400 hover:text-white"
+                className="px-3.5 py-2 rounded-md bg-canvas border border-line text-xs text-muted hover:text-fg"
               >
                 Cancel
               </button>
@@ -1815,7 +1839,7 @@ export function CampaignPlanner() {
                 disabled={deletingCampaign}
                 className="px-4 py-2 rounded-md bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold disabled:opacity-60"
               >
-                {deletingCampaign ? "Deleting..." : "Delete Campaign"}
+                {deletingCampaign ? "Deleting…" : "Delete campaign"}
               </button>
             </div>
           </div>

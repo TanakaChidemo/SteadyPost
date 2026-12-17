@@ -47,6 +47,13 @@ describe("isVideoUrl", () => {
     assert.equal(isVideoUrl("data:image/png;base64,AAA"), false);
   });
 
+  it("recognises uploaded videos by their address", () => {
+    assert.equal(isVideoUrl("https://res.cloudinary.com/demo/video/upload/v1/clip.mp4"), true);
+    assert.equal(isVideoUrl("https://cdn.example.com/clip.MOV?x=1"), true);
+    assert.equal(isVideoUrl("https://res.cloudinary.com/demo/image/upload/v1/cake.jpg"), false);
+    assert.equal(isVideoUrl("https://cdn.example.com/mp4-guide.png"), false);
+  });
+
   it("is false for anything that is not a string", () => {
     assert.equal(isVideoUrl(undefined), false);
     assert.equal(isVideoUrl(null), false);

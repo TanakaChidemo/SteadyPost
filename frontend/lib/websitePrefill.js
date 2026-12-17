@@ -107,6 +107,7 @@ const READ_ERRORS = {
   TOO_MANY_REDIRECTS: "it redirects too many times",
   BLOCKED_ADDRESS: "that address isn't a public website",
   INVALID_URL: "that doesn't look like a website address",
+  SOCIAL_PROFILE: "that's a social media profile, not a website. Connect it under Social Accounts instead",
 };
 
 /**

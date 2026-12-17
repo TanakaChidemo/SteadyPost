@@ -9,6 +9,10 @@ const workspaceSchema = new mongoose.Schema(
     ownerId: { type: String, required: true, ref: "User", index: true },
     status: { type: String, enum: ["active", "archived"], default: "active", index: true },
     archivedAt: { type: Date, default: null },
+    // The business's logo, shown in the business menu. Nothing sets it yet: it
+    // is the slot for logos uploaded to Cloudinary later. Until then the menu
+    // shows a placeholder icon.
+    logoUrl: { type: String, default: null, trim: true },
   },
   { timestamps: true }
 );

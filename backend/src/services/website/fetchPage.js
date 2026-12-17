@@ -12,6 +12,28 @@ const DEFAULTS = {
 
 const USER_AGENT = "SteadyPostBot/0.1 (+website connection; one-time profile prefill)";
 const ALLOWED_PORTS = new Set(["", "80", "443"]);
+// Sites that come in several languages pick one from this header, or from
+// where the request comes from when it's missing. The app works in English.
+const ACCEPT_LANGUAGE = "en;q=0.9, *;q=0.5";
+
+// Social platforms, which are profiles, not the business's own website: their
+// pages describe the platform (Facebook's sign-up text, for example), and the
+// accounts are connected under Social Accounts instead.
+const SOCIAL_PROFILE_DOMAINS = [
+  "facebook.com",
+  "fb.com",
+  "fb.me",
+  "instagram.com",
+  "x.com",
+  "twitter.com",
+  "linkedin.com",
+  "tiktok.com",
+];
+
+function isSocialProfileHost(hostname) {
+  const host = String(hostname || "").toLowerCase().replace(/\.$/, "");
+  return SOCIAL_PROFILE_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`));
+}
 
 class WebsiteFetchError extends Error {
   constructor(code, message) {
@@ -76,6 +98,12 @@ function normaliseUrl(input, allowedPorts = ALLOWED_PORTS) {
     throw new WebsiteFetchError("INVALID_URL", "That doesn't look like a valid website URL");
   }
 
+  if (isSocialProfileHost(url.hostname)) {
+    throw new WebsiteFetchError(
+      "SOCIAL_PROFILE",
+      "That's a social media profile, not a website. Connect it under Social Accounts instead."
+    );
+  }
   if (url.protocol !== "http:" && url.protocol !== "https:") {
     throw new WebsiteFetchError("INVALID_URL", "Only http and https websites are supported");
   }
@@ -139,6 +167,7 @@ function createFetcher({
             "User-Agent": USER_AGENT,
             Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1",
             "Accept-Encoding": "gzip, deflate, br",
+            "Accept-Language": ACCEPT_LANGUAGE,
           },
           timeout: remaining,
         },
@@ -239,9 +268,11 @@ function createFetcher({
 }
 
 module.exports = {
+  ACCEPT_LANGUAGE,
   createFetcher,
   fetchPage: createFetcher(),
   isPublicAddress,
+  isSocialProfileHost,
   normaliseUrl,
   WebsiteFetchError,
 };

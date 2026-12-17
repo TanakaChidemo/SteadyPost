@@ -21,9 +21,13 @@ const { recordMetrics } = require("../services/metricsRecorder");
 const ALLOWED_CHANNELS = ["twitter", "linkedin", "instagram", "facebook", "gbp", "google_business"];
 const MAX_IDEA_LENGTH = 5000;
 
+// A post needs text, a photo or video, or both: platforms take image-only posts.
+const NEEDS_TEXT_OR_MEDIA = "Add some text or a photo or video";
+const hasTextOrMedia = (body, mediaUrls) => Boolean(String(body || "").trim()) || (mediaUrls || []).length > 0;
+
 const createPostSchema = z.object({
   title: z.string().optional(),
-  body: z.string().min(1, "Post body is required"),
+  body: z.string().default(""),
   channel: z.string().min(1, "Channel is required"),
   socialAccountId: z.string().optional().nullable(),
   targetAccountIds: z.array(z.string()).max(25).optional(),
@@ -34,7 +38,7 @@ const createPostSchema = z.object({
   origin: z.enum(["manual", "campaign", "opportunity"]).optional(),
   aiMetadata: z.record(z.any()).optional(),
   gbpOptions: z.record(z.any()).optional(),
-});
+}).refine((data) => hasTextOrMedia(data.body, data.mediaUrls), { message: NEEDS_TEXT_OR_MEDIA, path: ["body"] });
 
 async function list(req, res) {
   const { status, campaignId } = req.query;
@@ -56,6 +60,22 @@ async function list(req, res) {
   });
 }
 
+/** GET /posts/summary: counts by status and the next scheduled posts, for the dashboard. */
+async function summary(req, res) {
+  const { counts, publishedLast30Days, upNext } = await postModel.summaryForWorkspace(req.workspaceId);
+  return res.json({
+    counts,
+    publishedLast30Days,
+    upNext: upNext.map((p) => ({
+      id: p.id,
+      title: p.content?.title || "Untitled Post",
+      body: p.content?.body || "",
+      channel: p.channel,
+      scheduledAt: p.scheduledAt,
+    })),
+  });
+}
+
 /** Checks every account a draft targets belongs to this business. Throws like validateAccountWorkspaceOwnership. */
 async function validateTargets(targetAccountIds, req) {
   const ids = [...new Set(targetAccountIds)];
@@ -68,7 +88,10 @@ async function validateTargets(targetAccountIds, req) {
 async function create(req, res) {
   const parsed = createPostSchema.safeParse(req.body);
   if (!parsed.success) {
-    return res.status(400).json({ error: "Validation failed", details: parsed.error.issues });
+    const needsContent = parsed.error.issues.some((i) => i.message === NEEDS_TEXT_OR_MEDIA);
+    return res
+      .status(400)
+      .json({ error: needsContent ? NEEDS_TEXT_OR_MEDIA : "Validation failed", details: parsed.error.issues });
   }
 
   const {
@@ -215,7 +238,10 @@ async function update(req, res) {
     updates.scheduledAt = req.body.scheduledAt ? new Date(req.body.scheduledAt) : null;
   }
 
-  if (req.body.body || req.body.title || req.body.mediaUrls || req.body.hashtags) {
+  if (req.body.body !== undefined || req.body.title || req.body.mediaUrls || req.body.hashtags) {
+    const nextBody = req.body.body !== undefined ? req.body.body : post.content?.body;
+    const nextMedia = req.body.mediaUrls !== undefined ? req.body.mediaUrls : post.content?.mediaUrls || [];
+    if (!hasTextOrMedia(nextBody, nextMedia)) return res.status(400).json({ error: NEEDS_TEXT_OR_MEDIA });
     updates.content = {
       title: req.body.title !== undefined ? req.body.title : post.content?.title,
       body: req.body.body !== undefined ? req.body.body : post.content?.body,
@@ -960,6 +986,7 @@ async function batchCreate(req, res) {
 
 module.exports = {
   list,
+  summary,
   create,
   getById,
   update,

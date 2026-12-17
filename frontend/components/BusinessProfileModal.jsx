@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import { useAppStore } from "../lib/store";
 import { api } from "../lib/apiClient";
 import { can } from "../lib/roles";
-import { normaliseWebsiteUrl, websiteInputProps } from "../lib/websiteUrl";
+import { SOCIAL_PROFILE_MESSAGE, isSocialProfileUrl, normaliseWebsiteUrl, websiteInputProps } from "../lib/websiteUrl";
 import {
   CHANNELS,
   EMPTY_LOCATION,
@@ -16,6 +16,7 @@ import {
 } from "../lib/profileOptions";
 import { isWebsiteAsleep, nameSuggestion, websiteReadError } from "../lib/websitePrefill";
 import { ChipPicker, Field, LocationFields, NameSuggestion, inputClass } from "./ProfileFields";
+import { PlusIcon, StoreIcon, XIcon } from "./Icons";
 
 /**
  * Reads a saved website into the workspace's connection (#03.1). The profile is
@@ -184,6 +185,10 @@ export function BusinessProfileModal() {
 
   async function handleSave(e) {
     if (e) e.preventDefault();
+    if (isSocialProfileUrl(websiteUrl)) {
+      addToast("error", SOCIAL_PROFILE_MESSAGE);
+      return;
+    }
 
     try {
       setSaving(true);
@@ -235,82 +240,84 @@ export function BusinessProfileModal() {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex bg-black/75 backdrop-blur-sm p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex bg-black/50 backdrop-blur-sm p-4 overflow-y-auto">
       {/* m-auto rather than items-center: centred when it fits, scrollable from the top when it doesn't */}
-      <div className="m-auto w-full max-w-xl rounded-2xl bg-slate-950 border border-slate-800 shadow-2xl p-6 relative animate-in fade-in zoom-in-95 duration-100">
+      <div className="m-auto w-full max-w-xl rounded-2xl bg-surface border border-line shadow-2xl p-4 sm:p-6 relative animate-in fade-in zoom-in-95 duration-100">
         {/* Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-slate-800/80 mb-5">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xl">🏢</span>
-              <h2 className="text-base font-bold text-white">
-                {`${name || currentWorkspace?.name || "Business"} Profile`}
-              </h2>
+        <div className="flex items-center justify-between gap-3 pb-4 border-b border-line/80 mb-5">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 shrink-0 rounded-xl gradient-brand flex items-center justify-center shadow-md">
+              <StoreIcon className="w-5 h-5 text-white" />
             </div>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Configures AI generation tone, relevance scoring, and notification budget.
-            </p>
+            <div className="min-w-0">
+              <h2 className="text-lg font-bold text-fg tracking-tight truncate">Business profile</h2>
+              <p className="text-xs text-muted truncate">
+                {name || currentWorkspace?.name || "Your business"}: what the AI writes, when you&apos;re notified, and your guardrails.
+              </p>
+            </div>
           </div>
 
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => openOnboarding("create")}
-              className="px-2.5 py-1 rounded-md text-xs font-semibold bg-indigo-600/20 text-indigo-300 border border-indigo-500/30 hover:bg-indigo-600/30 transition flex items-center gap-1"
-              title="Create an additional business profile"
+              className="px-2.5 py-1.5 rounded-md text-xs font-semibold bg-indigo-500/10 text-accent-fg border border-indigo-500/30 hover:bg-indigo-500/20 transition flex items-center gap-1 whitespace-nowrap"
+              title="Add another business"
             >
-              <span>+</span>
-              <span>New Profile</span>
+              <PlusIcon className="w-3.5 h-3.5" />
+              <span className="sr-only sm:not-sr-only">New business</span>
             </button>
             <button
               onClick={() => setBusinessProfileOpen(false)}
-              className="w-8 h-8 rounded-lg border border-slate-800 text-slate-400 hover:text-white flex items-center justify-center hover:bg-slate-900 transition"
+              aria-label="Close"
+              className="w-8 h-8 shrink-0 rounded-lg text-muted hover:text-fg flex items-center justify-center hover:bg-surface-2 transition"
             >
-              ✕
+              <XIcon className="w-4 h-4" />
             </button>
           </div>
         </div>
 
         {/* Tab Switcher */}
-        <div className="flex gap-2 border-b border-slate-800/80 pb-3 mb-5">
+        <div className="flex gap-1 p-1 rounded-lg bg-canvas border border-line mb-5">
           <button
             onClick={() => setActiveTab("profile")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+            className={`flex-1 px-3 py-1.5 rounded-md text-xs font-semibold transition ${
               activeTab === "profile"
-                ? "bg-indigo-600/20 text-indigo-300 border border-indigo-500/30"
-                : "text-slate-400 hover:text-slate-200"
+                ? "bg-indigo-600 text-white"
+                : "text-muted hover:text-fg"
             }`}
           >
-            Brand & Audience Context
+            <span className="sm:hidden">Brand</span>
+            <span className="hidden sm:inline">Brand and audience</span>
           </button>
           {canManage && (
           <button
             type="button"
             onClick={() => setActiveTab("notifications")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+            className={`flex-1 px-3 py-1.5 rounded-md text-xs font-semibold transition ${
               activeTab === "notifications"
-                ? "bg-indigo-600/20 text-indigo-300 border border-indigo-500/30"
-                : "text-slate-400 hover:text-slate-200"
+                ? "bg-indigo-600 text-white"
+                : "text-muted hover:text-fg"
             }`}
           >
-            Notification Budget
+            Notifications
           </button>
           )}
           <button
             type="button"
             onClick={() => setActiveTab("guardrails")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+            className={`flex-1 px-3 py-1.5 rounded-md text-xs font-semibold transition ${
               activeTab === "guardrails"
-                ? "bg-indigo-600/20 text-indigo-300 border border-indigo-500/30"
-                : "text-slate-400 hover:text-slate-200"
+                ? "bg-indigo-600 text-white"
+                : "text-muted hover:text-fg"
             }`}
           >
-            Brand Guardrails (F09)
+            Guardrails
           </button>
         </div>
 
         {loading ? (
-          <div className="py-12 text-center text-xs text-slate-500 animate-pulse">
+          <div className="py-12 text-center text-xs text-subtle animate-pulse">
             Loading business profile...
           </div>
         ) : (
@@ -318,7 +325,7 @@ export function BusinessProfileModal() {
             {activeTab === "profile" && (
               <>
                 <Field
-                  label="Profile / Business Name *"
+                  label="Business name *"
                   hint={
                     canManage
                       ? "This is the label displayed in your top dropdown menu."
@@ -341,7 +348,7 @@ export function BusinessProfileModal() {
                 </Field>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <Field label="Business Type / Industry">
+                  <Field label="Type of business">
                     <input
                       type="text"
                       maxLength={LIMITS.businessType}
@@ -352,7 +359,7 @@ export function BusinessProfileModal() {
                     />
                   </Field>
 
-                  <Field label="Target Audience">
+                  <Field label="Who it's for">
                     <input
                       type="text"
                       maxLength={LIMITS.audience}
@@ -365,7 +372,7 @@ export function BusinessProfileModal() {
                 </div>
 
                 <Field
-                  label="Website / Business URL"
+                  label="Website"
                   hint="Links this profile to your online store, landing page, or company website."
                 >
                   <input
@@ -373,11 +380,15 @@ export function BusinessProfileModal() {
                     placeholder="e.g. mybusiness.com"
                     value={websiteUrl}
                     onChange={(e) => setWebsiteUrl(e.target.value)}
+                    aria-invalid={isSocialProfileUrl(websiteUrl)}
                     className={inputClass}
                   />
+                  {isSocialProfileUrl(websiteUrl) && (
+                    <p className="mt-1 text-[11px] text-rose-300">{SOCIAL_PROFILE_MESSAGE}</p>
+                  )}
                 </Field>
 
-                <Field label="Core Offer / Value Proposition">
+                <Field label="What you offer">
                   <textarea
                     rows={2}
                     maxLength={LIMITS.offer}
@@ -390,11 +401,11 @@ export function BusinessProfileModal() {
 
                 <LocationFields value={location} onChange={setLocation} />
 
-                <Field label="Brand Tones (Feeds AI Caption Generator)">
+                <Field label="Tone of voice" hint="The AI writes in these tones.">
                   <ChipPicker options={TONES} selected={selectedTones} onChange={setSelectedTones} />
                 </Field>
 
-                <Field label="Marketing Goals">
+                <Field label="Goals">
                   <ChipPicker
                     options={GOALS}
                     selected={selectedGoals}
@@ -403,7 +414,7 @@ export function BusinessProfileModal() {
                   />
                 </Field>
 
-                <Field label="Active Channels" hint="The channels this profile posts to.">
+                <Field label="Channels" hint="The channels this profile posts to.">
                   <ChipPicker options={CHANNELS} selected={activeChannels} onChange={setActiveChannels} />
                 </Field>
               </>
@@ -412,7 +423,7 @@ export function BusinessProfileModal() {
             {activeTab === "notifications" && canManage && (
               <div className="space-y-4">
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                  <label className="block text-xs font-medium text-fg mb-1">
                     Daily Notification Cap
                   </label>
                   <input
@@ -421,18 +432,18 @@ export function BusinessProfileModal() {
                     max={50}
                     value={dailyCap}
                     onChange={(e) => setDailyCap(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-white focus:outline-none focus:border-indigo-500"
+                    className="w-full px-3 py-2 rounded-lg bg-canvas border border-line text-xs text-fg focus:outline-none focus:border-indigo-500"
                   />
-                  <p className="text-[11px] text-slate-500 mt-1">
+                  <p className="text-[11px] text-subtle mt-1">
                     Enforces maximum suggestions/nudges sent for this profile per day.
                   </p>
                 </div>
 
-                <div className="pt-2 border-t border-slate-800/80">
+                <div className="pt-2 border-t border-line/80">
                   <div className="flex items-center justify-between">
                     <div>
-                      <div className="text-xs font-semibold text-white">Quiet Hours</div>
-                      <p className="text-[11px] text-slate-400">
+                      <div className="text-xs font-semibold text-fg">Quiet hours</div>
+                      <p className="text-[11px] text-muted">
                         Suppress bot suggestions and alert nudges during off-hours.
                       </p>
                     </div>
@@ -440,28 +451,28 @@ export function BusinessProfileModal() {
                       type="checkbox"
                       checked={quietHoursEnabled}
                       onChange={(e) => setQuietHoursEnabled(e.target.checked)}
-                      className="w-4 h-4 rounded text-indigo-600 focus:ring-0 bg-slate-900 border-slate-800"
+                      className="w-4 h-4 rounded text-indigo-600 focus:ring-0 bg-canvas border-line"
                     />
                   </div>
 
                   {quietHoursEnabled && (
                     <div className="grid grid-cols-2 gap-3 mt-3">
                       <div>
-                        <label className="block text-[11px] text-slate-400 mb-1">Start Time</label>
+                        <label className="block text-[11px] text-muted mb-1">Starts</label>
                         <input
                           type="time"
                           value={quietStart}
                           onChange={(e) => setQuietStart(e.target.value)}
-                          className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs text-white"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-canvas border border-line text-xs text-fg"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] text-slate-400 mb-1">End Time</label>
+                        <label className="block text-[11px] text-muted mb-1">Ends</label>
                         <input
                           type="time"
                           value={quietEnd}
                           onChange={(e) => setQuietEnd(e.target.value)}
-                          className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs text-white"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-canvas border border-line text-xs text-fg"
                         />
                       </div>
                     </div>
@@ -474,17 +485,17 @@ export function BusinessProfileModal() {
               <div className="space-y-6">
                 {/* Section 1: Brand Guardrail Settings */}
                 <div className="space-y-4">
-                  <div className="border-b border-slate-800 pb-2">
-                    <h3 className="text-xs font-bold text-slate-200 uppercase tracking-wider">
-                      Workspace Guardrail Rules
+                  <div className="border-b border-line pb-2">
+                    <h3 className="text-sm font-semibold text-fg">
+                      Guardrail rules
                     </h3>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
-                      Configure automated checks for tone alignment, prohibited claims, and mandatory disclosures.
+                    <p className="text-[11px] text-muted mt-0.5">
+                      Every post is checked against these before it goes out.
                     </p>
                   </div>
 
                   <Field
-                    label="Banned Claims / Prohibited Phrases"
+                    label="Claims to avoid"
                     hint="Separate claims with commas. E.g.: cheapest in town, miracle cure, 100% guaranteed"
                   >
                     <input
@@ -497,7 +508,7 @@ export function BusinessProfileModal() {
                   </Field>
 
                   <Field
-                    label="Banned Keywords (Competitors / Restricted Terms)"
+                    label="Words to avoid (competitors, restricted terms)"
                     hint="Separate keywords with commas. E.g.: CompetitorX, RivalBrand"
                   >
                     <input
@@ -510,7 +521,7 @@ export function BusinessProfileModal() {
                   </Field>
 
                   <Field
-                    label="Mandatory Required Disclosures"
+                    label="Required disclosures"
                     hint="Disclosures enforced for promotional posts. Separate with commas. E.g.: #ad, #sponsored, Results may vary"
                   >
                     <input
@@ -524,11 +535,11 @@ export function BusinessProfileModal() {
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-xs font-medium text-slate-300 mb-1">Tone Strictness</label>
+                      <label className="block text-xs font-medium text-fg mb-1">How strictly to match your tone</label>
                       <select
                         value={toneStrictness}
                         onChange={(e) => setToneStrictness(e.target.value)}
-                        className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-white"
+                        className="w-full px-3 py-2 rounded-lg bg-canvas border border-line text-xs text-fg"
                       >
                         <option value="moderate">Moderate (Balanced evaluation)</option>
                         <option value="strict">Strict (High brand fidelity)</option>
@@ -537,11 +548,11 @@ export function BusinessProfileModal() {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-slate-300 mb-1">Trend Sensitivity Screening</label>
+                      <label className="block text-xs font-medium text-fg mb-1">Sensitive news screening</label>
                       <select
                         value={sensitivityLevel}
                         onChange={(e) => setSensitivityLevel(e.target.value)}
-                        className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-white"
+                        className="w-full px-3 py-2 rounded-lg bg-canvas border border-line text-xs text-fg"
                       >
                         <option value="standard">Standard (Disasters, tragedies, crises)</option>
                         <option value="conservative">Conservative (Extra precautionary)</option>
@@ -552,25 +563,25 @@ export function BusinessProfileModal() {
                 </div>
 
                 {/* Section 2: Interactive Live Tester */}
-                <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 space-y-4">
-                  <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                <div className="p-4 rounded-xl bg-canvas/60 border border-line space-y-4">
+                  <div className="flex items-center justify-between border-b border-line pb-2">
                     <div>
                       <div className="flex items-center gap-1.5">
-                        <span className="text-emerald-400">🛡️</span>
-                        <h4 className="text-xs font-bold text-white uppercase tracking-wider">Live Guardrail Tester</h4>
+                        <span className="text-emerald-700 dark:text-emerald-400">🛡️</span>
+                        <h4 className="text-sm font-semibold text-fg">Try your guardrails</h4>
                       </div>
-                      <p className="text-[11px] text-slate-400">Test draft copy or trend headlines live against active workspace rules.</p>
+                      <p className="text-[11px] text-muted">Paste a draft or a news headline to see how your rules treat it.</p>
                     </div>
-                    <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">
-                      Human in Loop: Mandatory
+                    <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                      Owner approval always required
                     </span>
                   </div>
 
                   {/* Draft Check Sub-tool */}
                   <div className="space-y-2">
-                    <label className="block text-[11px] font-semibold text-slate-300">1. Test Draft Post Copy</label>
+                    <label className="block text-[11px] font-semibold text-fg">Check a draft</label>
                     <div className="flex flex-wrap gap-1.5 mb-1">
-                      <span className="text-[10px] text-slate-400 self-center">Presets:</span>
+                      <span className="text-[10px] text-muted self-center">Presets:</span>
                       <button
                         type="button"
                         onClick={() => {
@@ -578,9 +589,9 @@ export function BusinessProfileModal() {
                           setTestDraftText(sample);
                           handleRunDraftTest(sample);
                         }}
-                        className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-200 transition"
+                        className="px-2 py-0.5 rounded bg-surface-2 hover:bg-line text-[10px] text-fg transition"
                       >
-                        🚨 Miracle Cure & Missing #ad
+                        🚨 Miracle cure, no #ad
                       </button>
                       <button
                         type="button"
@@ -589,9 +600,9 @@ export function BusinessProfileModal() {
                           setTestDraftText(sample);
                           handleRunDraftTest(sample);
                         }}
-                        className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-200 transition"
+                        className="px-2 py-0.5 rounded bg-surface-2 hover:bg-line text-[10px] text-fg transition"
                       >
-                        ✅ Clean Copy with #ad
+                        ✅ Clean, with #ad
                       </button>
                       <button
                         type="button"
@@ -600,9 +611,9 @@ export function BusinessProfileModal() {
                           setTestDraftText(sample);
                           handleRunDraftTest(sample);
                         }}
-                        className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-200 transition"
+                        className="px-2 py-0.5 rounded bg-surface-2 hover:bg-line text-[10px] text-fg transition"
                       >
-                        ⚠️ Hostile Tone
+                        ⚠️ Hostile tone
                       </button>
                     </div>
 
@@ -612,7 +623,7 @@ export function BusinessProfileModal() {
                         value={testDraftText}
                         onChange={(e) => setTestDraftText(e.target.value)}
                         placeholder="Type post copy to audit tone, banned claims, and required disclosures..."
-                        className="flex-1 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white"
+                        className="flex-1 px-3 py-1.5 rounded-lg bg-surface border border-line text-xs text-fg"
                       />
                       <button
                         type="button"
@@ -620,19 +631,19 @@ export function BusinessProfileModal() {
                         onClick={() => handleRunDraftTest()}
                         className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold self-end disabled:opacity-50 transition"
                       >
-                        {testingDraft ? "Auditing..." : "Audit Copy"}
+                        {testingDraft ? "Checking…" : "Check draft"}
                       </button>
                     </div>
 
                     {draftTestResult && (
-                      <div className="p-3 rounded-lg bg-slate-950 border border-slate-800 text-xs space-y-2 mt-2">
+                      <div className="p-3 rounded-lg bg-surface border border-line text-xs space-y-2 mt-2">
                         <div className="flex items-center justify-between">
-                          <span className="font-semibold text-slate-300">Audit Result:</span>
+                          <span className="font-semibold text-fg">Result:</span>
                           <span
                             className={`px-2 py-0.5 rounded font-bold text-[11px] ${
                               draftTestResult.passed
-                                ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
-                                : "bg-rose-500/20 text-rose-300 border border-rose-500/40"
+                                ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40"
+                                : "bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/40"
                             }`}
                           >
                             Score: {draftTestResult.score}/100 — {draftTestResult.passed ? "PASSED" : "VIOLATIONS DETECTED"}
@@ -641,33 +652,33 @@ export function BusinessProfileModal() {
 
                         <div className="grid grid-cols-2 gap-2 text-[11px]">
                           <div>
-                            <span className="text-slate-400">Tone Match:</span>{" "}
-                            <span className={draftTestResult.tone?.passed ? "text-emerald-400" : "text-amber-400"}>
+                            <span className="text-muted">Tone match:</span>{" "}
+                            <span className={draftTestResult.tone?.passed ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}>
                               {draftTestResult.tone?.passed ? "✓ Matches" : "✗ Diverges"} ({draftTestResult.tone?.detectedTone || "neutral"})
                             </span>
                           </div>
                           <div>
-                            <span className="text-slate-400">Banned Claims:</span>{" "}
-                            <span className={draftTestResult.bannedClaims?.passed ? "text-emerald-400" : "text-rose-400"}>
+                            <span className="text-muted">Claims to avoid:</span>{" "}
+                            <span className={draftTestResult.bannedClaims?.passed ? "text-emerald-700 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}>
                               {draftTestResult.bannedClaims?.passed ? "✓ Clear" : `✗ Flagged (${draftTestResult.bannedClaims?.violations?.length})`}
                             </span>
                           </div>
                           <div>
-                            <span className="text-slate-400">Disclosures:</span>{" "}
-                            <span className={draftTestResult.disclosures?.passed ? "text-emerald-400" : "text-amber-400"}>
+                            <span className="text-muted">Disclosures:</span>{" "}
+                            <span className={draftTestResult.disclosures?.passed ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}>
                               {draftTestResult.disclosures?.passed ? "✓ Clear" : `✗ Missing (${draftTestResult.disclosures?.missing?.length})`}
                             </span>
                           </div>
                           <div>
-                            <span className="text-slate-400">Human Approval:</span>{" "}
-                            <span className="text-indigo-400 font-semibold">Strictly Mandatory</span>
+                            <span className="text-muted">Owner approval:</span>{" "}
+                            <span className="text-accent-fg font-semibold">Always required</span>
                           </div>
                         </div>
 
                         {draftTestResult.violations?.length > 0 && (
-                          <div className="mt-2 pt-2 border-t border-slate-800 space-y-1">
+                          <div className="mt-2 pt-2 border-t border-line space-y-1">
                             {draftTestResult.violations.map((v, i) => (
-                              <div key={i} className="text-[11px] text-rose-300 flex items-start gap-1.5">
+                              <div key={i} className="text-[11px] text-rose-700 dark:text-rose-300 flex items-start gap-1.5">
                                 <span>•</span>
                                 <span>{v.message || v.reason || v.phrase || "Policy violation"}</span>
                               </div>
@@ -679,12 +690,12 @@ export function BusinessProfileModal() {
                   </div>
 
                   {/* Trend Sensitivity Screening Sub-tool */}
-                  <div className="space-y-2 pt-3 border-t border-slate-800">
-                    <label className="block text-[11px] font-semibold text-slate-300">
-                      2. Pre-Draft Trend Sensitivity Filter (#24 Assistant)
+                  <div className="space-y-2 pt-3 border-t border-line">
+                    <label className="block text-[11px] font-semibold text-fg">
+                      Check a news headline
                     </label>
                     <div className="flex flex-wrap gap-1.5 mb-1">
-                      <span className="text-[10px] text-slate-400 self-center">Presets:</span>
+                      <span className="text-[10px] text-muted self-center">Presets:</span>
                       <button
                         type="button"
                         onClick={() => {
@@ -694,9 +705,9 @@ export function BusinessProfileModal() {
                           setTestTrendSnippet(snip);
                           handleRunTrendTest(topic, snip);
                         }}
-                        className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-200 transition"
+                        className="px-2 py-0.5 rounded bg-surface-2 hover:bg-line text-[10px] text-fg transition"
                       >
-                        🌪️ Deadly Earthquake
+                        🌪️ Deadly earthquake
                       </button>
                       <button
                         type="button"
@@ -707,9 +718,9 @@ export function BusinessProfileModal() {
                           setTestTrendSnippet(snip);
                           handleRunTrendTest(topic, snip);
                         }}
-                        className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-200 transition"
+                        className="px-2 py-0.5 rounded bg-surface-2 hover:bg-line text-[10px] text-fg transition"
                       >
-                        ✈️ Plane Crash Disaster
+                        ✈️ Plane crash
                       </button>
                       <button
                         type="button"
@@ -720,9 +731,9 @@ export function BusinessProfileModal() {
                           setTestTrendSnippet(snip);
                           handleRunTrendTest(topic, snip);
                         }}
-                        className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-200 transition"
+                        className="px-2 py-0.5 rounded bg-surface-2 hover:bg-line text-[10px] text-fg transition"
                       >
-                        🚀 Safe: App &quot;Killing It&quot;
+                        🚀 Safe: app &quot;killing it&quot;
                       </button>
                     </div>
 
@@ -732,7 +743,7 @@ export function BusinessProfileModal() {
                         value={testTrendTopic}
                         onChange={(e) => setTestTrendTopic(e.target.value)}
                         placeholder="Trend headline / topic..."
-                        className="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white"
+                        className="px-3 py-1.5 rounded-lg bg-surface border border-line text-xs text-fg"
                       />
                       <div className="flex gap-2">
                         <input
@@ -740,7 +751,7 @@ export function BusinessProfileModal() {
                           value={testTrendSnippet}
                           onChange={(e) => setTestTrendSnippet(e.target.value)}
                           placeholder="Snippet / news context..."
-                          className="flex-1 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white"
+                          className="flex-1 px-3 py-1.5 rounded-lg bg-surface border border-line text-xs text-fg"
                         />
                         <button
                           type="button"
@@ -748,31 +759,31 @@ export function BusinessProfileModal() {
                           onClick={() => handleRunTrendTest()}
                           className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold disabled:opacity-50 transition"
                         >
-                          {testingTrend ? "Screening..." : "Screen Trend"}
+                          {testingTrend ? "Checking…" : "Check headline"}
                         </button>
                       </div>
                     </div>
 
                     {trendTestResult && (
-                      <div className="p-3 rounded-lg bg-slate-950 border border-slate-800 text-xs space-y-1.5 mt-2">
+                      <div className="p-3 rounded-lg bg-surface border border-line text-xs space-y-1.5 mt-2">
                         <div className="flex items-center justify-between">
-                          <span className="font-semibold text-slate-300">Screening Result:</span>
+                          <span className="font-semibold text-fg">Result:</span>
                           <span
                             className={`px-2 py-0.5 rounded font-bold text-[11px] ${
                               trendTestResult.isSensitive
-                                ? "bg-rose-500/20 text-rose-300 border border-rose-500/40"
-                                : "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                                ? "bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/40"
+                                : "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40"
                             }`}
                           >
                             {trendTestResult.isSensitive ? "BLOCKED: SENSITIVE / TRAGEDY" : "PASSED: SAFE FOR DRAFTING"}
                           </span>
                         </div>
                         {trendTestResult.isSensitive ? (
-                          <div className="text-[11px] text-rose-300">
+                          <div className="text-[11px] text-rose-700 dark:text-rose-300">
                             <strong>Reason:</strong> {trendTestResult.reason} (Category: {trendTestResult.category})
                           </div>
                         ) : (
-                          <div className="text-[11px] text-emerald-400">
+                          <div className="text-[11px] text-emerald-700 dark:text-emerald-400">
                             ✓ No sensitive tragedy or controversy detected. Pre-draft check cleared.
                           </div>
                         )}
@@ -784,11 +795,11 @@ export function BusinessProfileModal() {
             )}
 
             {/* Actions */}
-            <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-800/80 mt-6">
+            <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-line/80 mt-6">
               <button
                 type="button"
                 onClick={() => setBusinessProfileOpen(false)}
-                className="px-4 py-2 rounded-lg border border-slate-800 text-xs text-slate-300 hover:bg-slate-900 transition"
+                className="px-4 py-2 rounded-lg border border-line text-xs text-fg hover:bg-surface-2 transition"
               >
                 Cancel
               </button>
@@ -844,14 +855,14 @@ function ArchiveWorkspace({ workspaceName, isOnlyWorkspace, onArchived }) {
 
   return (
     <div className="mt-6 pt-4 border-t border-red-500/20">
-      <div className="text-xs font-semibold text-red-300">Archive this workspace</div>
-      <p className="text-[11px] text-slate-400 mt-0.5">
+      <div className="text-xs font-semibold text-red-700 dark:text-red-300">Archive this workspace</div>
+      <p className="text-[11px] text-muted mt-0.5">
         It disappears from the profile list for everyone in it and can&apos;t be opened. Its posts, linked
         accounts and settings are kept, not deleted.
       </p>
 
       {isOnlyWorkspace && (
-        <p className="text-[11px] text-slate-500 mt-2">
+        <p className="text-[11px] text-subtle mt-2">
           You can&apos;t archive your only workspace. Create another one first.
         </p>
       )}
@@ -861,14 +872,14 @@ function ArchiveWorkspace({ workspaceName, isOnlyWorkspace, onArchived }) {
           type="button"
           disabled={isOnlyWorkspace}
           onClick={() => setConfirming(true)}
-          className="mt-3 px-4 py-2 rounded-lg border border-red-500/40 text-xs font-semibold text-red-300 hover:bg-red-500/10 transition disabled:opacity-40 disabled:cursor-not-allowed"
+          className="mt-3 px-4 py-2 rounded-lg border border-red-500/40 text-xs font-semibold text-red-700 dark:text-red-300 hover:bg-red-500/10 transition disabled:opacity-40 disabled:cursor-not-allowed"
         >
           Archive this Workspace
         </button>
       ) : (
         <div className="mt-3 space-y-2">
-          <label htmlFor="archive-confirm" className="block text-[11px] text-slate-300">
-            Type <span className="font-semibold text-white">{workspaceName}</span> to confirm.
+          <label htmlFor="archive-confirm" className="block text-[11px] text-fg">
+            Type <span className="font-semibold text-fg">{workspaceName}</span> to confirm.
           </label>
           <input
             id="archive-confirm"
@@ -883,7 +894,7 @@ function ArchiveWorkspace({ workspaceName, isOnlyWorkspace, onArchived }) {
             onKeyDown={(e) => e.key === "Enter" && handleArchive()}
             className={inputClass}
           />
-          {error && <p className="text-[11px] text-red-400">{error}</p>}
+          {error && <p className="text-[11px] text-red-600 dark:text-red-400">{error}</p>}
           <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
             <button
               type="button"
@@ -892,7 +903,7 @@ function ArchiveWorkspace({ workspaceName, isOnlyWorkspace, onArchived }) {
                 setTyped("");
                 setError("");
               }}
-              className="px-4 py-2 rounded-lg border border-slate-800 text-xs text-slate-300 hover:bg-slate-900 transition"
+              className="px-4 py-2 rounded-lg border border-line text-xs text-fg hover:bg-surface-2 transition"
             >
               Cancel
             </button>
