@@ -8,8 +8,9 @@ export const ASPECT_RATIOS = [
   { value: "9:16", label: "Story", hint: "9:16, full screen on phones" },
 ];
 
-export const VARIANT_COUNTS = [2, 3, 4];
-export const DEFAULT_VARIANT_COUNT = 2;
+// One image by default: it's quickest, and costs the least on a keyed account.
+export const VARIANT_COUNTS = [1, 2, 3, 4];
+export const DEFAULT_VARIANT_COUNT = 1;
 export const MAX_PROMPT_LENGTH = 600;
 // Shortest description the backend accepts (imageGeneration.service MIN_PROMPT_LENGTH).
 export const MIN_PROMPT_LENGTH = 3;
@@ -73,6 +74,10 @@ export function describeImageError(err) {
       retryAfterSeconds,
     };
   }
+  // A refused key or an empty account won't do better on the next option.
+  if (data.code === "PROVIDER_NO_CREDIT" || data.code === "PROVIDER_AUTH") {
+    return { message: data.error || "The image service can't make images right now.", reasons: [], stop: true, blocked: false };
+  }
   if (status === 400 || status === 403) {
     return { message: data.error || "This image can't be made.", reasons: [], stop: true, blocked: false };
   }
@@ -80,6 +85,11 @@ export function describeImageError(err) {
     return { message: "The image took too long. Try again.", reasons: [], stop: false, blocked: false };
   }
   return { message: data.error || "Couldn't make this image. Try again.", reasons: [], stop: false, blocked: false };
+}
+
+/** The Create button's words for a first round of `count` images. */
+export function createLabel(count) {
+  return count === 1 ? "Create image" : `Create ${count} images`;
 }
 
 /** Whether another image can be attached, and if not, why. */

@@ -53,12 +53,10 @@ async function auditDraft({
     workspaceRequiredDisclosures: requiredDisclosures,
   });
 
-  // 3. Tone match check
-  const toneCheck = await checkTone({
-    content,
-    targetTones,
-    strictness: toneStrictness,
-  });
+  // 3. Tone match check. A post with no text (images only) has no tone to judge.
+  const toneCheck = String(content || "").trim()
+    ? await checkTone({ content, targetTones, strictness: toneStrictness })
+    : { passed: true, score: 1, detectedTone: null, targetTone: targetTones, critique: null, suggestions: [], skipped: true };
 
   // Aggregate violations
   const violations = [

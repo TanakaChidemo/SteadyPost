@@ -250,8 +250,8 @@ export function ContentStudio() {
   }
 
   async function handleCheckGuardrails() {
-    if (!body.trim()) {
-      return addToast("info", "Please enter post copy first to audit against brand guardrails");
+    if (!body.trim() && mediaUrls.length === 0) {
+      return addToast("info", "Write the post or add an image first, then check it against the brand guardrails");
     }
     setCheckingGuardrails(true);
     try {
@@ -402,6 +402,8 @@ export function ContentStudio() {
     if (prevWorkspaceIdRef.current && nextWsId && prevWorkspaceIdRef.current !== nextWsId) {
       setCampaignFilter("all");
       setPendingDraftId(null);
+      // Generated images belong to the business they were made for.
+      setShowImagePanel(false);
     }
     if (nextWsId) {
       prevWorkspaceIdRef.current = nextWsId;
@@ -953,6 +955,7 @@ export function ContentStudio() {
       filesToUpload.forEach((file) => formData.append("files", file));
       const res = await api.content.uploadMedia(formData);
       setMediaUrls((prev) => [...prev, ...(res.mediaUrls || [])]);
+      setGuardrailAudit(null);
     } catch (err) {
       addToast("error", err.response?.data?.error || "Upload failed");
     } finally {
@@ -962,6 +965,8 @@ export function ContentStudio() {
 
   function handleRemoveMedia(index) {
     setMediaUrls((prev) => prev.filter((_, i) => i !== index));
+    // The guardrail report covered the old set of images.
+    setGuardrailAudit(null);
     setPreviewMediaIndex(0);
   }
 
@@ -1209,8 +1214,8 @@ export function ContentStudio() {
                 <button
                   type="button"
                   onClick={handleCheckGuardrails}
-                  disabled={checkingGuardrails || !body.trim()}
-                  title="Check the text against your brand guardrails"
+                  disabled={checkingGuardrails || (!body.trim() && mediaUrls.length === 0)}
+                  title="Check the post's text and AI images against your brand guardrails"
                   className="flex items-center gap-1.5 px-3 py-2 rounded-md bg-surface-2 hover:bg-line border border-line text-xs font-semibold text-fg disabled:opacity-50 disabled:cursor-not-allowed transition whitespace-nowrap"
                 >
                   <span aria-hidden="true">🛡️</span>
@@ -1431,7 +1436,10 @@ export function ContentStudio() {
                   platforms={selectedPlatforms}
                   mediaUrls={mediaUrls}
                   maxMedia={MAX_MEDIA}
-                  onAttach={(url) => setMediaUrls((prev) => (prev.length < MAX_MEDIA && !prev.includes(url) ? [...prev, url] : prev))}
+                  onAttach={(url) => {
+                    setMediaUrls((prev) => (prev.length < MAX_MEDIA && !prev.includes(url) ? [...prev, url] : prev));
+                    setGuardrailAudit(null);
+                  }}
                   onClose={() => setShowImagePanel(false)}
                   addToast={addToast}
                 />

@@ -6,7 +6,9 @@ const DEFAULT_FREE_URL = "https://image.pollinations.ai";
 const DEFAULT_KEYED_URL = "https://gen.pollinations.ai";
 const DEFAULT_MODEL = "flux";
 const DEFAULT_TIMEOUT_MS = 60000;
-const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+// Kept small enough that a post with 4 generated images fits the JSON body
+// limit in app.js. FLUX images are usually 100–300 KB.
+const MAX_IMAGE_BYTES = 1.5 * 1024 * 1024;
 
 /** The body of an error answer as text, or "" if there's none. */
 async function errorText(response) {
@@ -68,7 +70,9 @@ class PollinationsImageProvider extends BaseImageProvider {
       safe: "true",
     });
     if (negativePrompt) params.set("negative_prompt", negativePrompt);
-    const path = encodeURIComponent(prompt);
+    // The prompt is part of the address: a "/" would become %2F, which some
+    // proxies reject, so it's sent as "-" ("24/7" becomes "24-7").
+    const path = encodeURIComponent(String(prompt).replace(/[\\/]+/g, "-"));
     if (this.apiKey) return `${this.keyedBaseUrl}/image/${path}?${params.toString()}`;
     params.set("private", "true");
     return `${this.baseUrl}/prompt/${path}?${params.toString()}`;

@@ -119,6 +119,20 @@ describe("F18 (#09) In-composer AI image generation", () => {
       expect(provider.describe().watermarked).toBe(true);
     });
 
+    it("sends a / in the prompt as - so proxies don't reject the address", async () => {
+      const fetchImpl = jest.fn().mockResolvedValue(fakeResponse());
+      const provider = new PollinationsImageProvider({ baseUrl: "https://img.example", fetchImpl, apiKey: "" });
+      await provider.generateImage({ prompt: "a 24/7 coffee shop" });
+      const parsed = new URL(fetchImpl.mock.calls[0][0]);
+      expect(parsed.pathname).toBe("/prompt/a%2024-7%20coffee%20shop");
+    });
+
+    it("refuses an image too big to save with a post", async () => {
+      const big = Buffer.alloc(2 * 1024 * 1024, 1);
+      const provider = new PollinationsImageProvider({ apiKey: "", fetchImpl: async () => fakeResponse({ body: big }) });
+      await expect(provider.generateImage({ prompt: "abc" })).rejects.toMatchObject({ code: "PROVIDER_BAD_RESPONSE" });
+    });
+
     it("with a key, uses gen.pollinations.ai/image and a bearer token, with no watermark", async () => {
       const fetchImpl = jest.fn().mockResolvedValue(fakeResponse());
       const provider = new PollinationsImageProvider({ fetchImpl, apiKey: "sk_test" });
@@ -451,6 +465,59 @@ describe("F18 (#09) In-composer AI image generation", () => {
         workspaceId: wsB.id,
       });
       expect(audit.images.checked).toBe(0);
+    });
+
+    it("checks a post with only images, without judging the tone of no text", async () => {
+      const gen = await request(app)
+        .post("/api/v1/ai/images/generate")
+        .set(auth(editorA))
+        .send({ prompt: "A slice of carrot cake", seed: 41 });
+      const res = await request(app)
+        .post("/api/v1/guardrails/check-draft")
+        .set(auth(editorA))
+        .send({ content: "", channel: "facebook", mediaUrls: [gen.body.url] });
+      expect(res.status).toBe(200);
+      expect(res.body.images.checked).toBe(1);
+      expect(res.body.tone).toMatchObject({ passed: true, skipped: true });
+      expect(res.body.passed).toBe(true);
+
+      const empty = await request(app)
+        .post("/api/v1/guardrails/check-draft")
+        .set(auth(editorA))
+        .send({ content: "", mediaUrls: [] });
+      expect(empty.status).toBe(400);
+    });
+
+    it("checks the post again when it's sent for approval, so a newly banned word is caught", async () => {
+      const gen = await request(app)
+        .post("/api/v1/ai/images/generate")
+        .set(auth(editorA))
+        .send({ prompt: "Croissants on a marble counter", seed: 51 });
+      const post = await request(app)
+        .post("/api/v1/posts")
+        .set(auth(editorA))
+        .send({ body: "Fresh this morning", channel: "facebook", mediaUrls: [gen.body.url] });
+      expect(post.status).toBe(201);
+      expect(post.body.aiMetadata.guardrails.passed).toBe(true);
+
+      await businessProfileModel.BusinessProfile.updateOne(
+        { workspaceId: wsA.id },
+        { $set: { "guardrails.bannedKeywords": ["StoreY", "marble"] } }
+      );
+      try {
+        const sub = await request(app)
+          .post(`/api/v1/posts/${post.body.id}/submit-approval`)
+          .set(auth(editorA));
+        expect(sub.status).toBe(200);
+        const stored = await postModel.findById(post.body.id);
+        expect(stored.aiMetadata.guardrails.passed).toBe(false);
+        expect(stored.aiMetadata.guardrails.violations.some((v) => v.category === "image_guardrails")).toBe(true);
+      } finally {
+        await businessProfileModel.BusinessProfile.updateOne(
+          { workspaceId: wsA.id },
+          { $set: { "guardrails.bannedKeywords": ["StoreY"] } }
+        );
+      }
     });
   });
 });

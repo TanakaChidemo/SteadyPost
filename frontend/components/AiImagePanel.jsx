@@ -9,6 +9,7 @@ import {
   MIN_PROMPT_LENGTH,
   VARIANT_COUNTS,
   canAttach,
+  createLabel,
   cssAspectRatio,
   defaultAspectRatio,
   describeImageError,
@@ -19,8 +20,8 @@ import {
 import { CheckIcon, RefreshIcon, SparklesIcon, SpinnerIcon, XIcon } from "./Icons";
 
 /**
- * AI images in the composer (F18, #09). Describe the image (a prompt is
- * suggested from the caption), pick a shape and how many, and generate 2 to 4
+ * AI images in the composer (F18, #09). Describe the image (or ask for a
+ * suggestion from the caption), pick a shape and how many, and generate 1 to 4
  * variants one after another. Each can be attached to the post or made again.
  * The prompt passes the brand guardrails before any image is made.
  */
@@ -93,7 +94,13 @@ export function AiImagePanel({ caption, platforms, mediaUrls, maxMedia, onAttach
     }
   }
 
-  async function makeOne(round, key) {
+  // `previous` is the option being made again, if any: when a remake fails or
+  // is blocked, that option keeps its image and the other options stay.
+  async function makeOne(round, key, previous = null) {
+    const restore = (message) => {
+      setVariants((prev) => prev.map((v) => (v.key === key ? { ...previous, key } : v)));
+      setNotice(message);
+    };
     for (let attempt = 1; attempt <= MAX_IMAGE_ATTEMPTS; attempt += 1) {
       setVariants((prev) => prev.map((v) => (v.key === key ? { ...v, status: "loading", error: null } : v)));
       try {
@@ -107,7 +114,8 @@ export function AiImagePanel({ caption, platforms, mediaUrls, maxMedia, onAttach
         const info = describeImageError(err);
         if (info.blocked) {
           setBlocked(info);
-          setVariants([]);
+          if (previous?.image) restore(null);
+          else setVariants([]);
           return { stop: true };
         }
         // The free service only makes one image every so often: wait, then try again.
@@ -118,6 +126,10 @@ export function AiImagePanel({ caption, platforms, mediaUrls, maxMedia, onAttach
           await new Promise((resolve) => setTimeout(resolve, until - Date.now()));
           if (roundRef.current !== round) return { stop: true };
           continue;
+        }
+        if (previous?.image) {
+          restore(`Couldn't make that option again, so it keeps its image. ${info.message}`);
+          return { stop: info.stop };
         }
         setVariants((prev) => prev.map((v) => (v.key === key ? { ...v, status: "error", error: info.message } : v)));
         if (info.stop) setNotice(info.message);
@@ -151,11 +163,13 @@ export function AiImagePanel({ caption, platforms, mediaUrls, maxMedia, onAttach
   }
 
   async function regenerate(key) {
-    if (running) return;
+    if (running || prompt.trim().length < MIN_PROMPT_LENGTH) return;
     const round = roundRef.current;
+    const previous = variants.find((v) => v.key === key) || null;
     setNotice(null);
+    setBlocked(null);
     setRunning(true);
-    await makeOne(round, key);
+    await makeOne(round, key, previous?.status === "done" ? previous : null);
     if (roundRef.current === round) setRunning(false);
   }
 
@@ -280,10 +294,10 @@ export function AiImagePanel({ caption, platforms, mediaUrls, maxMedia, onAttach
           onClick={generateAll}
           disabled={running || !ready}
           aria-describedby={ready ? undefined : "ai-image-needs-prompt"}
-          className="sm:ml-auto flex items-center justify-center gap-1.5 px-4 py-2 rounded-md bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition disabled:opacity-60 disabled:cursor-not-allowed"
+          className="sm:ml-auto shrink-0 whitespace-nowrap flex items-center justify-center gap-1.5 px-4 py-2 rounded-md bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition disabled:opacity-60 disabled:cursor-not-allowed"
         >
           {running ? <SpinnerIcon className="w-3.5 h-3.5 animate-spin" /> : <SparklesIcon className="w-3.5 h-3.5" />}
-          {running ? "Creating…" : variants.length > 0 ? "Create new set" : `Create ${count} images`}
+          {running ? "Creating…" : variants.length > 0 ? (count === 1 ? "Create new image" : "Create new set") : createLabel(count)}
         </button>
       </div>
 
@@ -310,7 +324,7 @@ export function AiImagePanel({ caption, platforms, mediaUrls, maxMedia, onAttach
       )}
 
       {variants.length > 0 && (
-        <ul className="grid grid-cols-2 gap-2" aria-live="polite">
+        <ul className={`grid gap-2 ${variants.length === 1 ? "grid-cols-1 max-w-xs" : "grid-cols-2"}`} aria-live="polite">
           {variants.map((v, i) => (
             <li key={v.key} className="rounded-lg bg-canvas border border-line overflow-hidden flex flex-col">
               <div className="relative w-full bg-surface-2" style={{ aspectRatio: v.image ? cssAspectRatio(v.image.aspectRatio) : ratioCss }}>
@@ -348,7 +362,7 @@ export function AiImagePanel({ caption, platforms, mediaUrls, maxMedia, onAttach
                 <button
                   type="button"
                   onClick={() => regenerate(v.key)}
-                  disabled={running || v.status === "waiting" || v.status === "loading" || v.status === "cooldown"}
+                  disabled={running || !ready || v.status === "waiting" || v.status === "loading" || v.status === "cooldown"}
                   aria-label={`Make option ${i + 1} again`}
                   title="Make this one again"
                   className="p-1.5 rounded border border-line text-muted hover:text-fg transition disabled:opacity-50"

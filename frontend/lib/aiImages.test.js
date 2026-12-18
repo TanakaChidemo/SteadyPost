@@ -1,7 +1,10 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  DEFAULT_VARIANT_COUNT,
+  VARIANT_COUNTS,
   canAttach,
+  createLabel,
   cssAspectRatio,
   defaultAspectRatio,
   describeImageError,
@@ -106,5 +109,26 @@ describe("canAttach", () => {
     assert.deepEqual(canAttach(["a"], "a"), { ok: false, reason: "already" });
     assert.deepEqual(canAttach(["a", "b", "c", "d"], "e", 4), { ok: false, reason: "full" });
     assert.deepEqual(canAttach([], "a"), { ok: true, reason: null });
+  });
+});
+
+describe("how many images", () => {
+  it("offers 1 to 4 and makes one by default", () => {
+    assert.deepEqual(VARIANT_COUNTS, [1, 2, 3, 4]);
+    assert.equal(DEFAULT_VARIANT_COUNT, 1);
+  });
+  it("labels the Create button for one image or several", () => {
+    assert.equal(createLabel(1), "Create image");
+    assert.equal(createLabel(3), "Create 3 images");
+  });
+});
+
+describe("describeImageError when the account can't pay or the key is refused", () => {
+  it("stops the round instead of trying the remaining options", () => {
+    for (const code of ["PROVIDER_NO_CREDIT", "PROVIDER_AUTH"]) {
+      const out = describeImageError({ response: { status: 502, data: { code, error: "No credit" } } });
+      assert.equal(out.stop, true);
+      assert.equal(out.message, "No credit");
+    }
   });
 });
