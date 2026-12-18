@@ -80,3 +80,4 @@ Add these Repository Secrets in GitHub (`Settings -> Secrets and variables -> Ac
 - `MONGODB_URI`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`
 - `GROQ_API_KEY` (and/or `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `OPENAI_API_KEY`)
 - Optional: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `META_APP_ID`, `META_APP_SECRET`, `META_LOGIN_CONFIG_ID`, `REDIS_URL`
+- Optional: `POLLINATIONS_API_KEY`, a secret key (`sk_...`) from https://enter.pollinations.ai/keys for AI images in the composer (F18). Without it, images come from Pollinations' free service: one image every 45 seconds, with a watermark. Each keyed image is charged to the Pollinations account's pollen balance; set a budget on the key to cap spending. To use another Pollinations image model, set the repository variable (not secret) `POLLINATIONS_MODEL`; it defaults to `flux`.

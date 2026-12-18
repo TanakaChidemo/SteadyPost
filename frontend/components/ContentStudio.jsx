@@ -26,7 +26,8 @@ import { FeedPostPreview, PreviewDestinations } from "./FeedPostPreview";
 import { DraftFeedPanel } from "./DraftFeedPanel";
 import { PublishedPostPanel } from "./PublishedPostPanel";
 import { PipelinePostPreview } from "./PipelinePostPreview";
-import { GuardrailsAuditCard } from "./GuardrailsAuditCard";
+import { GeneratedImagesCheck, GuardrailsAuditCard } from "./GuardrailsAuditCard";
+import { AiImagePanel } from "./AiImagePanel";
 import { CampaignPicker } from "./CampaignPicker";
 import { ScheduleButton } from "./ScheduleButton";
 import { PostListRow, RowBadge, SeeMore } from "./PostListRow";
@@ -34,6 +35,7 @@ import { PlatformIcon } from "./PlatformIcon";
 import { STATUS_LABELS } from "../lib/dashboard";
 import { hasPostContent, postSnippet, postThumb, postTime, postTitleFor, visibleItems } from "../lib/postList";
 import { isVideoUrl, normalizePlatformId, previewAccountFor, selectedOnPlatform } from "../lib/draftFeed";
+import { imageDataUrls } from "../lib/aiImages";
 
 const PLATFORMS = [
   { id: "instagram", label: "Instagram", icon: InstagramIcon, maxChars: 2200, color: "text-pink-600 dark:text-pink-400 border-pink-500/40 bg-pink-500/10" },
@@ -147,6 +149,14 @@ export function ContentStudio() {
   // Facebook" isn't a fine-grained enough choice.
   const [selectedAccountIds, setSelectedAccountIds] = useState([]);
   const [mediaUrls, setMediaUrls] = useState([]);
+  const [showImagePanel, setShowImagePanel] = useState(false);
+  // Where focus goes back to when the AI image panel closes.
+  const imageButtonRef = useRef(null);
+  const imagePanelWasOpen = useRef(false);
+  useEffect(() => {
+    if (imagePanelWasOpen.current && !showImagePanel) imageButtonRef.current?.focus();
+    imagePanelWasOpen.current = showImagePanel;
+  }, [showImagePanel]);
   const [uploading, setUploading] = useState(false);
   const [previewPlatform, setPreviewPlatform] = useState("instagram");
   // The destination the Draft Live Feed View shows, when its platform has several.
@@ -229,6 +239,7 @@ export function ContentStudio() {
         content: post.content?.body || "",
         channel: normalizePlatformId(post.channel),
         hashtags: post.content?.hashtags || [],
+        mediaUrls: imageDataUrls(post.content?.mediaUrls),
       });
       setRecheckedGuardrails((prev) => ({ ...prev, [post.id]: report }));
     } catch (err) {
@@ -239,14 +250,15 @@ export function ContentStudio() {
   }
 
   async function handleCheckGuardrails() {
-    if (!body.trim()) {
-      return addToast("info", "Please enter post copy first to audit against brand guardrails");
+    if (!body.trim() && mediaUrls.length === 0) {
+      return addToast("info", "Write the post or add an image first, then check it against the brand guardrails");
     }
     setCheckingGuardrails(true);
     try {
       const res = await api.guardrails.checkDraft({
         content: body,
         channel: previewPlatform,
+        mediaUrls: imageDataUrls(mediaUrls),
       });
       setGuardrailAudit(res);
       addToast(
@@ -390,6 +402,8 @@ export function ContentStudio() {
     if (prevWorkspaceIdRef.current && nextWsId && prevWorkspaceIdRef.current !== nextWsId) {
       setCampaignFilter("all");
       setPendingDraftId(null);
+      // Generated images belong to the business they were made for.
+      setShowImagePanel(false);
     }
     if (nextWsId) {
       prevWorkspaceIdRef.current = nextWsId;
@@ -941,6 +955,7 @@ export function ContentStudio() {
       filesToUpload.forEach((file) => formData.append("files", file));
       const res = await api.content.uploadMedia(formData);
       setMediaUrls((prev) => [...prev, ...(res.mediaUrls || [])]);
+      setGuardrailAudit(null);
     } catch (err) {
       addToast("error", err.response?.data?.error || "Upload failed");
     } finally {
@@ -950,6 +965,8 @@ export function ContentStudio() {
 
   function handleRemoveMedia(index) {
     setMediaUrls((prev) => prev.filter((_, i) => i !== index));
+    // The guardrail report covered the old set of images.
+    setGuardrailAudit(null);
     setPreviewMediaIndex(0);
   }
 
@@ -1197,8 +1214,8 @@ export function ContentStudio() {
                 <button
                   type="button"
                   onClick={handleCheckGuardrails}
-                  disabled={checkingGuardrails || !body.trim()}
-                  title="Check the text against your brand guardrails"
+                  disabled={checkingGuardrails || (!body.trim() && mediaUrls.length === 0)}
+                  title="Check the post's text and AI images against your brand guardrails"
                   className="flex items-center gap-1.5 px-3 py-2 rounded-md bg-surface-2 hover:bg-line border border-line text-xs font-semibold text-fg disabled:opacity-50 disabled:cursor-not-allowed transition whitespace-nowrap"
                 >
                   <span aria-hidden="true">🛡️</span>
@@ -1327,6 +1344,8 @@ export function ContentStudio() {
                       </div>
                     </div>
 
+                    <GeneratedImagesCheck images={guardrailAudit.images} />
+
                     {guardrailAudit.violations?.length > 0 && (
                       <div className="p-2 rounded bg-rose-500/10 border border-rose-500/20 text-rose-700 dark:text-rose-300 text-[11px] space-y-1">
                         <span className="font-bold block">Issues to Resolve:</span>
@@ -1350,7 +1369,7 @@ export function ContentStudio() {
 
             {/* Media Attachment */}
             <div>
-              <div className="flex items-center justify-between mb-1.5">
+              <div className="flex items-center justify-between gap-2 mb-1.5">
                 <label className="block text-xs font-medium text-muted">Photos or Videos</label>
                 <span className="text-[10px] text-subtle">{mediaUrls.length}/{MAX_MEDIA} attached</span>
               </div>
@@ -1396,6 +1415,34 @@ export function ContentStudio() {
                 </label>
               ) : (
                 <p className="text-[10px] text-subtle text-center py-1">Maximum of {MAX_MEDIA} files reached</p>
+              )}
+
+              {/* F18: AI images, just under the upload box. */}
+              {canUseAi && !showImagePanel && (
+                <button
+                  ref={imageButtonRef}
+                  type="button"
+                  onClick={() => setShowImagePanel(true)}
+                  className="mt-2 w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-md bg-indigo-500/15 border border-indigo-500/30 text-accent-fg hover:border-indigo-400 text-xs font-semibold transition"
+                >
+                  <SparklesIcon className="w-3.5 h-3.5" />
+                  Create images with AI
+                </button>
+              )}
+
+              {showImagePanel && canUseAi && (
+                <AiImagePanel
+                  caption={body}
+                  platforms={selectedPlatforms}
+                  mediaUrls={mediaUrls}
+                  maxMedia={MAX_MEDIA}
+                  onAttach={(url) => {
+                    setMediaUrls((prev) => (prev.length < MAX_MEDIA && !prev.includes(url) ? [...prev, url] : prev));
+                    setGuardrailAudit(null);
+                  }}
+                  onClose={() => setShowImagePanel(false)}
+                  addToast={addToast}
+                />
               )}
             </div>
 
