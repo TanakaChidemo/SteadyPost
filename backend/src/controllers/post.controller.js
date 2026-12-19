@@ -4,6 +4,7 @@ const campaignModel = require("../models/campaign.model");
 const { can } = require("../auth/permissions");
 const approvalEventModel = require("../models/approvalEvent.model");
 const predictionRecordModel = require("../models/predictionRecord.model");
+const predictionService = require("../services/prediction/predictionService");
 const postMetricsModel = require("../models/postMetrics.model");
 const businessProfileModel = require("../models/businessProfile.model");
 const contentAdaptationService = require("../services/contentAdaptation.service");
@@ -318,6 +319,9 @@ function approvalHandler(action) {
         action,
         comment: req.body?.comment,
       });
+      if (action === "submit" && post) {
+        await predictionService.capturePredictionForPost(post, { workspaceId: req.workspaceId });
+      }
       return res.json(action === "submit" ? { ...post, guardrailsWarning } : post);
     } catch (err) {
       if (err instanceof approvalService.ApprovalError) {
@@ -405,6 +409,11 @@ async function publishNow(req, res) {
   };
   await postModel.updateById(post.id, dbUpdates);
 
+  await predictionService.capturePredictionForPost(
+    { ...post, scheduledAt: scheduledDate },
+    { workspaceId: req.workspaceId }
+  );
+
   await enqueuePublishJob(
     {
       postId: post.id,
@@ -491,6 +500,7 @@ async function publishApproved(req, res) {
 
     const delay = post.scheduledAt ? Math.max(0, new Date(post.scheduledAt).getTime() - Date.now()) : 0;
     await postModel.updateById(post.id, { status: delay > 0 ? "scheduled" : "publishing" });
+    await predictionService.capturePredictionForPost(post, { workspaceId: req.workspaceId });
 
     await enqueuePublishJob(
       {
@@ -623,7 +633,10 @@ async function getLivePost(req, res) {
     }
   }
 
-  const latestMetrics = await postMetricsModel.getLatestByPostId(post.id);
+  const [latestMetrics, latestPrediction] = await Promise.all([
+    postMetricsModel.getLatestByPostId(post.id),
+    predictionRecordModel.getLatestByPostId(post.id),
+  ]);
   const channel = String(post.channel || "").toLowerCase();
 
   return res.json({
@@ -642,6 +655,7 @@ async function getLivePost(req, res) {
       mediaUrls: post.content?.mediaUrls || [],
     },
     latestMetrics,
+    latestPrediction,
     metricsError: post.metricsError || null,
   });
 }
@@ -679,11 +693,15 @@ async function refreshPostMetrics(req, res) {
 
   const { snapshot, metricsError } = await recordMetrics(post.id, collected);
   // When the platform won't share metrics, keep the last snapshot and say why.
-  const latestMetrics = snapshot || (await postMetricsModel.getLatestByPostId(post.id));
+  const [latestMetrics, latestPrediction] = await Promise.all([
+    snapshot ? Promise.resolve(snapshot) : postMetricsModel.getLatestByPostId(post.id),
+    predictionRecordModel.getLatestByPostId(post.id),
+  ]);
 
   return res.json({
     postId: post.id,
     latestMetrics,
+    latestPrediction,
     snapshot,
     metricsError,
   });

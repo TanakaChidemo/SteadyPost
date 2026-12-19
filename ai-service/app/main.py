@@ -5,6 +5,7 @@ from dotenv import load_dotenv
 
 from app.routes.generate import generate_bp
 from app.routes.guardrails import guardrails_bp
+from app.routes.predict import predict_bp
 
 load_dotenv()
 
@@ -15,6 +16,7 @@ def create_app():
 
     app.register_blueprint(generate_bp, url_prefix="/generate")
     app.register_blueprint(guardrails_bp, url_prefix="/guardrails")
+    app.register_blueprint(predict_bp, url_prefix="/predict")
 
     @app.get("/health")
     def health():

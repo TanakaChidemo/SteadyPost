@@ -1,5 +1,6 @@
 const express = require("express");
 const controller = require("../controllers/post.controller");
+const predictionController = require("../controllers/prediction.controller");
 const { requireAuth } = require("../middleware/auth");
 const { resolveWorkspace } = require("../middleware/workspaceContext");
 const { requirePermission } = require("../middleware/requirePermission");
@@ -18,6 +19,7 @@ router.get("/:id", controller.getById);
 router.get("/:id/metrics", controller.getPostMetrics);
 router.get("/:id/live", controller.getLivePost);
 router.post("/:id/metrics/refresh", requirePermission("post.write"), controller.refreshPostMetrics);
+router.post("/:id/predict", requirePermission("post.write"), predictionController.scorePost);
 router.put("/:id", requirePermission("post.write"), controller.update);
 router.post("/:id/repurpose", requirePermission("post.write"), controller.repurposePost);
 router.post("/:id/submit-approval", requirePermission("post.submit"), controller.submitApproval);

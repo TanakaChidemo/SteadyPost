@@ -266,6 +266,13 @@ export const api = {
     checkTrend: (data) => apiClient.post("/guardrails/check-trend", data).then((r) => r.data),
     checkImage: (data) => apiClient.post("/guardrails/check-image", data).then((r) => r.data),
   },
+  predictions: {
+    score: (data) => apiClient.post("/predictions/score", data).then((r) => r.data),
+    scorePost: (postId, data = {}) => apiClient.post(`/posts/${postId}/predict`, data).then((r) => r.data),
+    history: (params = {}) => apiClient.get("/predictions/history", { params }).then((r) => r.data),
+    accuracy: (params = {}) => apiClient.get("/predictions/accuracy", { params }).then((r) => r.data),
+    evaluate: (data = {}) => apiClient.post("/predictions/evaluate", data).then((r) => r.data),
+  },
   channelSetup: {
     getGuides: () => apiClient.get("/channel-setup/guides").then((r) => r.data),
     getProgress: () => apiClient.get("/channel-setup/progress").then((r) => r.data),

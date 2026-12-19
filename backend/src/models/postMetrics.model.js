@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const { newId, withId } = require("../utils/id");
+const { computeActualEngagementScore } = require("../services/prediction/engagementScore");
 
 const postMetricsSchema = new mongoose.Schema(
   {
@@ -76,12 +77,13 @@ async function getTopPerformingForWorkspace(workspaceId, { limit = 10, channel, 
     const clicks = Number(m.clicks) || 0;
     const reach = Number(m.reach) || 0;
 
-    const engagementScore =
-      likes * 1 +
-      comments * 2 +
-      shares * 3 +
-      clicks * 1.5 +
-      Math.round(reach * 0.05);
+    const engagementScore = computeActualEngagementScore({
+      likes,
+      comments,
+      shares,
+      clicks,
+      reach,
+    });
 
     let scoreValue = engagementScore;
     if (metric === "likes") scoreValue = likes;
