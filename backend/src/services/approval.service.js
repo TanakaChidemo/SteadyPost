@@ -93,22 +93,20 @@ async function applyApprovalAction({ workspaceId, postId, actorId, role, action,
     }
   }
 
-  // F09: a post goes to the approver with its brand guardrail check. Drafts
-  // saved before guardrails existed are checked now.
+  // F09: a post goes to the approver with a fresh brand guardrail check, so a
+  // word banned (or an image prompt ruled out) since the draft was saved is
+  // caught now rather than hidden behind the draft's older report.
   const changes = { status: nextStatus(action, post) };
   let guardrails = null;
   if (action === "submit") {
-    guardrails = post.aiMetadata?.guardrails;
-    if (!guardrails) {
-      guardrails = await guardrailsService.auditDraft({
-        content: post.content?.body || "",
-        channel: post.channel || "instagram",
-        mediaUrls: post.content?.mediaUrls || [],
-        hashtags: post.content?.hashtags || [],
-        workspaceId,
-      });
-      changes.aiMetadata = { ...(post.aiMetadata || {}), guardrails };
-    }
+    guardrails = await guardrailsService.auditDraft({
+      content: post.content?.body || "",
+      channel: post.channel || "instagram",
+      mediaUrls: post.content?.mediaUrls || [],
+      hashtags: post.content?.hashtags || [],
+      workspaceId,
+    });
+    changes.aiMetadata = { ...(post.aiMetadata || {}), guardrails };
   }
 
   // Only changes the post if it's still in the status we checked, so two

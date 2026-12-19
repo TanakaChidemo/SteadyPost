@@ -2,12 +2,14 @@ const guardrailsService = require("../services/guardrails/guardrailsService");
 
 async function checkDraft(req, res) {
   const { content, channel = "instagram", mediaUrls = [], hashtags = [] } = req.body;
-  if (!content) {
-    return res.status(400).json({ error: "content is required" });
+  // A post can be images alone: then only the images are checked.
+  const hasMedia = Array.isArray(mediaUrls) && mediaUrls.length > 0;
+  if (!content && !hasMedia) {
+    return res.status(400).json({ error: "content or mediaUrls is required" });
   }
 
   const result = await guardrailsService.auditDraft({
-    content,
+    content: typeof content === "string" ? content : "",
     channel,
     mediaUrls,
     hashtags,
