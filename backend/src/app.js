@@ -25,7 +25,9 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json({ limit: "5mb" }));
+// Posts carry their images as data URLs until media moves to object storage
+// (Icebox FW01): room for 4 generated images (1.5 MB each, ~2 MB as base64).
+app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true }));
 app.use(morgan(process.env.NODE_ENV === "production" ? "combined" : "dev"));
 

@@ -137,6 +137,58 @@ paths:
       responses:
         "200": { description: Model availability and round-robin status }
 
+  /ai/images/providers:
+    get:
+      tags: [AI]
+      summary: List image providers and aspect ratios for the composer's AI image panel (F18)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: "defaultProvider, providers (provider, label, watermarked) and aspectRatios" }
+
+  /ai/images/suggest-prompt:
+    post:
+      tags: [AI]
+      summary: Suggest an image prompt from a caption and the business profile (F18)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                caption: { type: string }
+      responses:
+        "200": { description: "{ prompt }, empty when there's nothing to go on" }
+
+  /ai/images/generate:
+    post:
+      tags: [AI]
+      summary: Generate one image variant (F18). The prompt passes the image guardrails first; the image comes back as a data URL.
+      description: >
+        Call once per variant. The prompt is recorded with a hash of the image, so a post's
+        guardrail audit re-checks it (category image_guardrails). Rate-limited to 60 a user per 15 minutes.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [prompt]
+              properties:
+                prompt: { type: string, maxLength: 600 }
+                aspectRatio: { type: string, enum: ["1:1", "4:5", "16:9", "9:16", "3:2", "2:3"] }
+                seed: { type: integer, minimum: 1 }
+                provider: { type: string, description: "Defaults to IMAGE_PROVIDER (pollinations)" }
+      responses:
+        "201": { description: "id, url (data URL), prompt, aspectRatio, width, height, seed, provider, model, watermarked, guardrails" }
+        "400": { description: "PROMPT_REQUIRED, PROMPT_TOO_LONG or UNKNOWN_PROVIDER" }
+        "403": { description: Viewers can't use AI }
+        "422": { description: "GUARDRAILS_BLOCKED, with the guardrails result" }
+        "429": { description: "RATE_LIMITED or PROVIDER_RATE_LIMITED" }
+        "502": { description: The image service failed }
+        "504": { description: The image service timed out or couldn't be reached }
+
   /ai/generate-caption:
     post:
       tags: [AI]

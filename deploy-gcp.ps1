@@ -182,7 +182,9 @@ foreach ($k in @(
   "REDIS_URL",
   "GBP_POSTING_MODE",
   "GBP_AGGREGATOR_URL",
-  "GBP_AGGREGATOR_API_KEY"
+  "GBP_AGGREGATOR_API_KEY",
+  "POLLINATIONS_API_KEY",
+  "POLLINATIONS_MODEL"
 )) {
   if ($backendEnv.ContainsKey($k)) {
     $escaped = $backendEnv[$k].Replace('"', '\"')
