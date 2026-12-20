@@ -1,3 +1,5 @@
+const { normalizeChannel } = require("./channelNormalizer");
+
 const LOCAL_FALLBACK_MODEL_VERSION = "f06-local-fallback-v1";
 const FEATURE_SCHEMA_VERSION = "f06-features-v1";
 
@@ -46,6 +48,16 @@ const DAY_LABELS = [
   "Sunday",
 ];
 
+const WEEKDAY_TO_INDEX = {
+  Mon: 0,
+  Tue: 1,
+  Wed: 2,
+  Thu: 3,
+  Fri: 4,
+  Sat: 5,
+  Sun: 6,
+};
+
 const DEFAULT_SLOTS_BY_CHANNEL = {
   instagram: [
     { dayOfWeek: 2, hour: 12, lift: 18 },
@@ -74,12 +86,75 @@ const DEFAULT_SLOTS_BY_CHANNEL = {
   ],
 };
 
-function normalizeChannel(channel) {
-  const raw = String(channel || "instagram").trim().toLowerCase();
-  if (raw === "x" || raw === "twitter/x") return "twitter";
-  if (raw === "google" || raw === "google_business" || raw === "google_business_profile") return "gbp";
-  if (CHANNEL_BASELINES[raw]) return raw;
-  return "instagram";
+function resolveValidTimezone(timeZone) {
+  const candidate = String(timeZone || "UTC").trim() || "UTC";
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: candidate });
+    return candidate;
+  } catch {
+    return "UTC";
+  }
+}
+
+/**
+ * Extracts local wall-clock parts in the given IANA timezone using Intl,
+ * matching Python's ZoneInfo semantics (0=Monday .. 6=Sunday).
+ */
+function getLocalDateParts(date, timeZone = "UTC") {
+  const tz = resolveValidTimezone(timeZone);
+  const formatter = new Intl.DateTimeFormat("en-US", {
+    timeZone: tz,
+    weekday: "short",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  });
+  const parts = Object.fromEntries(
+    formatter.formatToParts(date).map((p) => [p.type, p.value])
+  );
+  const hour = Number(parts.hour) % 24;
+  return {
+    timeZone: tz,
+    year: Number(parts.year),
+    month: Number(parts.month),
+    day: Number(parts.day),
+    hour,
+    minute: Number(parts.minute),
+    second: Number(parts.second),
+    dayOfWeek: WEEKDAY_TO_INDEX[parts.weekday] ?? ((date.getUTCDay() + 6) % 7),
+  };
+}
+
+/**
+ * Converts a local wall-clock date/time in `timeZone` to a UTC Date via
+ * two-pass Intl offset resolution (handles DST transitions accurately).
+ */
+function zonedWallTimeToUtc({ year, month, day, hour, minute = 0, second = 0 }, timeZone = "UTC") {
+  const tz = resolveValidTimezone(timeZone);
+  // Normalize calendar overflow (e.g. day = 33) via Date.UTC
+  const normalized = new Date(Date.UTC(year, month - 1, day, hour, minute, second, 0));
+  const targetAsUtc = normalized.getTime();
+
+  let utcMs = targetAsUtc;
+  for (let pass = 0; pass < 2; pass++) {
+    const observed = getLocalDateParts(new Date(utcMs), tz);
+    const observedAsUtc = Date.UTC(
+      observed.year,
+      observed.month - 1,
+      observed.day,
+      observed.hour,
+      observed.minute,
+      observed.second,
+      0
+    );
+    const offsetMs = observedAsUtc - utcMs;
+    utcMs = targetAsUtc - offsetMs;
+  }
+  return new Date(utcMs);
 }
 
 function isVideoUrl(url) {
@@ -105,14 +180,36 @@ function inferFormat(channel, mediaUrls = [], gbpOptions = {}) {
   return "single_image";
 }
 
-function nextOccurrenceIso(dayOfWeek, hour, refDate) {
+function nextOccurrenceIso(dayOfWeek, hour, refDate, timeZone = "UTC") {
   const base = refDate instanceof Date && !Number.isNaN(refDate.getTime()) ? new Date(refDate) : new Date();
-  // Convert JS getUTCDay() (0=Sun..6=Sat) to Python weekday (0=Mon..6=Sun)
-  const currentPyDay = (base.getUTCDay() + 6) % 7;
-  let daysAhead = (dayOfWeek - currentPyDay + 7) % 7;
-  const candidate = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth(), base.getUTCDate() + daysAhead, hour, 0, 0, 0));
+  const tz = resolveValidTimezone(timeZone);
+  const localRef = getLocalDateParts(base, tz);
+  const daysAhead = (dayOfWeek - localRef.dayOfWeek + 7) % 7;
+
+  let candidate = zonedWallTimeToUtc(
+    {
+      year: localRef.year,
+      month: localRef.month,
+      day: localRef.day + daysAhead,
+      hour,
+      minute: 0,
+      second: 0,
+    },
+    tz
+  );
+
   if (candidate.getTime() <= base.getTime() + 15 * 60 * 1000) {
-    candidate.setUTCDate(candidate.getUTCDate() + 7);
+    candidate = zonedWallTimeToUtc(
+      {
+        year: localRef.year,
+        month: localRef.month,
+        day: localRef.day + daysAhead + 7,
+        hour,
+        minute: 0,
+        second: 0,
+      },
+      tz
+    );
   }
   return candidate.toISOString();
 }
@@ -137,19 +234,29 @@ function predictEngagementLocally({
   includeRecommendations = true,
 } = {}) {
   const ch = normalizeChannel(channel || draft.channel);
+  const tz = resolveValidTimezone(timezone);
   const body = String(draft.body ?? draft.content?.body ?? "").trim();
   const mediaUrls = draft.mediaUrls ?? draft.content?.mediaUrls ?? [];
   const hashtags = draft.hashtags ?? draft.content?.hashtags ?? [];
   const gbpOptions = draft.gbpOptions || draft.aiMetadata?.gbpOptions || {};
-  const refDate = referenceTime
-    ? new Date(referenceTime)
-    : scheduledAt
-      ? new Date(scheduledAt)
-      : new Date();
+
+  const now = new Date();
+  const explicitRef = referenceTime ? new Date(referenceTime) : null;
+  const schedDate = scheduledAt ? new Date(scheduledAt) : null;
+  const hasValidExplicitRef = explicitRef && !Number.isNaN(explicitRef.getTime());
+  const hasValidSched = schedDate && !Number.isNaN(schedDate.getTime());
+
+  const historyCutoff = hasValidExplicitRef
+    ? explicitRef
+    : hasValidSched && schedDate.getTime() > now.getTime()
+      ? schedDate
+      : now;
+  const slotRefDate = hasValidExplicitRef ? explicitRef : now;
+  const featureDate = hasValidSched ? schedDate : historyCutoff;
 
   const pastHistory = (Array.isArray(history) ? history : []).filter((h) => {
     const t = new Date(h.publishedAt || h.scheduledAt || 0).getTime();
-    return Number.isFinite(t) && t > 0 && t < refDate.getTime() && typeof h.actualScore === "number";
+    return Number.isFinite(t) && t > 0 && t < historyCutoff.getTime() && typeof h.actualScore === "number";
   });
 
   const sameCh = pastHistory.filter((h) => normalizeChannel(h.channel) === ch);
@@ -185,8 +292,7 @@ function predictEngagementLocally({
   const fmt = inferFormat(ch, mediaUrls, gbpOptions);
   const fmtMult = (FORMAT_PRIORS[ch] && FORMAT_PRIORS[ch][fmt]) || 1.0;
 
-  const pyDay = (refDate.getUTCDay() + 6) % 7;
-  const hour = refDate.getUTCHours();
+  const localFeatureParts = getLocalDateParts(featureDate, tz);
 
   const mult = Math.max(
     0.4,
@@ -209,10 +315,10 @@ function predictEngagementLocally({
     hasCta,
     lengthFitScore,
     mediaCount: Array.isArray(mediaUrls) ? mediaUrls.filter(Boolean).length : 0,
-    dayOfWeek: pyDay,
-    hourOfDay: hour,
-    isWeekend: pyDay >= 5 ? 1 : 0,
-    timezone: timezone || "UTC",
+    dayOfWeek: localFeatureParts.dayOfWeek,
+    hourOfDay: localFeatureParts.hour,
+    isWeekend: localFeatureParts.dayOfWeek >= 5 ? 1 : 0,
+    timezone: tz,
     channelHistoricalMean: baseList.length > 0 ? baselineScore : null,
   };
 
@@ -273,8 +379,8 @@ function predictEngagementLocally({
         dayLabel: DAY_LABELS[s.dayOfWeek],
         hour: s.hour,
         windowLabel,
-        timezone: timezone || "UTC",
-        nextOccurrenceIso: nextOccurrenceIso(s.dayOfWeek, s.hour, refDate),
+        timezone: tz,
+        nextOccurrenceIso: nextOccurrenceIso(s.dayOfWeek, s.hour, slotRefDate, tz),
         expectedScore: Math.round(baselineScore * (1 + s.lift / 100) * 100) / 100,
         expectedLiftPct: s.lift,
         sampleCount: 0,
@@ -363,6 +469,9 @@ function computeMetricsForRecords(records = []) {
 
 module.exports = {
   LOCAL_FALLBACK_MODEL_VERSION,
+  getLocalDateParts,
+  zonedWallTimeToUtc,
+  nextOccurrenceIso,
   predictEngagementLocally,
   computeMetricsForRecords,
   computeSpearmanRho,

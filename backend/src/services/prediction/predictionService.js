@@ -1,3 +1,5 @@
+const crypto = require("crypto");
+const mongoose = require("mongoose");
 const logger = require("../../config/logger");
 const postModel = require("../../models/post.model");
 const postMetricsModel = require("../../models/postMetrics.model");
@@ -6,6 +8,7 @@ const businessProfileModel = require("../../models/businessProfile.model");
 const predictionRecordModel = require("../../models/predictionRecord.model");
 const { getPredictionAdapter } = require("./predictionAdapterRegistry");
 const { computeActualEngagementScore } = require("./engagementScore");
+const { normalizeChannel, normalizeChannelFilter } = require("./channelNormalizer");
 const {
   predictEngagementLocally,
   computeMetricsForRecords,
@@ -31,10 +34,48 @@ function sanitizeMediaUrlsForPrediction(mediaUrls) {
     });
 }
 
+function stableStringify(value) {
+  if (value === null || value === undefined) return "null";
+  if (typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+  const keys = Object.keys(value).sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify(value[k])}`).join(",")}}`;
+}
+
 /**
- * Loads workspace-scoped published posts with their latest PostMetrics and
- * optional SmartLink conversion stats, strictly before `beforeDate` to prevent
- * temporal leakage.
+ * Computes a deterministic SHA-256 hash over all draft inputs that affect a
+ * prediction (normalized channel, copy, sanitized media, hashtags, GBP format/CTA,
+ * and scheduled time) so forecast reuse never misses same-length edits, media
+ * changes, or schedule updates.
+ */
+function computePredictionInputHash({
+  channel,
+  body = "",
+  mediaUrls = [],
+  hashtags = [],
+  gbpOptions = null,
+  scheduledAt = null,
+} = {}) {
+  const normalizedTags = Array.isArray(hashtags)
+    ? [...new Set(hashtags.map((t) => String(t || "").trim().replace(/^#/, "").toLowerCase()).filter(Boolean))].sort()
+    : [];
+  const scheduledIso = scheduledAt ? new Date(scheduledAt).toISOString() : null;
+  const canonical = stableStringify({
+    channel: normalizeChannel(channel),
+    body: String(body || "").trim(),
+    mediaUrls: sanitizeMediaUrlsForPrediction(mediaUrls),
+    hashtags: normalizedTags,
+    gbpOptions: gbpOptions || null,
+    scheduledAt: scheduledIso,
+  });
+  return crypto.createHash("sha256").update(canonical).digest("hex");
+}
+
+/**
+ * Loads the most recent workspace-scoped published posts (up to `limit`) with
+ * their latest PostMetrics and optional SmartLink conversion stats, strictly
+ * before `beforeDate` to prevent temporal leakage, returned in chronological
+ * ascending order.
  */
 async function loadWorkspaceHistory(
   workspaceId,
@@ -48,8 +89,10 @@ async function loadWorkspaceHistory(
     query.publishedAt = { $lt: new Date(beforeDate) };
   }
 
+  // Sort newest first BEFORE applying limit so workspaces with > limit posts
+  // always train on their most recent history, then re-sort chronologically below.
   const posts = await postModel.Post.find(query)
-    .sort({ publishedAt: 1, createdAt: 1 })
+    .sort({ publishedAt: -1, createdAt: -1 })
     .limit(limit)
     .lean();
 
@@ -100,7 +143,7 @@ async function loadWorkspaceHistory(
     const entry = {
       id: post._id,
       postId: post._id,
-      channel: post.channel,
+      channel: normalizeChannel(post.channel),
       body: post.content?.body || "",
       mediaUrls: sanitizeMediaUrlsForPrediction(post.content?.mediaUrls),
       hashtags: post.content?.hashtags || [],
@@ -131,10 +174,6 @@ async function loadWorkspaceHistory(
     }
   }
 
-  // Decide whether to include simulated sandbox history (approved design choice #2):
-  // - Explicit false: strictly live only
-  // - Explicit true: include both live and simulated
-  // - Default (undefined): prefer live when >= 8 exist; otherwise blend simulated for demo continuity
   let chosen;
   let usesSimulatedHistory = false;
 
@@ -152,9 +191,9 @@ async function loadWorkspaceHistory(
 
   chosen.sort((a, b) => new Date(a.publishedAt).getTime() - new Date(b.publishedAt).getTime());
 
-  // Optionally prioritize channel match count info (keep cross-channel posts for fallback priors)
-  const filteredChannelCount = channel
-    ? chosen.filter((h) => String(h.channel).toLowerCase() === String(channel).toLowerCase()).length
+  const normalizedFilterChannel = normalizeChannelFilter(channel);
+  const filteredChannelCount = normalizedFilterChannel
+    ? chosen.filter((h) => normalizeChannel(h.channel) === normalizedFilterChannel).length
     : chosen.length;
 
   return {
@@ -177,6 +216,7 @@ async function scoreDraft({
   channel = null,
   scheduledAt = null,
   timezone = "UTC",
+  referenceTime = null,
   persist = true,
   includeSimulated = undefined,
   includeRecommendations = true,
@@ -192,7 +232,7 @@ async function scoreDraft({
     }
   }
 
-  const effectiveChannel = channel || draft.channel || linkedPost?.channel || "instagram";
+  const effectiveChannel = normalizeChannel(channel || draft.channel || linkedPost?.channel || "instagram");
   const effectiveScheduledAt =
     scheduledAt !== undefined
       ? scheduledAt
@@ -225,17 +265,32 @@ async function scoreDraft({
     throw err;
   }
 
-  const referenceTime =
-    linkedPost?.publishedAt
-      ? new Date(linkedPost.publishedAt)
-      : effectiveScheduledAt
-        ? new Date(effectiveScheduledAt)
-        : new Date();
+  // For unpublished drafts, never let a stale past `scheduledAt` truncate history
+  // or shift recommended time slots into the past: use max(now, scheduledAt) for
+  // history cutoff, and let slot recommendation anchor at `now` unless an explicit
+  // referenceTime (or publishedAt) is provided.
+  const now = new Date();
+  const explicitRef = referenceTime ? new Date(referenceTime) : null;
+  const parsedScheduled = effectiveScheduledAt ? new Date(effectiveScheduledAt) : null;
+  const hasExplicitRef = explicitRef && !Number.isNaN(explicitRef.getTime());
+  const hasValidScheduled = parsedScheduled && !Number.isNaN(parsedScheduled.getTime());
+
+  let historyCutoff;
+  let explicitPayloadReferenceTime = null;
+  if (linkedPost?.publishedAt) {
+    historyCutoff = new Date(linkedPost.publishedAt);
+    explicitPayloadReferenceTime = historyCutoff.toISOString();
+  } else if (hasExplicitRef) {
+    historyCutoff = explicitRef;
+    explicitPayloadReferenceTime = historyCutoff.toISOString();
+  } else {
+    historyCutoff = hasValidScheduled && parsedScheduled.getTime() > now.getTime() ? parsedScheduled : now;
+  }
 
   const [historyResult, profile] = await Promise.all([
     loadWorkspaceHistory(workspaceId, {
       channel: effectiveChannel,
-      beforeDate: referenceTime,
+      beforeDate: historyCutoff,
       excludePostId: linkedPost?.id || null,
       includeSimulated,
     }),
@@ -245,9 +300,9 @@ async function scoreDraft({
   const payload = {
     draft: effectiveDraft,
     channel: effectiveChannel,
-    scheduledAt: effectiveScheduledAt ? new Date(effectiveScheduledAt).toISOString() : null,
+    scheduledAt: hasValidScheduled ? parsedScheduled.toISOString() : null,
     timezone: timezone || "UTC",
-    referenceTime: referenceTime.toISOString(),
+    ...(explicitPayloadReferenceTime ? { referenceTime: explicitPayloadReferenceTime } : {}),
     history: historyResult.history,
     includeRecommendations,
     ...(modelVersion ? { modelVersion } : {}),
@@ -274,59 +329,87 @@ async function scoreDraft({
     source = "local-fallback";
   }
 
+  const inputHash = computePredictionInputHash({
+    channel: effectiveChannel,
+    body: effectiveDraft.body,
+    mediaUrls: effectiveDraft.mediaUrls,
+    hashtags: effectiveDraft.hashtags,
+    gbpOptions: effectiveDraft.gbpOptions,
+    scheduledAt: hasValidScheduled ? parsedScheduled : null,
+  });
+
   const enriched = {
     ...prediction,
+    channel: normalizeChannel(prediction.channel || effectiveChannel),
     source,
     usesSimulatedHistory: historyResult.usesSimulatedHistory,
     liveHistoryCount: historyResult.liveCount,
     simulatedHistoryCount: historyResult.simulatedCount,
     postId: linkedPost?.id || null,
     predictionId: null,
+    inputHash,
   };
 
   if (linkedPost && persist !== false) {
-    const saved = await predictionRecordModel.create({
-      workspaceId,
-      postId: linkedPost.id,
-      channel: enriched.channel || effectiveChannel,
-      modelVersion: enriched.modelVersion,
-      predictedScore: enriched.predictedScore,
-      normalizedScore: enriched.normalizedScore ?? null,
-      baselineScore: enriched.baselineScore ?? null,
-      expectedLiftPct: enriched.expectedLiftPct ?? null,
-      confidence: enriched.confidence || "low",
-      coldStart: Boolean(enriched.coldStart),
-      usesSimulatedHistory: Boolean(enriched.usesSimulatedHistory),
-      recommendedFormat: enriched.recommendedFormat || null,
-      recommendedTimeSlots: enriched.recommendedTimeSlots || [],
-      drivers: enriched.drivers || [],
-      source,
-      featureSnapshot: enriched.featureSnapshot || {},
-    });
+    const saved = await predictionRecordModel.upsertForPostAndModelVersion(
+      linkedPost.id,
+      enriched.modelVersion,
+      {
+        workspaceId,
+        postId: linkedPost.id,
+        channel: enriched.channel,
+        modelVersion: enriched.modelVersion,
+        inputHash,
+        predictedScore: enriched.predictedScore,
+        normalizedScore: enriched.normalizedScore ?? null,
+        baselineScore: enriched.baselineScore ?? null,
+        expectedLiftPct: enriched.expectedLiftPct ?? null,
+        confidence: enriched.confidence || "low",
+        coldStart: Boolean(enriched.coldStart),
+        usesSimulatedHistory: Boolean(enriched.usesSimulatedHistory),
+        recommendedFormat: enriched.recommendedFormat || null,
+        recommendedTimeSlots: enriched.recommendedTimeSlots || [],
+        drivers: enriched.drivers || [],
+        source,
+        featureSnapshot: enriched.featureSnapshot || {},
+      }
+    );
     enriched.predictionId = saved.id;
-    enriched.recordedAt = saved.createdAt;
+    enriched.recordedAt = saved.updatedAt || saved.createdAt;
   }
 
   return enriched;
 }
 
 /**
- * Automatically captures a PredictionRecord on submit/publish when no recent
- * prediction exists for the post's current body & channel. Never throws.
+ * Automatically captures a PredictionRecord on submit/publish when no matching
+ * prediction exists for the post's current content, media, format, channel, and schedule.
  */
 async function capturePredictionForPost(post, { workspaceId, timezone = "UTC" } = {}) {
   if (!post || !post.id) return null;
+  if (mongoose.connection.readyState !== 1) return null;
+
   const body = String(post.content?.body || "").trim();
   const mediaUrls = post.content?.mediaUrls || [];
   if (!body && mediaUrls.length === 0) return null;
+
+  const normalizedChannel = normalizeChannel(post.channel);
+  const currentHash = computePredictionInputHash({
+    channel: normalizedChannel,
+    body,
+    mediaUrls,
+    hashtags: post.content?.hashtags || [],
+    gbpOptions: post.aiMetadata?.gbpOptions || null,
+    scheduledAt: post.scheduledAt || null,
+  });
 
   try {
     const existing = await predictionRecordModel.getLatestByPostId(post.id);
     if (
       existing &&
-      existing.featureSnapshot &&
-      existing.featureSnapshot.charCount === body.length &&
-      existing.channel === String(post.channel || "").toLowerCase()
+      existing.inputHash &&
+      existing.inputHash === currentHash &&
+      normalizeChannel(existing.channel) === normalizedChannel
     ) {
       return existing;
     }
@@ -334,16 +417,31 @@ async function capturePredictionForPost(post, { workspaceId, timezone = "UTC" } 
     return await scoreDraft({
       workspaceId: workspaceId || post.workspaceId,
       postId: post.id,
-      channel: post.channel,
+      channel: normalizedChannel,
       scheduledAt: post.scheduledAt || null,
       timezone,
       persist: true,
       includeRecommendations: true,
     });
   } catch (err) {
-    logger.warn({ postId: post.id, err: err.message }, "Non-blocking F06 auto-capture skipped");
+    if (mongoose.connection.readyState === 1) {
+      logger.warn({ postId: post.id, err: err.message }, "Non-blocking F06 auto-capture skipped");
+    }
     return null;
   }
+}
+
+/**
+ * Fires prediction capture strictly in the background without blocking submit
+ * or publish HTTP handlers / job enqueueing.
+ */
+function scheduleBackgroundPredictionCapture(post, opts = {}) {
+  if (!post || !post.id) return;
+  void capturePredictionForPost(post, opts).catch((err) => {
+    if (mongoose.connection.readyState === 1) {
+      logger.warn({ postId: post.id, err: err.message }, "Background F06 prediction capture failed");
+    }
+  });
 }
 
 /**
@@ -351,9 +449,10 @@ async function capturePredictionForPost(post, { workspaceId, timezone = "UTC" } 
  * broken down by modelVersion for fair model comparison.
  */
 async function getWorkspaceAccuracy(workspaceId, { channel, modelVersion } = {}) {
+  const normalizedChannel = normalizeChannelFilter(channel);
   const allRecords = await predictionRecordModel.findByWorkspaceId(workspaceId, {
     limit: 500,
-    channel,
+    channel: normalizedChannel,
     modelVersion,
   });
 
@@ -389,20 +488,21 @@ async function evaluateWorkspaceHistory(
   workspaceId,
   { channel = null, includeSimulated = undefined, trainRatio = 0.7, timezone = "UTC", modelVersion = null } = {}
 ) {
+  const normalizedChannel = normalizeChannelFilter(channel);
   const { history, usesSimulatedHistory, liveCount, simulatedCount } = await loadWorkspaceHistory(
     workspaceId,
-    { channel, includeSimulated, limit: 300 }
+    { channel: normalizedChannel, includeSimulated, limit: 300 }
   );
 
-  const filtered = channel
-    ? history.filter((h) => String(h.channel).toLowerCase() === String(channel).toLowerCase())
+  const filtered = normalizedChannel
+    ? history.filter((h) => normalizeChannel(h.channel) === normalizedChannel)
     : history;
 
   let report = null;
   try {
     report = await getPredictionAdapter().evaluateHistory({
       history: filtered,
-      channel,
+      channel: normalizedChannel,
       trainRatio,
       timezone,
       ...(modelVersion ? { modelVersion } : {}),
@@ -418,15 +518,20 @@ async function evaluateWorkspaceHistory(
     simulatedHistoryCount: simulatedCount,
     sampleCount: filtered.length,
     report,
-    storedRecordsAccuracy: await getWorkspaceAccuracy(workspaceId, { channel, modelVersion }),
+    storedRecordsAccuracy: await getWorkspaceAccuracy(workspaceId, {
+      channel: normalizedChannel,
+      modelVersion,
+    }),
   };
 }
 
 module.exports = {
   sanitizeMediaUrlsForPrediction,
+  computePredictionInputHash,
   loadWorkspaceHistory,
   scoreDraft,
   capturePredictionForPost,
+  scheduleBackgroundPredictionCapture,
   getWorkspaceAccuracy,
   evaluateWorkspaceHistory,
 };

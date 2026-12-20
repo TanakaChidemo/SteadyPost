@@ -4,6 +4,7 @@ from app.services.engagement_predictor import (
     PRIOR_MODEL_VERSION,
     RIDGE_MODEL_VERSION,
     compute_engagement_score,
+    compute_recency_weight,
     predict_engagement,
 )
 
@@ -40,8 +41,17 @@ def test_compute_engagement_score_matches_canonical_formula():
     score = compute_engagement_score(
         {"likes": 20, "comments": 5, "shares": 4, "clicks": 10, "reach": 400}
     )
-    # 20*1 + 5*2 + 4*3 + 10*1.5 + round(400*0.05) = 20 + 10 + 12 + 15 + 20 = 77
+    # 20*1 + 5*2 + 4*3 + 10*1.5 + floor(400*0.05 + 0.5) = 20 + 10 + 12 + 15 + 20 = 77
     assert score == 77.0
+    # Halfway rounding parity with JS Math.round (reach=10 -> 0.5 -> 1, reach=30 -> 1.5 -> 2)
+    assert compute_engagement_score({"reach": 10}) == 1.0
+    assert compute_engagement_score({"reach": 30}) == 2.0
+
+
+def test_recency_weight_true_90_day_half_life():
+    assert compute_recency_weight(0) == 1.0
+    assert abs(compute_recency_weight(90) - 0.5) < 1e-9
+    assert abs(compute_recency_weight(180) - 0.25) < 1e-9
 
 
 def test_cold_start_uses_prior_model_and_returns_recommendations():
@@ -121,3 +131,56 @@ def test_future_posts_never_leak_into_training():
     assert clean["predictedScore"] == with_future["predictedScore"]
     assert clean["baselineScore"] == with_future["baselineScore"]
     assert clean["historySampleCount"] == with_future["historySampleCount"]
+
+
+def test_past_scheduled_at_keeps_recent_history_and_future_slots():
+    now_utc = datetime.now(timezone.utc)
+    recent_history = [
+        {
+            "id": f"recent_{i}",
+            "channel": "instagram",
+            "body": "Recent popular post with CTA! Visit us today #local",
+            "mediaUrls": ["https://cdn.test/1.jpg"],
+            "publishedAt": (now_utc - timedelta(days=i + 1)).isoformat().replace("+00:00", "Z"),
+            "actualScore": 90.0 + i,
+        }
+        for i in range(4)
+    ]
+    past_schedule = (now_utc - timedelta(days=30)).isoformat().replace("+00:00", "Z")
+    res = predict_engagement(
+        {"channel": "instagram", "body": "Draft with stale schedule #local"},
+        scheduled_at=past_schedule,
+        history=recent_history,
+        timezone="UTC",
+    )
+
+    assert res["historySampleCount"] == 4
+    for slot in res["recommendedTimeSlots"]:
+        slot_dt = datetime.fromisoformat(slot["nextOccurrenceIso"].replace("Z", "+00:00"))
+        assert slot_dt > now_utc
+
+
+def test_gbp_photo_draft_matches_is_current_in_format_comparison():
+    history = _make_history(count=12, channel="gbp")
+    for idx, item in enumerate(history):
+        item["mediaUrls"] = ["https://cdn.test/shop.jpg"] if idx % 2 == 0 else []
+        item["aiMetadata"] = {"gbpOptions": {"topicType": "OFFER" if idx % 3 == 0 else "STANDARD"}}
+
+    draft = {
+        "channel": "gbp",
+        "body": "Weekend gutter cleaning promo — book your slot today!",
+        "mediaUrls": ["https://cdn.test/team.jpg"],
+        "aiMetadata": {"gbpOptions": {"topicType": "STANDARD"}},
+    }
+    res = predict_engagement(
+        draft,
+        history=history,
+        reference_time="2026-11-25T12:00:00Z",
+        timezone="UTC",
+    )
+
+    current_entries = [c for c in res["formatComparison"] if c["isCurrent"]]
+    assert len(current_entries) == 1
+    assert current_entries[0]["format"] == "gbp_standard"
+    assert current_entries[0]["predictedScore"] == res["predictedScore"]
+    assert current_entries[0]["expectedLiftPct"] == 0.0

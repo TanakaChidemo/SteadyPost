@@ -293,6 +293,7 @@ export function ContentStudio() {
         scheduledAt: scheduledIso,
         timezone: browserTimezone(),
         gbpOptions: hasGbpSelected ? gbpOptionsPayload : null,
+        persist: false,
       });
       setPredictionResult(res);
       setAppliedSlotIso(null);

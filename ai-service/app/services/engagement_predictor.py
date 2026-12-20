@@ -100,10 +100,16 @@ def compute_engagement_score(metrics: dict | None) -> float:
         + comments * 2.0
         + shares * 3.0
         + clicks * 1.5
-        + round(reach * 0.05)
+        + math.floor(reach * 0.05 + 0.5)
         + submissions * 5.0
     )
     return round(max(score, 0.0), 4)
+
+
+def compute_recency_weight(age_days: float) -> float:
+    """True exponential half-life decay: weight == 0.5 at RECENCY_HALF_LIFE_DAYS."""
+    clamped = max(float(age_days), 0.0)
+    return 0.5 ** (clamped / RECENCY_HALF_LIFE_DAYS)
 
 
 def _solve_linear_system(matrix: list[list[float]], rhs: list[float]) -> list[float]:
@@ -399,7 +405,7 @@ def _fit_workspace_ridge(
         age_days = max(
             (reference_utc - item["publishedAtUtc"]).total_seconds() / 86400.0, 0.0
         )
-        recency_w = math.exp(-age_days / RECENCY_HALF_LIFE_DAYS)
+        recency_w = compute_recency_weight(age_days)
         channel_w = 1.0 if item["sameChannel"] else 0.5
         w_vals.append(recency_w * channel_w)
 
@@ -559,11 +565,15 @@ def predict_engagement(
 ) -> dict:
     """Predict pre-publish engagement, format, and time slots for a draft."""
     ch = normalize_channel(channel or draft.get("channel"))
-    ref_utc = (
-        parse_timestamp_utc(reference_time)
-        or parse_timestamp_utc(scheduled_at)
-        or datetime.now(dt_timezone.utc)
-    )
+    now_utc = datetime.now(dt_timezone.utc)
+    explicit_ref = parse_timestamp_utc(reference_time)
+    sched_utc = parse_timestamp_utc(scheduled_at)
+    if explicit_ref is not None:
+        ref_utc = explicit_ref
+        slot_ref_utc = explicit_ref
+    else:
+        ref_utc = max(now_utc, sched_utc) if sched_utc is not None else now_utc
+        slot_ref_utc = now_utc
     cleaned_history = _prepare_history(history, ch, ref_utc, timezone)
     baseline_score, baseline_sample_count = _compute_baseline(cleaned_history, ch)
 
@@ -632,7 +642,7 @@ def predict_engagement(
             ch,
             cleaned_history,
             timezone=timezone,
-            reference_time=ref_utc,
+            reference_time=slot_ref_utc,
             baseline_score=baseline_score,
             top_k=3,
         )

@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const { newId, withId } = require("../utils/id");
+const { normalizeChannelFilter } = require("../services/prediction/channelNormalizer");
 
 const predictionRecordSchema = new mongoose.Schema(
   {
@@ -8,6 +9,7 @@ const predictionRecordSchema = new mongoose.Schema(
     postId: { type: String, required: true, index: true, ref: "Post" },
     channel: { type: String, default: null, index: true },
     modelVersion: { type: String, required: true, index: true },
+    inputHash: { type: String, default: null, index: true },
     predictedScore: { type: Number, required: true },
     normalizedScore: { type: Number, default: null },
     baselineScore: { type: Number, default: null },
@@ -28,6 +30,7 @@ const predictionRecordSchema = new mongoose.Schema(
 );
 
 predictionRecordSchema.index({ workspaceId: 1, modelVersion: 1, createdAt: -1 });
+predictionRecordSchema.index({ postId: 1, modelVersion: 1, createdAt: -1 });
 
 const PredictionRecord =
   mongoose.models.PredictionRecord || mongoose.model("PredictionRecord", predictionRecordSchema);
@@ -46,7 +49,8 @@ async function findByWorkspaceId(
   { limit = 100, channel, modelVersion, evaluatedOnly = false } = {}
 ) {
   const query = { workspaceId };
-  if (channel) query.channel = String(channel).toLowerCase();
+  const normalizedChannel = normalizeChannelFilter(channel);
+  if (normalizedChannel) query.channel = normalizedChannel;
   if (modelVersion) query.modelVersion = modelVersion;
   if (evaluatedOnly) query.actualScore = { $ne: null };
 
@@ -58,8 +62,40 @@ async function findByWorkspaceId(
 }
 
 async function create(data) {
-  const doc = await PredictionRecord.create(data);
+  const payload = {
+    ...data,
+    ...(data?.channel ? { channel: normalizeChannelFilter(data.channel) } : {}),
+  };
+  const doc = await PredictionRecord.create(payload);
   return withId(doc.toObject());
+}
+
+/**
+ * Keeps at most one unevaluated forecast per (postId, modelVersion) so repeated
+ * re-scoring of a draft updates its forecast instead of inflating accuracy metrics,
+ * while still allowing different model versions on the same post to be compared.
+ */
+async function upsertForPostAndModelVersion(postId, modelVersion, data) {
+  const payload = {
+    ...data,
+    postId,
+    modelVersion,
+    ...(data?.channel ? { channel: normalizeChannelFilter(data.channel) } : {}),
+  };
+
+  const existing = await PredictionRecord.findOne({
+    postId,
+    modelVersion,
+    actualScore: null,
+  }).sort({ createdAt: -1 });
+
+  if (existing) {
+    Object.assign(existing, payload);
+    await existing.save();
+    return withId(existing.toObject());
+  }
+
+  return create(payload);
 }
 
 async function updateActualScore(id, actualScore) {
@@ -101,6 +137,7 @@ module.exports = {
   getLatestByPostId,
   findByWorkspaceId,
   create,
+  upsertForPostAndModelVersion,
   updateActualScore,
   updateActualScoreForPost,
 };

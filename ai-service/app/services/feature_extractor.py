@@ -284,7 +284,7 @@ def extract_features(
         format_override=format_override,
     )
 
-    if format_override:
+    if format_override and ch != "gbp":
         has_image = 1 if fmt in ("single_image", "carousel") else 0
         has_video = 1 if fmt == "video" else 0
         is_carousel = 1 if fmt == "carousel" else 0
@@ -293,8 +293,8 @@ def extract_features(
         )
     else:
         media_count = len([u for u in media_urls if u])
-        has_video = 1 if fmt == "video" else 0
-        is_carousel = 1 if fmt == "carousel" else 0
+        has_video = 1 if any(is_video_url(u) for u in media_urls if u) else 0
+        is_carousel = 1 if (ch != "gbp" and fmt == "carousel") else 0
         has_image = 1 if (media_count > 0 and not has_video) else 0
 
     ts_source = (
@@ -365,6 +365,8 @@ def vectorize_features(snapshot: dict) -> list[float]:
     emoji_norm = min(float(snapshot.get("emojiCount") or 0), 6.0) / 6.0
     word_count_log = math.log1p(max(float(snapshot.get("wordCount") or 0), 0.0))
     is_gbp_promo = 1.0 if snapshot.get("format") in ("gbp_offer", "gbp_event") else 0.0
+    raw_tone = snapshot.get("toneMatchScore")
+    tone_match = 0.8 if raw_tone is None else float(raw_tone)
 
     return [
         float(snapshot.get("lengthFitScore") or 0.0),
@@ -384,7 +386,7 @@ def vectorize_features(snapshot: dict) -> list[float]:
         round(math.cos(hour_rad), 6),
         round(math.sin(day_rad), 6),
         round(math.cos(day_rad), 6),
-        float(snapshot.get("toneMatchScore") or 0.8),
+        tone_match,
         float(snapshot.get("gbpHasCta") or 0.0),
         is_gbp_promo,
     ]

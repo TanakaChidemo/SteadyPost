@@ -13,6 +13,7 @@ const {
   resetPredictionAdapters,
 } = require("../src/services/prediction/predictionAdapterRegistry");
 const { predictEngagementLocally } = require("../src/services/prediction/localFallbackPredictor");
+const { closeQueues } = require("../src/queue");
 const { createToken, setupTestDB, teardownTestDB } = require("./testHelpers");
 
 class FastMockPredictionAdapter extends BasePredictionAdapter {
@@ -88,6 +89,7 @@ describe("F06 Prediction Routes, Persistence, Reconciliation & Tenant Isolation"
   });
 
   afterAll(async () => {
+    await closeQueues();
     const userIds = [ownerA?.id, viewerA?.id, ownerB?.id].filter(Boolean);
     const wsIds = [wsA?.id, wsB?.id].filter(Boolean);
     if (userIds.length > 0 || wsIds.length > 0) {
@@ -213,5 +215,85 @@ describe("F06 Prediction Routes, Persistence, Reconciliation & Tenant Isolation"
 
     expect(histB.status).toBe(200);
     expect(histB.body.items).toHaveLength(0);
+  });
+
+  test("normalizes channel aliases in /history & /accuracy and avoids duplicate records on re-score", async () => {
+    const gbpPost = await postModel.create({
+      workspaceId: wsA.id,
+      authorId: ownerA.id,
+      channel: "google_business",
+      content: { body: "Seasonal inspection offer — book today!" },
+      status: "draft",
+    });
+
+    // Score twice with same modelVersion -> upserts to 1 record
+    await request(app)
+      .post(`/api/v1/posts/${gbpPost.id}/predict`)
+      .set("Authorization", `Bearer ${tokenOwnerA}`)
+      .set("X-Workspace-Id", wsA.id)
+      .send({});
+    await request(app)
+      .post(`/api/v1/posts/${gbpPost.id}/predict`)
+      .set("Authorization", `Bearer ${tokenOwnerA}`)
+      .set("X-Workspace-Id", wsA.id)
+      .send({});
+
+    const histAlias = await request(app)
+      .get("/api/v1/predictions/history?channel=google_business")
+      .set("Authorization", `Bearer ${tokenOwnerA}`)
+      .set("X-Workspace-Id", wsA.id);
+
+    expect(histAlias.status).toBe(200);
+    expect(histAlias.body.items).toHaveLength(1);
+    expect(histAlias.body.items[0].channel).toBe("gbp");
+  });
+
+  test("publishApproved returns 202 immediately without blocking on a slow prediction adapter", async () => {
+    const timers = [];
+    class SlowPredictionAdapter extends BasePredictionAdapter {
+      constructor() {
+        super("slow-predictor");
+      }
+      async predictEngagement() {
+        await new Promise((resolve) => {
+          const t = setTimeout(resolve, 4000);
+          t.unref();
+          timers.push(t);
+        });
+        return null;
+      }
+    }
+    registerPredictionAdapter(DEFAULT_ADAPTER_KEY, new SlowPredictionAdapter());
+
+    const post1 = await postModel.create({
+      workspaceId: wsA.id,
+      authorId: ownerA.id,
+      channel: "instagram",
+      content: { body: "Approved post 1" },
+      status: "approved",
+      scheduledAt: new Date(Date.now() + 3600 * 1000),
+    });
+    const post2 = await postModel.create({
+      workspaceId: wsA.id,
+      authorId: ownerA.id,
+      channel: "facebook",
+      content: { body: "Approved post 2" },
+      status: "approved",
+      scheduledAt: new Date(Date.now() + 3600 * 1000),
+    });
+
+    const start = Date.now();
+    const res = await request(app)
+      .post("/api/v1/posts/publish-approved")
+      .set("Authorization", `Bearer ${tokenOwnerA}`)
+      .set("X-Workspace-Id", wsA.id)
+      .send({ postIds: [post1.id, post2.id] });
+    const elapsedMs = Date.now() - start;
+
+    timers.forEach((t) => clearTimeout(t));
+    expect(res.status).toBe(202);
+    expect(res.body.queuedCount).toBe(2);
+    // Two sequential 4s awaits would take >= 8000ms; non-blocking returns well under 3.5s
+    expect(elapsedMs).toBeLessThan(3500);
   });
 });

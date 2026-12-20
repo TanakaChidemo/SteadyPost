@@ -63,3 +63,38 @@ def test_extract_features_deterministic_and_complete():
     vec = vectorize_features(snap1)
     assert len(vec) == len(NUMERIC_FEATURE_NAMES)
     assert all(isinstance(v, float) for v in vec)
+
+
+def test_vectorize_preserves_zero_tone_match_score():
+    tone_idx = NUMERIC_FEATURE_NAMES.index("toneMatchScore")
+    vec_zero = vectorize_features({"toneMatchScore": 0.0})
+    vec_none = vectorize_features({"toneMatchScore": None})
+    vec_missing = vectorize_features({})
+
+    assert vec_zero[tone_idx] == 0.0
+    assert vec_none[tone_idx] == 0.8
+    assert vec_missing[tone_idx] == 0.8
+
+
+def test_gbp_format_override_preserves_attached_photo():
+    draft = {
+        "channel": "gbp",
+        "body": "Spring tune-up special — book online today!",
+        "mediaUrls": ["https://cdn.test/van.jpg"],
+        "aiMetadata": {"gbpOptions": {"topicType": "STANDARD"}},
+    }
+    base_snap = extract_features(draft, scheduled_at="2026-11-18T12:00:00Z")
+    override_std = extract_features(
+        draft, scheduled_at="2026-11-18T12:00:00Z", format_override="gbp_standard"
+    )
+    override_offer = extract_features(
+        draft, scheduled_at="2026-11-18T12:00:00Z", format_override="gbp_offer"
+    )
+
+    assert base_snap["hasImage"] == 1
+    assert base_snap["mediaCount"] == 1
+    assert override_std["hasImage"] == 1
+    assert override_std["mediaCount"] == 1
+    assert override_offer["hasImage"] == 1
+    assert override_offer["mediaCount"] == 1
+    assert override_offer["format"] == "gbp_offer"

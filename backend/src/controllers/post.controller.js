@@ -320,7 +320,7 @@ function approvalHandler(action) {
         comment: req.body?.comment,
       });
       if (action === "submit" && post) {
-        await predictionService.capturePredictionForPost(post, { workspaceId: req.workspaceId });
+        predictionService.scheduleBackgroundPredictionCapture(post, { workspaceId: req.workspaceId });
       }
       return res.json(action === "submit" ? { ...post, guardrailsWarning } : post);
     } catch (err) {
@@ -409,11 +409,6 @@ async function publishNow(req, res) {
   };
   await postModel.updateById(post.id, dbUpdates);
 
-  await predictionService.capturePredictionForPost(
-    { ...post, scheduledAt: scheduledDate },
-    { workspaceId: req.workspaceId }
-  );
-
   await enqueuePublishJob(
     {
       postId: post.id,
@@ -430,6 +425,11 @@ async function publishNow(req, res) {
       },
     },
     { delay }
+  );
+
+  predictionService.scheduleBackgroundPredictionCapture(
+    { ...post, scheduledAt: scheduledDate },
+    { workspaceId: req.workspaceId }
   );
 
   return res.status(202).json({
@@ -500,7 +500,6 @@ async function publishApproved(req, res) {
 
     const delay = post.scheduledAt ? Math.max(0, new Date(post.scheduledAt).getTime() - Date.now()) : 0;
     await postModel.updateById(post.id, { status: delay > 0 ? "scheduled" : "publishing" });
-    await predictionService.capturePredictionForPost(post, { workspaceId: req.workspaceId });
 
     await enqueuePublishJob(
       {
@@ -518,6 +517,8 @@ async function publishApproved(req, res) {
       },
       { delay }
     );
+
+    predictionService.scheduleBackgroundPredictionCapture(post, { workspaceId: req.workspaceId });
 
     queuedItems.push({
       postId: post.id,
