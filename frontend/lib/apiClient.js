@@ -286,6 +286,12 @@ export const api = {
       apiClient.get("/campaigns", { params: status ? { status } : undefined }).then((r) => r.data.items || []),
     getById: (id) => apiClient.get(`/campaigns/${id}`).then((r) => r.data),
     plan: (data) => apiClient.post("/campaigns/plan", data, { timeout: 30000 }).then((r) => r.data),
+    monthlySuggestions: (month) =>
+      apiClient
+        .get("/campaigns/monthly-suggestions", { params: month ? { month } : undefined })
+        .then((r) => r.data),
+    monthlyPlan: (data) =>
+      apiClient.post("/campaigns/monthly-plan", data, { timeout: 45000 }).then((r) => r.data),
     create: (data) => apiClient.post("/campaigns", data).then((r) => r.data),
     update: (id, data) => apiClient.put(`/campaigns/${id}`, data).then((r) => r.data),
     delete: (id, { deleteDrafts = false } = {}) =>

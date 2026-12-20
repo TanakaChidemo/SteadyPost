@@ -15,6 +15,11 @@ const campaignSchema = new mongoose.Schema(
       default: "planning",
       index: true,
     },
+    planType: {
+      type: String,
+      enum: ["goal", "monthly"],
+      default: "goal",
+    },
     channels: { type: [String], default: [] },
     tone: { type: String, default: "" },
     postsPerWeek: { type: Number, default: 5 },
