@@ -12,6 +12,7 @@ const {
 } = require("./campaignPlanner.service");
 
 const MAX_MONTHLY_POSTS = 60;
+const MONTHLY_POST_TIMES = ["09:30", "12:30", "15:00", "17:30", "19:30"];
 
 const MONTHLY_CATEGORIES = {
   seasonal: {
@@ -132,7 +133,7 @@ function getDefaultMonthKey(now = new Date()) {
   return `${year}-${String(monthNumber).padStart(2, "0")}`;
 }
 
-function resolveMonthWindow({ month, startDate, endDate } = {}) {
+function resolveMonthWindow({ month, startDate, endDate, now = new Date() } = {}) {
   if (startDate && endDate) {
     const window = resolveDateWindow({ startDate, endDate });
     const s = window.startDate;
@@ -151,7 +152,7 @@ function resolveMonthWindow({ month, startDate, endDate } = {}) {
   const parsed =
     month !== undefined && month !== null && month !== ""
       ? parseMonthKey(month)
-      : parseMonthKey(getDefaultMonthKey());
+      : parseMonthKey(getDefaultMonthKey(now));
   if (!parsed) {
     const err = new Error("Invalid month format. Expected YYYY-MM");
     err.status = 400;
@@ -161,10 +162,19 @@ function resolveMonthWindow({ month, startDate, endDate } = {}) {
   const { year, monthNumber, monthKey } = parsed;
   const monthStart = new Date(Date.UTC(year, monthNumber - 1, 1, 9, 0, 0));
   const monthEnd = new Date(Date.UTC(year, monthNumber, 0, 23, 59, 59, 999));
-  const spanDays = Math.max(0, Math.floor((monthEnd.getTime() - monthStart.getTime()) / (24 * 60 * 60 * 1000)));
+  const tomorrowUtc = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 9, 0, 0));
+
+  if (monthEnd.getTime() < tomorrowUtc.getTime()) {
+    const err = new Error("Cannot plan a month that has already ended");
+    err.status = 400;
+    throw err;
+  }
+
+  const effectiveStart = monthStart.getTime() < tomorrowUtc.getTime() ? tomorrowUtc : monthStart;
+  const spanDays = Math.max(0, Math.floor((monthEnd.getTime() - effectiveStart.getTime()) / (24 * 60 * 60 * 1000)));
 
   return {
-    startDate: monthStart,
+    startDate: effectiveStart,
     endDate: monthEnd,
     spanDays,
     monthKey,
@@ -174,11 +184,14 @@ function resolveMonthWindow({ month, startDate, endDate } = {}) {
   };
 }
 
-function getSeasonalEventsForMonth(monthKey, businessProfile = null) {
-  const parsed = parseMonthKey(monthKey) || parseMonthKey(getDefaultMonthKey());
+function getSeasonalEventsForMonth(monthKey, businessProfile = null, now = new Date()) {
+  const parsed = parseMonthKey(monthKey) || parseMonthKey(getDefaultMonthKey(now));
   const baseEvents = SEASONAL_TEMPLATES_BY_MONTH[parsed.monthNumber] || [];
   const city = String(businessProfile?.location?.city || "").trim();
   const daysInMonth = new Date(Date.UTC(parsed.year, parsed.monthNumber, 0)).getUTCDate();
+  const tomorrowKey = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1))
+    .toISOString()
+    .slice(0, 10);
 
   const suggestions = baseEvents.map((ev) => {
     const day = Math.min(ev.suggestedDay, daysInMonth);
@@ -200,7 +213,7 @@ function getSeasonalEventsForMonth(monthKey, businessProfile = null) {
     });
   }
 
-  return suggestions;
+  return suggestions.filter((ev) => ev.date >= tomorrowKey);
 }
 
 function normalizeCategories(categories) {
@@ -230,9 +243,24 @@ function computeMonthlyTotalPosts({ spanDays, postsPerWeek = 4, totalPosts = nul
 
 function clampDayOffset(dateStr, window) {
   if (!dateStr) return null;
-  const d = new Date(String(dateStr).trim().length === 10 ? `${dateStr.trim()}T09:30:00.000Z` : dateStr);
+  const trimmed = String(dateStr).trim();
+  const d = new Date(trimmed.length === 10 ? `${trimmed}T09:30:00.000Z` : trimmed);
   if (Number.isNaN(d.getTime())) return null;
-  const diff = Math.floor((d.getTime() - window.startDate.getTime()) / (24 * 60 * 60 * 1000));
+  const windowStartDay = new Date(
+    Date.UTC(
+      window.startDate.getUTCFullYear(),
+      window.startDate.getUTCMonth(),
+      window.startDate.getUTCDate(),
+      0,
+      0,
+      0,
+      0
+    )
+  );
+  if (d.getTime() < windowStartDay.getTime() || d.getTime() > window.endDate.getTime()) {
+    return null;
+  }
+  const diff = Math.floor((d.getTime() - windowStartDay.getTime()) / (24 * 60 * 60 * 1000));
   return Math.max(0, Math.min(diff, window.spanDays));
 }
 
@@ -342,17 +370,21 @@ function buildFallbackMonthlyPlan({
   };
 
   const suggestedName = String(name || "").trim() || `${window.monthLabel} Content Plan`;
-  const effectiveEvents = events.length > 0 ? events : getSeasonalEventsForMonth(window.monthKey, businessProfile);
+  const userSuppliedEvents = events.length > 0;
+  const effectiveEvents = userSuppliedEvents
+    ? events
+    : getSeasonalEventsForMonth(window.monthKey, businessProfile);
 
-  // Separate dated events so they land on their exact requested calendar day
+  // Separate dated events so they land on their exact requested calendar day;
+  // events outside the month window are ignored as dated pins (handled as undated if user-supplied without valid date)
   const datedEvents = effectiveEvents
     .map((ev) => ({ ...ev, dayOffset: clampDayOffset(ev.date, window) }))
     .filter((ev) => ev.dayOffset !== null);
-  const undatedEvents = effectiveEvents.filter((ev) => clampDayOffset(ev.date, window) === null);
+  const undatedEvents = effectiveEvents.filter((ev) => !ev.date);
 
   const slotCursor = { seasonal: 0, promotion: 0, offer: 0, testimonial: 0 };
   const posts = [];
-  const usedDayOffsets = new Set();
+  const dayPostCounts = new Map();
 
   // 1. Place dated seasonal/local events first if "seasonal" is enabled
   if (categories.includes("seasonal")) {
@@ -360,7 +392,9 @@ function buildFallbackMonthlyPlan({
       const ev = datedEvents[i];
       const channel = channels[i % channels.length];
       const spec = PLATFORM_SPECS[channel] || PLATFORM_SPECS.instagram;
-      const suggestedTime = DEFAULT_POST_TIMES[i % DEFAULT_POST_TIMES.length];
+      const countOnDay = dayPostCounts.get(ev.dayOffset) || 0;
+      const suggestedTime = MONTHLY_POST_TIMES[countOnDay % MONTHLY_POST_TIMES.length];
+      dayPostCounts.set(ev.dayOffset, countOnDay + 1);
       const scheduledAt = buildScheduledAt(window.startDate, window.endDate, ev.dayOffset, suggestedTime);
       const detail = ev.notes ? ` ${ev.notes}.` : "";
       const rawBody = `${ev.title} (${window.monthLabel}):${detail} Celebrate with ${ctx.offerShort}${ctx.locationSuffix} — stop by or message us to join in.`;
@@ -368,7 +402,6 @@ function buildFallbackMonthlyPlan({
       const body = formatChannelBody(channel, rawBody, cta, tone);
       const hashtags = extractKeywords(`${ev.title} ${offer} ${window.monthLabel}`, spec.maxHashtags);
 
-      usedDayOffsets.add(ev.dayOffset);
       posts.push({
         slotIndex: posts.length,
         dayOffset: ev.dayOffset,
@@ -396,23 +429,37 @@ function buildFallbackMonthlyPlan({
     ? [...nonSeasonalCategories, ...categories]
     : categories;
 
+  const freeDays = [];
+  for (let d = 0; d <= window.spanDays; d += 1) {
+    if (!dayPostCounts.has(d)) freeDays.push(d);
+  }
+  const seasonalPool = userSuppliedEvents
+    ? undatedEvents
+    : undatedEvents.length > 0
+    ? undatedEvents
+    : getSeasonalEventsForMonth(window.monthKey, businessProfile);
+
   for (let idx = 0; idx < remaining; idx += 1) {
     const category = rotationPool[idx % rotationPool.length];
     const channel = channels[(posts.length + idx) % channels.length];
     const spec = PLATFORM_SPECS[channel] || PLATFORM_SPECS.instagram;
-    let dayOffset =
-      remaining === 1 || window.spanDays === 0 ? 0 : Math.round((idx * window.spanDays) / Math.max(1, remaining - 1));
-    while (usedDayOffsets.has(dayOffset) && dayOffset < window.spanDays) {
-      dayOffset += 1;
-    }
-    usedDayOffsets.add(dayOffset);
 
-    const suggestedTime = DEFAULT_POST_TIMES[(posts.length + idx) % DEFAULT_POST_TIMES.length];
+    let dayOffset;
+    if (remaining <= freeDays.length && freeDays.length > 0) {
+      const freeIdx = Math.min(freeDays.length - 1, Math.floor((idx * freeDays.length) / remaining));
+      dayOffset = freeDays[freeIdx];
+    } else {
+      dayOffset =
+        window.spanDays === 0
+          ? 0
+          : Math.min(window.spanDays, Math.floor((idx * (window.spanDays + 1)) / Math.max(1, remaining)));
+    }
+
+    const countOnDay = dayPostCounts.get(dayOffset) || 0;
+    const suggestedTime = MONTHLY_POST_TIMES[countOnDay % MONTHLY_POST_TIMES.length];
+    dayPostCounts.set(dayOffset, countOnDay + 1);
     const scheduledAt = buildScheduledAt(window.startDate, window.endDate, dayOffset, suggestedTime);
-    const seasonalPool =
-      undatedEvents.length > 0
-        ? undatedEvents
-        : getSeasonalEventsForMonth(window.monthKey, businessProfile);
+
     const built = buildCategoryPostContent({
       category,
       slotCursor,
@@ -537,11 +584,17 @@ async function generateMonthlyPlan({
   ]
     .filter(Boolean)
     .join(" ");
+  const truncatedGoal = goalSummary.length > 2000 ? `${goalSummary.slice(0, 1997)}...` : goalSummary;
 
   const aiPayload = {
-    goal: goalSummary.slice(0, 2000),
+    goal: truncatedGoal,
     name: String(name || "").trim() || `${window.monthLabel} Content Plan`,
     channels: targetChannels,
+    categories: targetCategories,
+    events,
+    promotions,
+    offers,
+    testimonials,
     startDate: window.startDate.toISOString(),
     endDate: window.endDate.toISOString(),
     postsPerWeek: Number(postsPerWeek) || 4,
@@ -574,10 +627,11 @@ async function generateMonthlyPlan({
           const rawBody = String(item?.body || item?.content?.body || "").trim();
           if (!rawBody) continue;
 
+          const slot = normalizedPosts.length;
           const normCh = normalizeChannel(item.channel);
           const channel = normCh && targetChannels.includes(normCh)
             ? normCh
-            : targetChannels[idx % targetChannels.length];
+            : targetChannels[slot % targetChannels.length];
           const spec = PLATFORM_SPECS[channel] || PLATFORM_SPECS.instagram;
 
           let dayOffset = Number(item.dayOffset);
@@ -585,11 +639,11 @@ async function generateMonthlyPlan({
             dayOffset =
               targetTotalPosts === 1 || window.spanDays === 0
                 ? 0
-                : Math.round((idx * window.spanDays) / Math.max(1, targetTotalPosts - 1));
+                : Math.round((slot * window.spanDays) / Math.max(1, targetTotalPosts - 1));
           }
           dayOffset = Math.max(0, Math.min(Math.round(dayOffset), window.spanDays));
 
-          const suggestedTime = item.suggestedTime || DEFAULT_POST_TIMES[idx % DEFAULT_POST_TIMES.length];
+          const suggestedTime = item.suggestedTime || DEFAULT_POST_TIMES[slot % DEFAULT_POST_TIMES.length];
           let scheduledAt;
           if (item.scheduledAt && !Number.isNaN(new Date(item.scheduledAt).getTime())) {
             const d = new Date(item.scheduledAt);
@@ -600,7 +654,16 @@ async function generateMonthlyPlan({
             scheduledAt = buildScheduledAt(window.startDate, window.endDate, dayOffset, suggestedTime);
           }
 
-          const category = targetCategories[idx % targetCategories.length];
+          const rawCategory = String(item.category || "").trim().toLowerCase();
+          const pillarMatch = VALID_CATEGORY_IDS.find(
+            (id) => MONTHLY_CATEGORIES[id].pillar.toLowerCase() === String(item.pillar || "").trim().toLowerCase()
+          );
+          const category = targetCategories.includes(rawCategory)
+            ? rawCategory
+            : pillarMatch && targetCategories.includes(pillarMatch)
+            ? pillarMatch
+            : targetCategories[slot % targetCategories.length];
+
           const body = clampText(rawBody, spec.maxChars);
           const rawTags = Array.isArray(item.hashtags) ? item.hashtags : item.content?.hashtags;
           const hashtags = Array.isArray(rawTags) && rawTags.length > 0
@@ -614,7 +677,7 @@ async function generateMonthlyPlan({
           const pillar = String(item.pillar || MONTHLY_CATEGORIES[category].pillar).trim();
 
           normalizedPosts.push({
-            slotIndex: normalizedPosts.length,
+            slotIndex: slot,
             dayOffset,
             suggestedTime,
             scheduledAt: scheduledAt.toISOString(),
@@ -630,6 +693,24 @@ async function generateMonthlyPlan({
             provider: aiResult.provider || "ai",
             model: aiResult.model || "ai",
           });
+        }
+
+        // Top up if the AI service returned fewer posts than requested (e.g. 30-post AI cap on daily plans)
+        if (normalizedPosts.length > 0 && normalizedPosts.length < targetTotalPosts && aiResult.posts.length >= 30) {
+          const supplement = buildFallbackMonthlyPlan({
+            name,
+            window,
+            channels: targetChannels,
+            categories: targetCategories,
+            totalPosts: targetTotalPosts - normalizedPosts.length,
+            tone: effectiveTone,
+            businessProfile,
+            events,
+            promotions,
+            offers,
+            testimonials,
+          });
+          normalizedPosts.push(...supplement.posts);
         }
 
         if (normalizedPosts.length > 0) {
@@ -705,7 +786,7 @@ async function generateMonthlyPlan({
     planType: "monthly",
     month: window.monthKey,
     monthLabel: window.monthLabel,
-    goal: goalSummary,
+    goal: truncatedGoal,
     startDate: window.startDate.toISOString(),
     endDate: window.endDate.toISOString(),
     channels: targetChannels,

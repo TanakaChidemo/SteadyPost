@@ -569,6 +569,7 @@ export function CampaignPlanner() {
       body: "",
       channel: normalizeChannelId(defaultChannel),
       pillar: source.contentPillars?.[0] || "Campaign Update",
+      category: source.planType === "monthly" ? source.categories?.[0] || "seasonal" : undefined,
       scheduledAtInput: defaultSchedule,
       hashtagsInput: "",
     });
@@ -592,14 +593,17 @@ export function CampaignPlanner() {
         const nextPosts = [...prev.posts];
         if (editingPost.kind === "new-preview") {
           nextPosts.push({
+            slotIndex: nextPosts.length,
             title: editingPost.title.trim() || `${editingPost.pillar || "Monthly"} Post`,
             body: editingPost.body.trim(),
             channel: editingPost.channel,
             pillar: editingPost.pillar.trim() || "Campaign Update",
+            ...(editingPost.category ? { category: editingPost.category } : {}),
             scheduledAt: scheduledIso,
             hashtags,
             charCount: editingPost.body.trim().length,
             maxChars: CHANNEL_MAP[editingPost.channel]?.maxChars || 2200,
+            guardrails: { passed: true, score: 100, issues: [] },
           });
         } else {
           const existing = nextPosts[editingPost.index] || {};
@@ -620,7 +624,20 @@ export function CampaignPlanner() {
           const bt = b.scheduledAt ? new Date(b.scheduledAt).getTime() : Number.MAX_SAFE_INTEGER;
           return at - bt;
         });
-        return { ...prev, posts: nextPosts };
+        nextPosts.forEach((p, idx) => {
+          p.slotIndex = idx;
+        });
+        const categoryBreakdown =
+          prev.planType === "monthly"
+            ? nextPosts.reduce(
+                (acc, p) => {
+                  if (p.category && acc[p.category] !== undefined) acc[p.category] += 1;
+                  return acc;
+                },
+                { seasonal: 0, promotion: 0, offer: 0, testimonial: 0 }
+              )
+            : prev.categoryBreakdown;
+        return { ...prev, posts: nextPosts, ...(categoryBreakdown ? { categoryBreakdown } : {}) };
       });
       setEditingPost(null);
       return;
@@ -1790,7 +1807,9 @@ export function CampaignPlanner() {
           >
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-fg">
-                {editingPost.kind === "new" ? "Add a post to the campaign" : "Edit post"}
+                {editingPost.kind === "new" || editingPost.kind === "new-preview"
+                  ? "Add a post to the campaign"
+                  : "Edit post"}
               </h3>
               <button
                 type="button"

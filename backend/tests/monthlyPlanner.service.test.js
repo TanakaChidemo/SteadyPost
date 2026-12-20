@@ -8,19 +8,19 @@ describe("Monthly Content Planner Service (#16)", () => {
   });
 
   it("resolves a calendar month window and returns seasonal + local city suggestions", () => {
-    const window = monthlyPlannerService.resolveMonthWindow({ month: "2026-12" });
-    expect(window.monthKey).toBe("2026-12");
-    expect(window.monthLabel).toBe("December 2026");
-    expect(window.startDate.toISOString()).toBe("2026-12-01T09:00:00.000Z");
-    expect(window.endDate.toISOString()).toBe("2026-12-31T23:59:59.999Z");
+    const window = monthlyPlannerService.resolveMonthWindow({ month: "2027-01" });
+    expect(window.monthKey).toBe("2027-01");
+    expect(window.monthLabel).toBe("January 2027");
+    expect(window.startDate.toISOString()).toBe("2027-01-01T09:00:00.000Z");
+    expect(window.endDate.toISOString()).toBe("2027-01-31T23:59:59.999Z");
     expect(window.spanDays).toBe(30);
 
-    const suggestions = monthlyPlannerService.getSeasonalEventsForMonth("2026-12", {
+    const suggestions = monthlyPlannerService.getSeasonalEventsForMonth("2027-01", {
       location: { city: "Portland" },
     });
     expect(suggestions.length).toBeGreaterThanOrEqual(4);
     expect(suggestions.some((s) => s.title.includes("Portland"))).toBe(true);
-    expect(suggestions.every((s) => s.date.startsWith("2026-12-"))).toBe(true);
+    expect(suggestions.every((s) => s.date.startsWith("2027-01-"))).toBe(true);
   });
 
   it("generates a full month of seasonal, promotion, offer, and testimonial posts via fallback", async () => {
@@ -124,5 +124,97 @@ describe("Monthly Content Planner Service (#16)", () => {
     await expect(
       monthlyPlannerService.generateMonthlyPlan({ month: "2027-13" })
     ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("distributes 60 posts evenly across a 31-day month without piling up on the last day", async () => {
+    const plan = await monthlyPlannerService.generateMonthlyPlan({
+      month: "2027-01",
+      postsPerWeek: 14,
+      totalPosts: 60,
+      channels: ["instagram"],
+    });
+    expect(plan.posts).toHaveLength(60);
+    const countsByDay = {};
+    for (const p of plan.posts) {
+      const day = p.scheduledAt.slice(0, 10);
+      countsByDay[day] = (countsByDay[day] || 0) + 1;
+    }
+    const maxPerDay = Math.max(...Object.values(countsByDay));
+    expect(maxPerDay).toBeLessThanOrEqual(3);
+    expect(Object.keys(countsByDay).length).toBeGreaterThanOrEqual(28);
+  });
+
+  it("starts current month tomorrow and rejects months that have already ended", () => {
+    const now = new Date("2026-12-20T10:00:00.000Z");
+    const dec = monthlyPlannerService.resolveMonthWindow({ month: "2026-12", now });
+    expect(dec.startDate.toISOString()).toBe("2026-12-21T09:00:00.000Z");
+    expect(dec.endDate.toISOString()).toBe("2026-12-31T23:59:59.999Z");
+
+    expect(() =>
+      monthlyPlannerService.resolveMonthWindow({ month: "2026-11", now })
+    ).toThrow(/already ended/i);
+
+    const decEvents = monthlyPlannerService.getSeasonalEventsForMonth("2026-12", null, now);
+    expect(decEvents.every((e) => e.date >= "2026-12-21")).toBe(true);
+  });
+
+  it("truncates goal to <= 2000 chars even with many long testimonials", async () => {
+    const testimonials = Array.from({ length: 10 }, (_, i) => ({
+      quote: `Customer review ${i}: ` + "x".repeat(400),
+      author: `User ${i}`,
+    }));
+    const plan = await monthlyPlannerService.generateMonthlyPlan({
+      month: "2027-05",
+      testimonials,
+    });
+    expect(plan.goal.length).toBeLessThanOrEqual(2000);
+  });
+
+  it("ignores out-of-month event dates and does not repeat user-picked dated events", async () => {
+    const plan = await monthlyPlannerService.generateMonthlyPlan({
+      month: "2027-04",
+      postsPerWeek: 4,
+      events: [
+        { title: "First Day of Spring", date: "2027-03-20" }, // wrong month -> not pinned to Apr 1
+        { title: "April Local Market", date: "2027-04-12" },
+      ],
+    });
+    const springPosts = plan.posts.filter((p) => p.title === "First Day of Spring");
+    expect(springPosts).toHaveLength(0);
+    const marketPosts = plan.posts.filter((p) => p.title === "April Local Market");
+    expect(marketPosts).toHaveLength(1);
+    expect(marketPosts[0].scheduledAt.startsWith("2027-04-12")).toBe(true);
+  });
+
+  it("honors item.category on AI path and skips empty-body items without shifting rotation", async () => {
+    class SparseCategoryAdapter extends BaseLlmAdapter {
+      constructor() {
+        super("mock-sparse-ai");
+      }
+      async generateCampaignPlan() {
+        return {
+          name: "Sparse Plan",
+          provider: "mock-sparse-ai",
+          model: "mock-v1",
+          posts: [
+            { dayOffset: 0, channel: "instagram", body: "" }, // skipped
+            { dayOffset: 2, channel: "instagram", category: "testimonial", title: "Review", body: '"Great!"' },
+            { dayOffset: 4, channel: "facebook", title: "Promo", body: "Check out our new menu!" },
+          ],
+        };
+      }
+    }
+    llmAdapterRegistry.register("mock-sparse-ai", new SparseCategoryAdapter());
+
+    const plan = await monthlyPlannerService.generateMonthlyPlan({
+      month: "2027-06",
+      channels: ["instagram", "facebook"],
+      categories: ["seasonal", "promotion", "offer", "testimonial"],
+      llmProvider: "mock-sparse-ai",
+    });
+
+    expect(plan.posts).toHaveLength(2);
+    expect(plan.posts[0].category).toBe("testimonial");
+    expect(plan.posts[1].category).toBe("promotion"); // slot index 1, not idx 2!
   });
 });

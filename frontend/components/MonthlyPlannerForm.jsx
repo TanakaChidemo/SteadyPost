@@ -87,6 +87,21 @@ export function MonthlyPlannerForm({
   const [quoteInput, setQuoteInput] = useState("");
   const [authorInput, setAuthorInput] = useState("");
 
+  const monthBounds = useMemo(() => {
+    const [y, m] = String(month || "").split("-").map(Number);
+    if (!y || !m) return { min: undefined, max: undefined };
+    const lastDay = new Date(y, m, 0).getDate();
+    return {
+      min: `${y}-${String(m).padStart(2, "0")}-01`,
+      max: `${y}-${String(m).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`,
+    };
+  }, [month]);
+
+  useEffect(() => {
+    setEvents((prev) => prev.filter((ev) => !ev.date || String(ev.date).startsWith(`${month}-`)));
+    setEventDate((prev) => (prev && !prev.startsWith(`${month}-`) ? "" : prev));
+  }, [month]);
+
   useEffect(() => {
     let active = true;
     api.campaigns
@@ -367,6 +382,8 @@ export function MonthlyPlannerForm({
               <input
                 type="date"
                 value={eventDate}
+                min={monthBounds.min}
+                max={monthBounds.max}
                 onChange={(e) => setEventDate(e.target.value)}
                 className="px-2 py-1.5 rounded bg-surface border border-line text-xs text-fg"
               />
