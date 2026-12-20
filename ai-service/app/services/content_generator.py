@@ -659,6 +659,7 @@ def generate_campaign_plan(
     business_profile: dict | None = None,
     name: str | None = None,
     notes: str | None = None,
+    slots: list | None = None,
     model_provider: str | None = None,
     selection_mode: str | None = None,
     fallback_providers: list[str] | None = None,
@@ -678,8 +679,10 @@ def generate_campaign_plan(
     if not clean_channels:
         clean_channels = ["instagram", "facebook"]
 
+    has_slots = isinstance(slots, list) and len(slots) > 0
+    max_cap = 60 if has_slots else 30
     try:
-        num_posts = max(1, min(int(total_posts), 30))
+        num_posts = max(1, min(int(total_posts), max_cap))
     except Exception:
         num_posts = 5
 
@@ -744,6 +747,28 @@ def generate_campaign_plan(
         + LANGUAGE_RULE
         + " This applies to every text value in the JSON."
     )
+    slot_block = ""
+    if has_slots:
+        slot_lines = []
+        for s in slots[:num_posts]:
+            if not isinstance(s, dict):
+                continue
+            s_idx = s.get("slotIndex", len(slot_lines))
+            s_cat = s.get("category", "")
+            s_ch = s.get("channel", "instagram")
+            s_date = str(s.get("scheduledAt") or "")[:10]
+            s_title = str(s.get("title") or "")[:80]
+            s_brief = str(s.get("brief") or "")[:200]
+            slot_lines.append(
+                f"- Slot {s_idx}: category={s_cat}, channel={s_ch}, date={s_date}, title=\"{s_title}\", brief=\"{s_brief}\""
+            )
+        if slot_lines:
+            slot_block = (
+                "\n\nPre-assigned content slots (write ONE post for each slot, matching its category, channel, and brief; "
+                "include slotIndex and category on each post):\n"
+                + "\n".join(slot_lines)
+            )
+
     user_prompt = (
         f"Campaign goal: {clean_goal}\n"
         f"Desired campaign name: {name or '(suggest a clear name)'}\n"
@@ -753,7 +778,8 @@ def generate_campaign_plan(
         "(spread posts across the window)\n"
         f"Tone: {tone}"
         f"{profile_block}"
-        f"{notes_block}\n\n"
+        f"{notes_block}"
+        f"{slot_block}\n\n"
         f"Channel guidelines:\n{channel_rules}"
     )
 
@@ -807,23 +833,40 @@ def generate_campaign_plan(
             else:
                 hashtags = re.findall(r"#\w+", body)
 
-            default_pillar = CAMPAIGN_ARC_PHASES[idx % len(CAMPAIGN_ARC_PHASES)][0]
+            slot_ref = None
+            if has_slots:
+                req_slot = item.get("slotIndex")
+                if isinstance(req_slot, int) and 0 <= req_slot < len(slots) and isinstance(slots[req_slot], dict):
+                    slot_ref = slots[req_slot]
+                elif idx < len(slots) and isinstance(slots[idx], dict):
+                    slot_ref = slots[idx]
+
+            default_pillar = (
+                str(slot_ref.get("pillar") or "")
+                if slot_ref
+                else CAMPAIGN_ARC_PHASES[idx % len(CAMPAIGN_ARC_PHASES)][0]
+            )
             pillar = str(item.get("pillar") or default_pillar).strip()[:80]
-            title = str(item.get("title") or f"{pillar} ({ch.upper()})").strip()[:160]
+            title = str(item.get("title") or (slot_ref.get("title") if slot_ref else "") or f"{pillar} ({ch.upper()})").strip()[:160]
             cta = str(item.get("callToAction") or "").strip()[:160]
 
-            normalized_posts.append(
-                {
-                    "dayOffset": day_offset,
-                    "suggestedTime": suggested_time,
-                    "channel": ch,
-                    "pillar": pillar,
-                    "title": title,
-                    "body": body,
-                    "hashtags": hashtags,
-                    "callToAction": cta,
-                }
-            )
+            post_entry = {
+                "dayOffset": slot_ref.get("dayOffset", day_offset) if slot_ref else day_offset,
+                "suggestedTime": slot_ref.get("suggestedTime", suggested_time) if slot_ref else suggested_time,
+                "channel": ch,
+                "pillar": pillar,
+                "title": title,
+                "body": body,
+                "hashtags": hashtags,
+                "callToAction": cta,
+            }
+            if slot_ref is not None:
+                post_entry["slotIndex"] = slot_ref.get("slotIndex", idx)
+                post_entry["category"] = item.get("category") or slot_ref.get("category")
+            elif item.get("category"):
+                post_entry["category"] = item.get("category")
+
+            normalized_posts.append(post_entry)
 
         if not normalized_posts:
             return None

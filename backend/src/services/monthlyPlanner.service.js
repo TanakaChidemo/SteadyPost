@@ -3,7 +3,6 @@ const { llmModelRouter } = require("./llm/modelRouter");
 const { PLATFORM_SPECS, clampText, extractKeywords } = require("./contentAdaptation.service");
 const guardrailsService = require("./guardrails/guardrailsService");
 const {
-  DEFAULT_POST_TIMES,
   normalizeChannel,
   normalizeChannels,
   resolveDateWindow,
@@ -347,8 +346,7 @@ function buildCategoryPostContent({
   };
 }
 
-function buildFallbackMonthlyPlan({
-  name,
+function buildMonthlySlots({
   window,
   channels,
   categories,
@@ -369,21 +367,20 @@ function buildFallbackMonthlyPlan({
     locationSuffix: city ? ` in ${city}` : "",
   };
 
-  const suggestedName = String(name || "").trim() || `${window.monthLabel} Content Plan`;
   const userSuppliedEvents = events.length > 0;
   const effectiveEvents = userSuppliedEvents
     ? events
     : getSeasonalEventsForMonth(window.monthKey, businessProfile);
 
   // Separate dated events so they land on their exact requested calendar day;
-  // events outside the month window are ignored as dated pins (handled as undated if user-supplied without valid date)
+  // events outside the month window are ignored as dated pins
   const datedEvents = effectiveEvents
     .map((ev) => ({ ...ev, dayOffset: clampDayOffset(ev.date, window) }))
     .filter((ev) => ev.dayOffset !== null);
   const undatedEvents = effectiveEvents.filter((ev) => !ev.date);
 
   const slotCursor = { seasonal: 0, promotion: 0, offer: 0, testimonial: 0 };
-  const posts = [];
+  const slots = [];
   const dayPostCounts = new Map();
 
   // 1. Place dated seasonal/local events first if "seasonal" is enabled
@@ -402,8 +399,8 @@ function buildFallbackMonthlyPlan({
       const body = formatChannelBody(channel, rawBody, cta, tone);
       const hashtags = extractKeywords(`${ev.title} ${offer} ${window.monthLabel}`, spec.maxHashtags);
 
-      posts.push({
-        slotIndex: posts.length,
+      slots.push({
+        slotIndex: slots.length,
         dayOffset: ev.dayOffset,
         suggestedTime,
         scheduledAt: scheduledAt.toISOString(),
@@ -411,6 +408,7 @@ function buildFallbackMonthlyPlan({
         category: "seasonal",
         pillar: MONTHLY_CATEGORIES.seasonal.pillar,
         title: ev.title,
+        brief: `Seasonal/local event post for "${ev.title}" on ${scheduledAt.toISOString().slice(0, 10)}${detail}`,
         body,
         hashtags,
         callToAction: cta,
@@ -423,9 +421,9 @@ function buildFallbackMonthlyPlan({
   }
 
   // 2. Fill remaining slots evenly across the month, rotating categories & channels
-  const remaining = Math.max(0, totalPosts - posts.length);
+  const remaining = Math.max(0, totalPosts - slots.length);
   const nonSeasonalCategories = categories.filter((c) => c !== "seasonal");
-  const rotationPool = nonSeasonalCategories.length > 0 && posts.length > 0
+  const rotationPool = nonSeasonalCategories.length > 0 && slots.length > 0
     ? [...nonSeasonalCategories, ...categories]
     : categories;
 
@@ -441,7 +439,7 @@ function buildFallbackMonthlyPlan({
 
   for (let idx = 0; idx < remaining; idx += 1) {
     const category = rotationPool[idx % rotationPool.length];
-    const channel = channels[(posts.length + idx) % channels.length];
+    const channel = channels[(slots.length + idx) % channels.length];
     const spec = PLATFORM_SPECS[channel] || PLATFORM_SPECS.instagram;
 
     let dayOffset;
@@ -473,8 +471,8 @@ function buildFallbackMonthlyPlan({
     const body = formatChannelBody(channel, built.rawBody, built.cta, tone);
     const hashtags = extractKeywords(`${built.title} ${offer} ${MONTHLY_CATEGORIES[category].label}`, spec.maxHashtags);
 
-    posts.push({
-      slotIndex: posts.length,
+    slots.push({
+      slotIndex: slots.length,
       dayOffset,
       suggestedTime,
       scheduledAt: scheduledAt.toISOString(),
@@ -482,6 +480,7 @@ function buildFallbackMonthlyPlan({
       category,
       pillar: MONTHLY_CATEGORIES[category].pillar,
       title: built.title,
+      brief: `${MONTHLY_CATEGORIES[category].label} post: ${built.title}. ${built.rawBody}`,
       body,
       hashtags,
       callToAction: built.cta,
@@ -492,10 +491,44 @@ function buildFallbackMonthlyPlan({
     });
   }
 
-  posts.sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
-  posts.forEach((p, idx) => {
+  slots.sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
+  slots.forEach((p, idx) => {
     p.slotIndex = idx;
   });
+
+  return slots;
+}
+
+function buildFallbackMonthlyPlan({
+  name,
+  window,
+  channels,
+  categories,
+  totalPosts,
+  tone,
+  businessProfile,
+  events = [],
+  promotions = [],
+  offers = [],
+  testimonials = [],
+  prebuiltSlots = null,
+}) {
+  const suggestedName = String(name || "").trim() || `${window.monthLabel} Content Plan`;
+  const posts = (
+    prebuiltSlots ||
+    buildMonthlySlots({
+      window,
+      channels,
+      categories,
+      totalPosts,
+      tone,
+      businessProfile,
+      events,
+      promotions,
+      offers,
+      testimonials,
+    })
+  ).map(({ brief: _brief, ...rest }) => rest);
 
   const pillars = categories.map((c) => MONTHLY_CATEGORIES[c].pillar);
   const strategySummary = `${posts.length}-post monthly content plan for ${window.monthLabel} across ${channels.join(", ")}, balancing ${pillars.join(", ").toLowerCase()}.`;
@@ -586,11 +619,37 @@ async function generateMonthlyPlan({
     .join(" ");
   const truncatedGoal = goalSummary.length > 2000 ? `${goalSummary.slice(0, 1997)}...` : goalSummary;
 
+  // Build deterministic slots first so dates, dated events, channels, and categories
+  // remain in the planner's control on both the AI and fallback paths.
+  const plannedSlots = buildMonthlySlots({
+    window,
+    channels: targetChannels,
+    categories: targetCategories,
+    totalPosts: targetTotalPosts,
+    tone: effectiveTone,
+    businessProfile,
+    events,
+    promotions,
+    offers,
+    testimonials,
+  });
+
   const aiPayload = {
     goal: truncatedGoal,
     name: String(name || "").trim() || `${window.monthLabel} Content Plan`,
     channels: targetChannels,
     categories: targetCategories,
+    slots: plannedSlots.map((s) => ({
+      slotIndex: s.slotIndex,
+      category: s.category,
+      pillar: s.pillar,
+      channel: s.channel,
+      dayOffset: s.dayOffset,
+      suggestedTime: s.suggestedTime,
+      scheduledAt: s.scheduledAt,
+      title: s.title,
+      brief: s.brief,
+    })),
     events,
     promotions,
     offers,
@@ -621,39 +680,43 @@ async function generateMonthlyPlan({
     if (typeof adapter.generateCampaignPlan === "function") {
       const aiResult = await adapter.generateCampaignPlan(aiPayload);
       if (aiResult && Array.isArray(aiResult.posts) && aiResult.posts.length > 0) {
+        const claimedSlots = new Set();
         const normalizedPosts = [];
-        for (let idx = 0; idx < Math.min(aiResult.posts.length, MAX_MONTHLY_POSTS); idx += 1) {
+        let nextUnclaimedIdx = 0;
+
+        for (let idx = 0; idx < Math.min(aiResult.posts.length, plannedSlots.length); idx += 1) {
           const item = aiResult.posts[idx];
           const rawBody = String(item?.body || item?.content?.body || "").trim();
           if (!rawBody) continue;
 
-          const slot = normalizedPosts.length;
+          // Match to explicit slotIndex if valid & unclaimed, else next unclaimed slot
+          let slot = null;
+          const requestedIdx = Number(item.slotIndex);
+          if (
+            Number.isInteger(requestedIdx) &&
+            requestedIdx >= 0 &&
+            requestedIdx < plannedSlots.length &&
+            !claimedSlots.has(requestedIdx)
+          ) {
+            slot = plannedSlots[requestedIdx];
+            claimedSlots.add(requestedIdx);
+          } else {
+            while (nextUnclaimedIdx < plannedSlots.length && claimedSlots.has(nextUnclaimedIdx)) {
+              nextUnclaimedIdx += 1;
+            }
+            if (nextUnclaimedIdx < plannedSlots.length) {
+              slot = plannedSlots[nextUnclaimedIdx];
+              claimedSlots.add(nextUnclaimedIdx);
+              nextUnclaimedIdx += 1;
+            }
+          }
+          if (!slot) break;
+
           const normCh = normalizeChannel(item.channel);
-          const channel = normCh && targetChannels.includes(normCh)
-            ? normCh
-            : targetChannels[slot % targetChannels.length];
+          const channel = normCh && targetChannels.includes(normCh) ? normCh : slot.channel;
           const spec = PLATFORM_SPECS[channel] || PLATFORM_SPECS.instagram;
 
-          let dayOffset = Number(item.dayOffset);
-          if (!Number.isFinite(dayOffset)) {
-            dayOffset =
-              targetTotalPosts === 1 || window.spanDays === 0
-                ? 0
-                : Math.round((slot * window.spanDays) / Math.max(1, targetTotalPosts - 1));
-          }
-          dayOffset = Math.max(0, Math.min(Math.round(dayOffset), window.spanDays));
-
-          const suggestedTime = item.suggestedTime || DEFAULT_POST_TIMES[slot % DEFAULT_POST_TIMES.length];
-          let scheduledAt;
-          if (item.scheduledAt && !Number.isNaN(new Date(item.scheduledAt).getTime())) {
-            const d = new Date(item.scheduledAt);
-            if (d.getTime() < window.startDate.getTime()) scheduledAt = new Date(window.startDate.getTime());
-            else if (d.getTime() > window.endDate.getTime()) scheduledAt = new Date(window.endDate.getTime());
-            else scheduledAt = d;
-          } else {
-            scheduledAt = buildScheduledAt(window.startDate, window.endDate, dayOffset, suggestedTime);
-          }
-
+          // Honor explicit item.category if valid in targetCategories; otherwise keep the slot's category
           const rawCategory = String(item.category || "").trim().toLowerCase();
           const pillarMatch = VALID_CATEGORY_IDS.find(
             (id) => MONTHLY_CATEGORIES[id].pillar.toLowerCase() === String(item.pillar || "").trim().toLowerCase()
@@ -662,7 +725,7 @@ async function generateMonthlyPlan({
             ? rawCategory
             : pillarMatch && targetCategories.includes(pillarMatch)
             ? pillarMatch
-            : targetCategories[slot % targetCategories.length];
+            : slot.category;
 
           const body = clampText(rawBody, spec.maxChars);
           const rawTags = Array.isArray(item.hashtags) ? item.hashtags : item.content?.hashtags;
@@ -674,20 +737,20 @@ async function generateMonthlyPlan({
                 .slice(0, spec.maxHashtags)
             : extractKeywords(body, spec.maxHashtags);
 
-          const pillar = String(item.pillar || MONTHLY_CATEGORIES[category].pillar).trim();
+          const pillar = MONTHLY_CATEGORIES[category].pillar;
 
           normalizedPosts.push({
-            slotIndex: slot,
-            dayOffset,
-            suggestedTime,
-            scheduledAt: scheduledAt.toISOString(),
+            slotIndex: slot.slotIndex,
+            dayOffset: slot.dayOffset,
+            suggestedTime: slot.suggestedTime,
+            scheduledAt: slot.scheduledAt,
             channel,
             category,
             pillar,
-            title: String(item.title || item.content?.title || `${pillar} (${channel.toUpperCase()})`).trim(),
+            title: String(item.title || item.content?.title || slot.title).trim(),
             body,
             hashtags,
-            callToAction: String(item.callToAction || "").trim(),
+            callToAction: String(item.callToAction || slot.callToAction || "").trim(),
             charCount: body.length,
             maxChars: spec.maxChars,
             provider: aiResult.provider || "ai",
@@ -695,22 +758,15 @@ async function generateMonthlyPlan({
           });
         }
 
-        // Top up if the AI service returned fewer posts than requested (e.g. 30-post AI cap on daily plans)
-        if (normalizedPosts.length > 0 && normalizedPosts.length < targetTotalPosts && aiResult.posts.length >= 30) {
-          const supplement = buildFallbackMonthlyPlan({
-            name,
-            window,
-            channels: targetChannels,
-            categories: targetCategories,
-            totalPosts: targetTotalPosts - normalizedPosts.length,
-            tone: effectiveTone,
-            businessProfile,
-            events,
-            promotions,
-            offers,
-            testimonials,
-          });
-          normalizedPosts.push(...supplement.posts);
+        // Fill any remaining unclaimed slots (e.g. if AI returned fewer posts than requested or hit a cap)
+        if (normalizedPosts.length > 0 && normalizedPosts.length < plannedSlots.length && aiResult.posts.length >= 30) {
+          for (const slot of plannedSlots) {
+            if (!claimedSlots.has(slot.slotIndex)) {
+              const copy = { ...slot };
+              delete copy.brief;
+              normalizedPosts.push(copy);
+            }
+          }
         }
 
         if (normalizedPosts.length > 0) {
@@ -755,6 +811,7 @@ async function generateMonthlyPlan({
         promotions,
         offers,
         testimonials,
+        prebuiltSlots: plannedSlots,
       }),
       label: "Template Fallback",
       requestedProvider: routing.requestedProvider,

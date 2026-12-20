@@ -209,9 +209,12 @@ def campaign_plan():
     else:
         channels = ["instagram", "facebook"]
 
+    raw_slots = payload.get("slots")
+    max_posts_cap = 60 if isinstance(raw_slots, list) and len(raw_slots) > 0 else 30
+
     total_posts = payload.get("totalPosts", payload.get("postsPerWeek", 5))
     try:
-        total_posts = max(1, min(int(total_posts), 30))
+        total_posts = max(1, min(int(total_posts), max_posts_cap))
     except Exception:
         return jsonify(error="`totalPosts` must be a valid integer"), 400
 
@@ -230,6 +233,7 @@ def campaign_plan():
         business_profile=payload.get("businessProfile"),
         name=payload.get("name"),
         notes=payload.get("notes"),
+        slots=raw_slots if isinstance(raw_slots, list) else None,
         model_provider=model_provider,
         selection_mode=selection_mode,
         fallback_providers=fallback_providers,

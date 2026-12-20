@@ -187,11 +187,13 @@ describe("Monthly Content Planner Service (#16)", () => {
   });
 
   it("honors item.category on AI path and skips empty-body items without shifting rotation", async () => {
+    let capturedSlots = [];
     class SparseCategoryAdapter extends BaseLlmAdapter {
       constructor() {
         super("mock-sparse-ai");
       }
-      async generateCampaignPlan() {
+      async generateCampaignPlan(params) {
+        capturedSlots = params.slots || [];
         return {
           name: "Sparse Plan",
           provider: "mock-sparse-ai",
@@ -215,6 +217,59 @@ describe("Monthly Content Planner Service (#16)", () => {
 
     expect(plan.posts).toHaveLength(2);
     expect(plan.posts[0].category).toBe("testimonial");
-    expect(plan.posts[1].category).toBe("promotion"); // slot index 1, not idx 2!
+    expect(plan.posts[1].category).toBe(capturedSlots[1].category);
+  });
+
+  it("derives category and dated-event schedule from pre-built slots when AI omits category", async () => {
+    let capturedSlots = null;
+    class SlotFollowingAdapter extends BaseLlmAdapter {
+      constructor() {
+        super("mock-slot-ai");
+      }
+      async generateCampaignPlan(params) {
+        capturedSlots = params.slots;
+        return {
+          name: "Slot-Driven AI Plan",
+          provider: "mock-slot-ai",
+          model: "mock-v1",
+          posts: params.slots.map((s) => ({
+            // Intentionally omit category and return generic F02 pillar
+            slotIndex: s.slotIndex,
+            channel: s.channel,
+            pillar: "Announcement & Hook",
+            title: s.title,
+            body: `Copy for [${s.category}]: ${s.title}`,
+          })),
+        };
+      }
+    }
+    llmAdapterRegistry.register("mock-slot-ai", new SlotFollowingAdapter());
+
+    const plan = await monthlyPlannerService.generateMonthlyPlan({
+      month: "2027-07",
+      postsPerWeek: 1,
+      channels: ["instagram", "facebook"],
+      events: [{ title: "Summer Street Fair", date: "2027-07-18" }],
+      promotions: [{ title: "Iced Matcha Flight" }],
+      offers: [{ title: "Buy 1 Get 1 Cold Brew" }],
+      testimonials: [{ quote: "Best iced latte in town!", author: "Sam" }],
+      llmProvider: "mock-slot-ai",
+    });
+
+    expect(Array.isArray(capturedSlots)).toBe(true);
+    expect(capturedSlots.length).toBeGreaterThanOrEqual(4);
+    expect(plan.posts).toHaveLength(capturedSlots.length);
+
+    // Every post's category and pillar came from its slot and matches its content
+    for (let i = 0; i < plan.posts.length; i += 1) {
+      expect(plan.posts[i].category).toBe(capturedSlots[i].category);
+      expect(plan.posts[i].body).toContain(`[${plan.posts[i].category}]`);
+    }
+
+    // Dated event lands on its exact requested date on the AI path
+    const fairPost = plan.posts.find((p) => p.title === "Summer Street Fair");
+    expect(fairPost).toBeDefined();
+    expect(fairPost.category).toBe("seasonal");
+    expect(fairPost.scheduledAt.startsWith("2027-07-18")).toBe(true);
   });
 });
