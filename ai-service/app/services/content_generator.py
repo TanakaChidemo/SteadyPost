@@ -760,11 +760,13 @@ def generate_campaign_plan(
             s_title = str(s.get("title") or "")[:80]
             s_brief = str(s.get("brief") or "")[:200]
             slot_lines.append(
-                f"- Slot {s_idx}: category={s_cat}, channel={s_ch}, date={s_date}, title=\"{s_title}\", brief=\"{s_brief}\""
+                f"- Slot {s_idx}: category={s_cat}, channel={s_ch}, "
+                f'date={s_date}, title="{s_title}", brief="{s_brief}"'
             )
         if slot_lines:
             slot_block = (
-                "\n\nPre-assigned content slots (write ONE post for each slot, matching its category, channel, and brief; "
+                "\n\nPre-assigned content slots (write ONE post for each slot, "
+                "matching its category, channel, and brief; "
                 "include slotIndex and category on each post):\n"
                 + "\n".join(slot_lines)
             )
@@ -836,7 +838,11 @@ def generate_campaign_plan(
             slot_ref = None
             if has_slots:
                 req_slot = item.get("slotIndex")
-                if isinstance(req_slot, int) and 0 <= req_slot < len(slots) and isinstance(slots[req_slot], dict):
+                if (
+                    isinstance(req_slot, int)
+                    and 0 <= req_slot < len(slots)
+                    and isinstance(slots[req_slot], dict)
+                ):
                     slot_ref = slots[req_slot]
                 elif idx < len(slots) and isinstance(slots[idx], dict):
                     slot_ref = slots[idx]
@@ -847,12 +853,17 @@ def generate_campaign_plan(
                 else CAMPAIGN_ARC_PHASES[idx % len(CAMPAIGN_ARC_PHASES)][0]
             )
             pillar = str(item.get("pillar") or default_pillar).strip()[:80]
-            title = str(item.get("title") or (slot_ref.get("title") if slot_ref else "") or f"{pillar} ({ch.upper()})").strip()[:160]
+            slot_title = slot_ref.get("title") if slot_ref else ""
+            title = str(
+                item.get("title") or slot_title or f"{pillar} ({ch.upper()})"
+            ).strip()[:160]
             cta = str(item.get("callToAction") or "").strip()[:160]
 
             post_entry = {
                 "dayOffset": slot_ref.get("dayOffset", day_offset) if slot_ref else day_offset,
-                "suggestedTime": slot_ref.get("suggestedTime", suggested_time) if slot_ref else suggested_time,
+                "suggestedTime": (
+                    slot_ref.get("suggestedTime", suggested_time) if slot_ref else suggested_time
+                ),
                 "channel": ch,
                 "pillar": pillar,
                 "title": title,
