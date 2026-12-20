@@ -28,6 +28,8 @@ import { PublishedPostPanel } from "./PublishedPostPanel";
 import { PipelinePostPreview } from "./PipelinePostPreview";
 import { GeneratedImagesCheck, GuardrailsAuditCard } from "./GuardrailsAuditCard";
 import { AiImagePanel } from "./AiImagePanel";
+import { EngagementPredictionCard } from "./EngagementPredictionCard";
+import { browserTimezone, compactMediaUrlsForPrediction, formatSlotShort } from "../lib/engagementPrediction";
 import { CampaignPicker } from "./CampaignPicker";
 import { ScheduleButton } from "./ScheduleButton";
 import { PostListRow, RowBadge, SeeMore } from "./PostListRow";
@@ -181,6 +183,9 @@ export function ContentStudio() {
   const [publishStage, setPublishStage] = useState("");
   const [guardrailAudit, setGuardrailAudit] = useState(null);
   const [checkingGuardrails, setCheckingGuardrails] = useState(false);
+  const [predictionResult, setPredictionResult] = useState(null);
+  const [predictingEngagement, setPredictingEngagement] = useState(false);
+  const [appliedSlotIso, setAppliedSlotIso] = useState(null);
 
   // Scheduling & GBP Local Posts (#13) state
   const [scheduledAtInput, setScheduledAtInput] = useState("");
@@ -270,6 +275,47 @@ export function ContentStudio() {
     } finally {
       setCheckingGuardrails(false);
     }
+  }
+
+  async function handlePredictEngagement() {
+    if (!hasContent) {
+      return addToast("info", "Add post copy or media first to forecast engagement");
+    }
+    setPredictingEngagement(true);
+    try {
+      const scheduledIso = draftScheduleIso();
+      const targetChannel = accountFor(selectedAccountIds[0])?.platform || previewPlatform;
+      const res = await api.predictions.score({
+        postId: activeDraft?.id || null,
+        channel: targetChannel,
+        body,
+        mediaUrls: compactMediaUrlsForPrediction(mediaUrls),
+        scheduledAt: scheduledIso,
+        timezone: browserTimezone(),
+        gbpOptions: hasGbpSelected ? gbpOptionsPayload : null,
+        persist: false,
+      });
+      setPredictionResult(res);
+      setAppliedSlotIso(null);
+      addToast(
+        "success",
+        `Engagement forecast: ${res.normalizedScore}/100 (${res.modelVersion})`
+      );
+    } catch (err) {
+      addToast("error", err.response?.data?.error || err.message || "Failed to predict engagement");
+    } finally {
+      setPredictingEngagement(false);
+    }
+  }
+
+  function handleApplyRecommendedSlot(slot) {
+    if (!slot?.nextOccurrenceIso) return;
+    setScheduledAtInput(toDateTimeLocal(slot.nextOccurrenceIso));
+    setAppliedSlotIso(slot.nextOccurrenceIso);
+    addToast(
+      "success",
+      `Schedule time set to ${formatSlotShort(slot)} — click "${sendsForApproval ? "Submit for later" : "Publish later"}" to schedule it.`
+    );
   }
 
   // Draft metadata stores platform types (instagram, facebook, twitter, linkedin, gbp) —
@@ -404,6 +450,8 @@ export function ContentStudio() {
       setPendingDraftId(null);
       // Generated images belong to the business they were made for.
       setShowImagePanel(false);
+      setPredictionResult(null);
+      setAppliedSlotIso(null);
     }
     if (nextWsId) {
       prevWorkspaceIdRef.current = nextWsId;
@@ -458,6 +506,8 @@ export function ContentStudio() {
       setMediaUrls(activeDraft.content?.mediaUrls || []);
       setPreviewMediaIndex(0);
       setGuardrailAudit(activeDraft.aiMetadata?.guardrails || null);
+      setPredictionResult(null);
+      setAppliedSlotIso(null);
       restoreSchedule(activeDraft.scheduledAt);
       restoreGbpOptions(activeDraft.aiMetadata?.gbpOptions);
       const firstAccount = socialAccounts.find((a) => a.id === accountIds[0]);
@@ -956,6 +1006,7 @@ export function ContentStudio() {
       const res = await api.content.uploadMedia(formData);
       setMediaUrls((prev) => [...prev, ...(res.mediaUrls || [])]);
       setGuardrailAudit(null);
+      setPredictionResult(null);
     } catch (err) {
       addToast("error", err.response?.data?.error || "Upload failed");
     } finally {
@@ -967,6 +1018,7 @@ export function ContentStudio() {
     setMediaUrls((prev) => prev.filter((_, i) => i !== index));
     // The guardrail report covered the old set of images.
     setGuardrailAudit(null);
+    setPredictionResult(null);
     setPreviewMediaIndex(0);
   }
 
@@ -1221,6 +1273,18 @@ export function ContentStudio() {
                   <span aria-hidden="true">🛡️</span>
                   <span>{checkingGuardrails ? "Checking…" : "Guardrails"}</span>
                 </button>
+                {canUseAi && (
+                  <button
+                    type="button"
+                    onClick={handlePredictEngagement}
+                    disabled={predictingEngagement || !hasContent}
+                    title="Score likely engagement and get format & timing recommendations (F06)"
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-md bg-surface-2 hover:bg-line border border-line text-xs font-semibold text-fg disabled:opacity-50 disabled:cursor-not-allowed transition whitespace-nowrap"
+                  >
+                    <span aria-hidden="true">📈</span>
+                    <span>{predictingEngagement ? "Scoring…" : "Predict"}</span>
+                  </button>
+                )}
 
                 {/* Phones: helpers on one row, saving and sending on the next. */}
                 <div className="basis-full h-0 sm:basis-auto sm:h-auto sm:flex-1" />
@@ -1291,6 +1355,19 @@ export function ContentStudio() {
               </div>
               {!hasContent && (canPublish || sendsForApproval) && (
                 <p className="pt-1.5 text-[11px] text-subtle text-right">Add some text or a photo or video to save or publish.</p>
+              )}
+
+              {/* Engagement Prediction Card (F06) */}
+              {(predictingEngagement || predictionResult) && (
+                <div className="pt-3">
+                  <EngagementPredictionCard
+                    prediction={predictionResult}
+                    loading={predictingEngagement}
+                    onRepredict={handlePredictEngagement}
+                    onApplyTimeSlot={handleApplyRecommendedSlot}
+                    appliedSlotIso={appliedSlotIso}
+                  />
+                </div>
               )}
 
               {/* Guardrails Check Trigger & Audit Panel */}
@@ -1439,6 +1516,7 @@ export function ContentStudio() {
                   onAttach={(url) => {
                     setMediaUrls((prev) => (prev.length < MAX_MEDIA && !prev.includes(url) ? [...prev, url] : prev));
                     setGuardrailAudit(null);
+                    setPredictionResult(null);
                   }}
                   onClose={() => setShowImagePanel(false)}
                   addToast={addToast}

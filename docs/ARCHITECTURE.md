@@ -196,6 +196,17 @@ All AI/LLM calls across controllers and services sit behind `BaseLlmAdapter`
   default provider (`ai-service`). Controllers, `contentAdaptation.service.js`, and F09 guardrail
   evaluators resolve `getLlmAdapter(...)`, allowing providers to be swapped or mocked cleanly in tests.
 
+### Engagement prediction engine (#19, F06)
+Pre-publish engagement scoring and format/timing recommendation preserve the stateless AI microservice boundary:
+- **Python prediction engine (`ai-service/app/services/`)**:
+  - `feature_extractor.py`: builds a deterministic, versioned JSON `featureSnapshot` (`f06-features-v1`) covering copy fit, CTA/question hooks, hashtags, inferred format (social & GBP topic types), and local-timezone timing features.
+  - `engagement_predictor.py`: uses a cold-start domain prior (`f06-prior-v1`) when fewer than 8 historical posts exist and blends into a time-weighted L2-regularized linear model (`f06-ridge-v1`) once workspace history grows, plus counterfactual format comparison and explainable score drivers.
+  - `time_slot_recommender.py`: applies Empirical Bayes shrinkage over channel priors and strictly past workspace posts to rank upcoming posting slots.
+  - `evaluation.py`: implements strict chronological (leakage-free) train/test split evaluation (MAE, RMSE, Spearman $\rho$, Kendall $\tau$ vs. account-average baseline) and a separate timing benchmark against a fixed weekly slot.
+- **Node.js adapter & persistence (`backend/src/services/prediction/`)**:
+  - `BasePredictionAdapter` / `AiServicePredictionAdapter` registered in `predictionAdapterRegistry.js`, with a deterministic `localFallbackPredictor.js` (`f06-local-fallback-v1`) if the Python service is unreachable.
+  - Every scored post persists a `PredictionRecord` with `modelVersion` and `featureSnapshot`, and `metricsRecorder.js` automatically reconciles `actualScore` and `evaluationDelta` whenever `PostMetrics` are captured.
+
 ## AI microservice boundary
 
 The AI service is deliberately isolated from the core backend:

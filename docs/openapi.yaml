@@ -389,11 +389,117 @@ paths:
       responses:
         "200":
           description: >
-            `{ postId, latestMetrics, snapshot, metricsError }`. When the platform refuses,
+            `{ postId, latestMetrics, latestPrediction, snapshot, metricsError }`. When the platform refuses,
             no snapshot is stored (`snapshot: null`), `metricsError` gives the reason and
-            `latestMetrics` stays the last snapshot; a successful collection clears `metricsError`.
+            `latestMetrics` stays the last snapshot; a successful collection clears `metricsError`
+            and reconciles `actualScore` on stored F06 `PredictionRecord`s.
         "400": { description: Post is not in published status }
         "404": { description: Post not found }
+
+  /posts/{id}/predict:
+    post:
+      tags: [Predictions]
+      summary: Predict pre-publish engagement, recommended format, and time slots for an existing post (F06)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/idParam"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                timezone: { type: string, example: "UTC" }
+                scheduledAt: { type: string, format: date-time, nullable: true }
+                includeSimulated: { type: boolean }
+                modelVersion: { type: string, nullable: true }
+      responses:
+        "200": { description: Engagement forecast with persisted PredictionRecord metadata }
+        "400": { description: Draft has no body or media }
+        "404": { description: Post not found }
+
+  /predictions/score:
+    post:
+      tags: [Predictions]
+      summary: Score an unsaved draft or existing post for likely engagement (F06)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                postId: { type: string, nullable: true }
+                channel: { type: string, example: "instagram" }
+                body: { type: string }
+                mediaUrls: { type: array, items: { type: string } }
+                hashtags: { type: array, items: { type: string } }
+                scheduledAt: { type: string, format: date-time, nullable: true }
+                timezone: { type: string, example: "UTC" }
+                persist: { type: boolean, default: true }
+                includeSimulated: { type: boolean }
+      responses:
+        "200": { description: Predicted engagement score, feature snapshot, recommended format, and top 3 time slots }
+        "400": { description: Validation error }
+        "403": { description: Insufficient permission }
+
+  /predictions/history:
+    get:
+      tags: [Predictions]
+      summary: List workspace PredictionRecords with model versions, feature snapshots, and actual scores (F06)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50 }
+        - name: channel
+          in: query
+          schema: { type: string }
+        - name: modelVersion
+          in: query
+          schema: { type: string }
+        - name: evaluatedOnly
+          in: query
+          schema: { type: boolean }
+      responses:
+        "200": { description: Workspace PredictionRecord history }
+
+  /predictions/accuracy:
+    get:
+      tags: [Predictions]
+      summary: Compare prediction error (MAE, RMSE) and Spearman rank correlation across model versions (F06)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: channel
+          in: query
+          schema: { type: string }
+        - name: modelVersion
+          in: query
+          schema: { type: string }
+      responses:
+        "200": { description: Overall and per-modelVersion evaluation metrics against account baseline }
+
+  /predictions/evaluate:
+    post:
+      tags: [Predictions]
+      summary: Run strict time-based train/test split and timing-slot evaluation on workspace post history (F06)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                channel: { type: string, nullable: true }
+                trainRatio: { type: number, default: 0.7 }
+                timezone: { type: string, default: "UTC" }
+                includeSimulated: { type: boolean }
+                modelVersion: { type: string, nullable: true }
+      responses:
+        "200": { description: Chronological walk-forward prediction evaluation and timing benchmark }
 
   /posts/{id}/live:
     get:

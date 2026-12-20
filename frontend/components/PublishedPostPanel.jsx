@@ -6,6 +6,7 @@ import { normalizePlatformId, platformLabel } from "../lib/draftFeed";
 import { canEmbed, facebookEmbedSrc, livePostLink, livePostMode, publishPhase } from "../lib/livePost";
 import { FeedPostPreview } from "./FeedPostPreview";
 import { metricsView } from "../lib/postMetrics";
+import { predictionVsActualSummary } from "../lib/engagementPrediction";
 
 // How long to wait for Facebook's embed to load before showing our own card.
 // Privacy extensions often block the frame without any error we can see.
@@ -115,7 +116,12 @@ export function PublishedPostPanel({ postId, socialAccounts = [], canRefreshMetr
     setRefreshing(true);
     try {
       const data = await api.posts.refreshMetrics(postId);
-      setLive((prev) => ({ ...prev, latestMetrics: data.latestMetrics, metricsError: data.metricsError }));
+      setLive((prev) => ({
+        ...prev,
+        latestMetrics: data.latestMetrics,
+        latestPrediction: data.latestPrediction ?? prev?.latestPrediction ?? null,
+        metricsError: data.metricsError,
+      }));
     } catch (err) {
       setError(err.response?.data?.error || err.message || "Could not refresh metrics");
     } finally {
@@ -225,20 +231,56 @@ export function PublishedPostPanel({ postId, socialAccounts = [], canRefreshMetr
       )}
 
       {live && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
-          <div className="min-w-0">
-            <Metrics latestMetrics={live.latestMetrics} metricsError={live.metricsError} />
+        <div className="space-y-2 pt-1">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="min-w-0">
+              <Metrics latestMetrics={live.latestMetrics} metricsError={live.metricsError} />
+            </div>
+            {canRefreshMetrics && (
+              <button
+                type="button"
+                onClick={refreshMetrics}
+                disabled={refreshing}
+                className="px-2.5 py-1 rounded bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-accent-fg text-[11px] font-semibold transition self-start sm:self-auto disabled:opacity-60"
+              >
+                {refreshing ? "Collecting…" : "Refresh metrics"}
+              </button>
+            )}
           </div>
-          {canRefreshMetrics && (
-            <button
-              type="button"
-              onClick={refreshMetrics}
-              disabled={refreshing}
-              className="px-2.5 py-1 rounded bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-accent-fg text-[11px] font-semibold transition self-start sm:self-auto disabled:opacity-60"
-            >
-              {refreshing ? "Collecting…" : "Refresh metrics"}
-            </button>
-          )}
+          {(() => {
+            const forecast = predictionVsActualSummary(live.latestPrediction);
+            if (!forecast) return null;
+            return (
+              <div className="p-2 rounded bg-canvas border border-line flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div className="flex items-center gap-2">
+                  <span aria-hidden="true">📈</span>
+                  <span className="font-semibold text-fg">F06 Forecast vs. Actual</span>
+                  <span className="text-[10px] font-mono text-muted">{forecast.modelVersion}</span>
+                </div>
+                <div className="flex items-center gap-3 font-mono">
+                  <span className="text-muted">
+                    Predicted: <strong className="text-fg">{forecast.predicted}</strong>
+                  </span>
+                  {forecast.hasActual && (
+                    <span className="text-muted">
+                      Actual: <strong className="text-fg">{forecast.actual}</strong>
+                    </span>
+                  )}
+                  <span
+                    className={`font-semibold ${
+                      !forecast.hasActual
+                        ? "text-subtle"
+                        : forecast.outperformed
+                          ? "text-emerald-700 dark:text-emerald-400"
+                          : "text-amber-700 dark:text-amber-400"
+                    }`}
+                  >
+                    {forecast.deltaLabel}
+                  </span>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       )}
     </div>
