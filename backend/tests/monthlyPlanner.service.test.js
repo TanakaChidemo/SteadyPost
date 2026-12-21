@@ -110,6 +110,7 @@ describe("Monthly Content Planner Service (#16)", () => {
       month: "2027-02",
       channels: ["instagram", "facebook"],
       categories: ["offer", "testimonial"],
+      totalPosts: 2,
       llmProvider: "mock-monthly-ai",
     });
 
@@ -186,38 +187,88 @@ describe("Monthly Content Planner Service (#16)", () => {
     expect(marketPosts[0].scheduledAt.startsWith("2027-04-12")).toBe(true);
   });
 
-  it("honors item.category on AI path and skips empty-body items without shifting rotation", async () => {
+  it("uses slot channel and category as source of truth and fills short AI responses (< 30 posts)", async () => {
     let capturedSlots = [];
-    class SparseCategoryAdapter extends BaseLlmAdapter {
+    class ShortAdapter extends BaseLlmAdapter {
       constructor() {
-        super("mock-sparse-ai");
+        super("mock-short-ai");
       }
       async generateCampaignPlan(params) {
         capturedSlots = params.slots || [];
         return {
-          name: "Sparse Plan",
-          provider: "mock-sparse-ai",
+          name: "Short AI Plan",
+          provider: "mock-short-ai",
           model: "mock-v1",
           posts: [
-            { dayOffset: 0, channel: "instagram", body: "" }, // skipped
-            { dayOffset: 2, channel: "instagram", category: "testimonial", title: "Review", body: '"Great!"' },
-            { dayOffset: 4, channel: "facebook", title: "Promo", body: "Check out our new menu!" },
+            { slotIndex: 0, channel: "twitter", category: "testimonial", body: "" }, // skipped
+            { slotIndex: 1, channel: "twitter", category: "testimonial", title: "Slot 1", body: "AI copy for slot 1" },
+            { slotIndex: 2, channel: "twitter", category: "offer", title: "Slot 2", body: "AI copy for slot 2" },
           ],
         };
       }
     }
-    llmAdapterRegistry.register("mock-sparse-ai", new SparseCategoryAdapter());
+    llmAdapterRegistry.register("mock-short-ai", new ShortAdapter());
 
     const plan = await monthlyPlannerService.generateMonthlyPlan({
       month: "2027-06",
+      postsPerWeek: 4,
       channels: ["instagram", "facebook"],
       categories: ["seasonal", "promotion", "offer", "testimonial"],
-      llmProvider: "mock-sparse-ai",
+      llmProvider: "mock-short-ai",
     });
 
-    expect(plan.posts).toHaveLength(2);
-    expect(plan.posts[0].category).toBe("testimonial");
-    expect(plan.posts[1].category).toBe(capturedSlots[1].category);
+    // Short AI response (< 30 posts) still fills all remaining planned slots
+    expect(capturedSlots.length).toBeGreaterThanOrEqual(16);
+    expect(plan.posts).toHaveLength(capturedSlots.length);
+
+    // Slot channel & category are authoritative even when AI returns different ones
+    for (let i = 0; i < plan.posts.length; i += 1) {
+      expect(plan.posts[i].channel).toBe(capturedSlots[i].channel);
+      expect(plan.posts[i].category).toBe(capturedSlots[i].category);
+    }
+    expect(plan.posts[1].body).toBe("AI copy for slot 1");
+    expect(plan.posts[2].body).toBe("AI copy for slot 2");
+  });
+
+  it("ignores AI service template fallback (provider === 'template') and uses monthly slot fallback", async () => {
+    class TemplateFallbackAdapter extends BaseLlmAdapter {
+      constructor() {
+        super("mock-py-template");
+      }
+      async generateCampaignPlan() {
+        return {
+          name: "Generic Goal Plan",
+          provider: "template",
+          model: "template-fallback",
+          posts: [
+            {
+              dayOffset: 0,
+              channel: "instagram",
+              pillar: "Announcement & Hook",
+              title: "Generic Arc Post",
+              body: "Introducing our latest focus: generic goal copy",
+            },
+          ],
+        };
+      }
+    }
+    llmAdapterRegistry.register("mock-py-template", new TemplateFallbackAdapter());
+
+    const plan = await monthlyPlannerService.generateMonthlyPlan({
+      month: "2027-08",
+      postsPerWeek: 2,
+      channels: ["instagram", "facebook"],
+      offers: [{ title: "25% Off Summer Drinks", codeOrCta: "Use SUMMER25" }],
+      testimonials: [{ quote: "Best cold brew in the city!", author: "Taylor" }],
+      llmProvider: "mock-py-template",
+    });
+
+    expect(plan.fallbackUsed).toBe(true);
+    expect(plan.provider).toBe("template");
+    expect(plan.posts.length).toBeGreaterThanOrEqual(8);
+    expect(plan.posts.some((p) => p.body.includes("Introducing our latest focus"))).toBe(false);
+    expect(plan.posts.some((p) => p.body.includes("25% Off Summer Drinks"))).toBe(true);
+    expect(plan.posts.some((p) => p.body.includes("Best cold brew in the city!"))).toBe(true);
   });
 
   it("derives category and dated-event schedule from pre-built slots when AI omits category", async () => {

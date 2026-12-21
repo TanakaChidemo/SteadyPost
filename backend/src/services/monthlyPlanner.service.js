@@ -679,7 +679,12 @@ async function generateMonthlyPlan({
     const adapter = getLlmAdapter(llmProvider);
     if (typeof adapter.generateCampaignPlan === "function") {
       const aiResult = await adapter.generateCampaignPlan(aiPayload);
-      if (aiResult && Array.isArray(aiResult.posts) && aiResult.posts.length > 0) {
+      if (
+        aiResult &&
+        aiResult.provider !== "template" &&
+        Array.isArray(aiResult.posts) &&
+        aiResult.posts.length > 0
+      ) {
         const claimedSlots = new Set();
         const normalizedPosts = [];
         let nextUnclaimedIdx = 0;
@@ -712,20 +717,9 @@ async function generateMonthlyPlan({
           }
           if (!slot) break;
 
-          const normCh = normalizeChannel(item.channel);
-          const channel = normCh && targetChannels.includes(normCh) ? normCh : slot.channel;
+          const channel = slot.channel;
           const spec = PLATFORM_SPECS[channel] || PLATFORM_SPECS.instagram;
-
-          // Honor explicit item.category if valid in targetCategories; otherwise keep the slot's category
-          const rawCategory = String(item.category || "").trim().toLowerCase();
-          const pillarMatch = VALID_CATEGORY_IDS.find(
-            (id) => MONTHLY_CATEGORIES[id].pillar.toLowerCase() === String(item.pillar || "").trim().toLowerCase()
-          );
-          const category = targetCategories.includes(rawCategory)
-            ? rawCategory
-            : pillarMatch && targetCategories.includes(pillarMatch)
-            ? pillarMatch
-            : slot.category;
+          const category = slot.category;
 
           const body = clampText(rawBody, spec.maxChars);
           const rawTags = Array.isArray(item.hashtags) ? item.hashtags : item.content?.hashtags;
@@ -758,8 +752,8 @@ async function generateMonthlyPlan({
           });
         }
 
-        // Fill any remaining unclaimed slots (e.g. if AI returned fewer posts than requested or hit a cap)
-        if (normalizedPosts.length > 0 && normalizedPosts.length < plannedSlots.length && aiResult.posts.length >= 30) {
+        // Fill any remaining unclaimed slots when the AI returns fewer posts than planned
+        if (normalizedPosts.length > 0 && normalizedPosts.length < plannedSlots.length) {
           for (const slot of plannedSlots) {
             if (!claimedSlots.has(slot.slotIndex)) {
               const copy = { ...slot };
