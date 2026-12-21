@@ -15,6 +15,7 @@ import {
   GoogleIcon,
   StoreIcon,
   HomeIcon,
+  InboxIcon,
 } from "./Icons";
 import { useAppStore } from "../lib/store";
 import { api } from "../lib/apiClient";
@@ -26,6 +27,7 @@ export const NAV_ITEMS = [
   { href: "/dashboard", label: "Home", short: "Home", icon: HomeIcon },
   { href: "/dashboard/campaigns", label: "Campaigns", short: "Campaigns", icon: CalendarIcon, badge: "AI", signIn: true },
   { href: "/dashboard/content", label: "Content Studio", short: "Studio", icon: SparklesIcon, badge: "AI", signIn: true },
+  { href: "/dashboard/inquiries", label: "Inquiries", short: "Leads", icon: InboxIcon, signIn: true },
   { href: "/dashboard/accounts", label: "Social Accounts", short: "Accounts", icon: UsersIcon, signIn: true },
   { href: "/dashboard/team", label: "Team", short: "Team", icon: TeamIcon, signIn: true },
 ];

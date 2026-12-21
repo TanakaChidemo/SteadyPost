@@ -29,6 +29,8 @@ import { PipelinePostPreview } from "./PipelinePostPreview";
 import { GeneratedImagesCheck, GuardrailsAuditCard } from "./GuardrailsAuditCard";
 import { AiImagePanel } from "./AiImagePanel";
 import { EngagementPredictionCard } from "./EngagementPredictionCard";
+import { SmartLinkCard } from "./SmartLinkCard";
+import { insertLinkIntoCaption } from "../lib/inquiries";
 import { browserTimezone, compactMediaUrlsForPrediction, formatSlotShort } from "../lib/engagementPrediction";
 import { CampaignPicker } from "./CampaignPicker";
 import { ScheduleButton } from "./ScheduleButton";
@@ -1706,6 +1708,32 @@ export function ContentStudio() {
 
           </div>
         </fieldset>
+
+        {/* Smart Link & Lead Capture (F25): available on every post regardless of channel */}
+        <SmartLinkCard
+          postId={revisingPost?.id || activeDraft?.id || null}
+          initialSmartLink={revisingPost?.smartLink || activeDraft?.smartLink || null}
+          canManage={can(currentWorkspace, "inquiry.manage")}
+          hasGbpSelected={hasGbpSelected}
+          onInsertIntoCaption={
+            canWrite
+              ? (url) => {
+                  setBody((prev) => insertLinkIntoCaption(prev, url));
+                  addToast("success", "Added Smart Link to your post caption");
+                }
+              : null
+          }
+          onUseAsGbpCta={
+            canWrite
+              ? (url) => {
+                  setGbpCtaUrl(url);
+                  if (!gbpCtaAction || gbpCtaAction === "CALL") setGbpCtaAction("LEARN_MORE");
+                  addToast("success", "Set Smart Link as GBP call-to-action URL");
+                }
+              : null
+          }
+          onToast={addToast}
+        />
 
         </div>
 

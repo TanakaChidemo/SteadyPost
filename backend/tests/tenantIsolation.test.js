@@ -5,11 +5,13 @@ const workspaceModel = require("../src/models/workspace.model");
 const membershipModel = require("../src/models/membership.model");
 const userModel = require("../src/models/user.model");
 const postModel = require("../src/models/post.model");
+const inquiryModel = require("../src/models/inquiry.model");
+const smartLinkModel = require("../src/models/smartLink.model");
 
 jest.setTimeout(30000);
 
 describe("Tenant Isolation & Workspace Boundary Tests", () => {
-  let userA, userB, wsA, wsB, tokenA, tokenB, postA;
+  let userA, userB, wsA, wsB, tokenA, tokenB, postA, inquiryA;
 
   beforeAll(async () => {
     await setupTestDB();
@@ -60,6 +62,16 @@ describe("Tenant Isolation & Workspace Boundary Tests", () => {
       content: { title: "Alpha Secrets", body: "Private alpha content" },
       status: "draft",
     });
+
+    inquiryA = await inquiryModel.create({
+      workspaceId: wsA.id,
+      postId: postA.id,
+      contactName: "Alpha Customer",
+      contactMethod: "telegram",
+      contactValue: "@alpha_buyer",
+      message: "Private order inquiry",
+      type: "order",
+    });
   });
 
   afterAll(async () => {
@@ -68,6 +80,8 @@ describe("Tenant Isolation & Workspace Boundary Tests", () => {
       await workspaceModel.deleteOne({ _id: wsA.id });
       await membershipModel.deleteOne({ workspaceId: wsA.id });
       await postModel.deleteOne({ workspaceId: wsA.id });
+      await inquiryModel.deleteOne({ workspaceId: wsA.id });
+      await smartLinkModel.SmartLink.deleteMany({ workspaceId: wsA.id });
       await userModel.updateById(userA.id, { $unset: { activeWorkspaceId: 1 } });
     }
     if (wsB) {
@@ -115,5 +129,35 @@ describe("Tenant Isolation & Workspace Boundary Tests", () => {
     expect(res.status).toBe(200);
     const postIds = res.body.items.map((p) => p.id || p._id);
     expect(postIds).toContain(postA.id);
+  });
+
+  it("isolates inquiries and smart links across workspaces (F25)", async () => {
+    const listRes = await request(app)
+      .get("/api/v1/inquiries")
+      .set("Authorization", `Bearer ${tokenB}`);
+    expect(listRes.status).toBe(200);
+    expect(listRes.body.items.map((i) => i.id)).not.toContain(inquiryA.id);
+
+    const getRes = await request(app)
+      .get(`/api/v1/inquiries/${inquiryA.id}`)
+      .set("Authorization", `Bearer ${tokenB}`);
+    expect(getRes.status).toBe(404);
+
+    const patchRes = await request(app)
+      .patch(`/api/v1/inquiries/${inquiryA.id}`)
+      .set("Authorization", `Bearer ${tokenB}`)
+      .send({ status: "converted" });
+    expect(patchRes.status).toBe(404);
+
+    const delRes = await request(app)
+      .delete(`/api/v1/inquiries/${inquiryA.id}`)
+      .set("Authorization", `Bearer ${tokenB}`);
+    expect(delRes.status).toBe(404);
+
+    const linkRes = await request(app)
+      .put(`/api/v1/posts/${postA.id}/smart-link`)
+      .set("Authorization", `Bearer ${tokenB}`)
+      .send({ mode: "telegram" });
+    expect(linkRes.status).toBe(404);
   });
 });

@@ -19,7 +19,7 @@ export function MobileNav() {
       aria-label="Main"
       className="md:hidden fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
     >
-      <ul className="grid grid-cols-5">
+      <ul className="grid grid-cols-6">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const active = item.href === "/dashboard" ? pathname === "/dashboard" : pathname?.startsWith(item.href);

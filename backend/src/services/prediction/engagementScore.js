@@ -13,6 +13,10 @@ function computeActualEngagementScore(metrics = {}, { smartLinkStats = null } = 
     Number(metrics?.formSubmissions) ||
     Number(smartLinkStats?.formSubmissionCount) ||
     0;
+  const actionClicks =
+    Number(metrics?.actionClicks) ||
+    Number(smartLinkStats?.actionClickCount) ||
+    0;
 
   const raw =
     likes * 1 +
@@ -20,7 +24,8 @@ function computeActualEngagementScore(metrics = {}, { smartLinkStats = null } = 
     shares * 3 +
     clicks * 1.5 +
     Math.round(reach * 0.05) +
-    submissions * 5;
+    submissions * 5 +
+    actionClicks * 3;
 
   return Math.round(Math.max(raw, 0) * 10000) / 10000;
 }

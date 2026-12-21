@@ -37,6 +37,10 @@ const PERMISSIONS = {
   "campaign.read": ALL,
   "campaign.write": WRITERS, // plan, create, edit campaigns and campaign drafts
   "campaign.delete": OWNER,
+
+  "inquiry.read": ALL, // view inquiries, conversion metrics, and post smart links (F25)
+  "inquiry.manage": WRITERS, // update inquiry status/value/notes and configure post smart links
+  "inquiry.delete": OWNER, // delete spam or test inquiries
 };
 
 const ACTIONS = Object.keys(PERMISSIONS);
