@@ -512,10 +512,12 @@ module.exports = {
   MAX_GOAL_LENGTH,
   MAX_CAMPAIGN_POSTS,
   MAX_CAMPAIGN_DAYS,
+  DEFAULT_POST_TIMES,
   normalizeChannel,
   normalizeChannels,
   resolveDateWindow,
   computeTotalPosts,
   buildScheduledAt,
+  formatChannelBody,
   generateCampaignPlan,
 };

@@ -10,6 +10,8 @@ router.use(requireAuth, resolveWorkspace);
 router.get("/", requirePermission("campaign.read"), controller.list);
 router.post("/", requirePermission("campaign.write"), controller.create);
 router.post("/plan", requirePermission("campaign.write"), controller.plan);
+router.get("/monthly-suggestions", requirePermission("campaign.read"), controller.monthlySuggestions);
+router.post("/monthly-plan", requirePermission("campaign.write"), controller.monthlyPlan);
 router.get("/:id", requirePermission("campaign.read"), controller.getById);
 router.put("/:id", requirePermission("campaign.write"), controller.update);
 router.delete("/:id", requirePermission("campaign.delete"), controller.remove);

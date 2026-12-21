@@ -6,6 +6,7 @@ const socialAccountModel = require("../models/socialAccount.model");
 const approvalEventModel = require("../models/approvalEvent.model");
 const userModel = require("../models/user.model");
 const campaignPlannerService = require("../services/campaignPlanner.service");
+const monthlyPlannerService = require("../services/monthlyPlanner.service");
 const guardrailsService = require("../services/guardrails/guardrailsService");
 const approvalService = require("../services/approval.service");
 const { validateAccountWorkspaceOwnership } = require("../utils/workspaceValidation");
@@ -21,8 +22,62 @@ const plannedPostInputSchema = z.object({
   hashtags: z.array(z.string()).optional(),
   mediaUrls: z.array(z.string()).optional(),
   pillar: z.string().max(120).optional(),
+  category: z.enum(["seasonal", "promotion", "offer", "testimonial"]).optional(),
   callToAction: z.string().max(200).optional(),
   socialAccountId: z.string().optional().nullable(),
+});
+
+const monthlyPlanSchema = z.object({
+  month: z.string().trim().regex(/^\d{4}-\d{2}$/, "month must be YYYY-MM").optional(),
+  name: z.string().trim().max(160).optional(),
+  channels: z.array(z.string()).optional(),
+  startDate: z.string().optional().nullable(),
+  endDate: z.string().optional().nullable(),
+  postsPerWeek: z.coerce.number().int().min(1).max(14).optional(),
+  totalPosts: z.coerce.number().int().min(1).max(60).optional().nullable(),
+  tone: z.string().trim().max(60).optional(),
+  categories: z.array(z.enum(["seasonal", "promotion", "offer", "testimonial"])).min(1).optional(),
+  events: z
+    .array(
+      z.object({
+        title: z.string().trim().min(1).max(160),
+        date: z.string().trim().max(30).optional().nullable(),
+        notes: z.string().trim().max(400).optional(),
+      })
+    )
+    .max(20)
+    .optional(),
+  promotions: z
+    .array(
+      z.object({
+        title: z.string().trim().min(1).max(160),
+        details: z.string().trim().max(400).optional(),
+      })
+    )
+    .max(20)
+    .optional(),
+  offers: z
+    .array(
+      z.object({
+        title: z.string().trim().min(1).max(160),
+        details: z.string().trim().max(400).optional(),
+        codeOrCta: z.string().trim().max(120).optional(),
+      })
+    )
+    .max(20)
+    .optional(),
+  testimonials: z
+    .array(
+      z.object({
+        quote: z.string().trim().min(1).max(600),
+        author: z.string().trim().max(120).optional(),
+      })
+    )
+    .max(20)
+    .optional(),
+  notes: z.string().trim().max(1000).optional(),
+  save: z.boolean().optional(),
+  modelProvider: z.string().optional().nullable(),
 });
 
 const planCampaignSchema = z.object({
@@ -45,6 +100,7 @@ const createCampaignSchema = z.object({
   startDate: z.string().optional().nullable(),
   endDate: z.string().optional().nullable(),
   status: z.enum(CAMPAIGN_STATUSES).optional().default("planning"),
+  planType: z.enum(["goal", "monthly"]).optional().default("goal"),
   channels: z.array(z.string()).optional(),
   tone: z.string().trim().max(60).optional().default(""),
   postsPerWeek: z.coerce.number().int().min(1).max(21).optional().default(5),
@@ -52,7 +108,7 @@ const createCampaignSchema = z.object({
   contentPillars: z.array(z.string().trim().max(120)).max(10).optional().default([]),
   budget: z.number().nonnegative().optional().nullable(),
   aiMetadata: z.record(z.any()).optional(),
-  posts: z.array(plannedPostInputSchema).max(30).optional(),
+  posts: z.array(plannedPostInputSchema).max(60).optional(),
 });
 
 const updateCampaignSchema = z.object({
@@ -70,8 +126,8 @@ const updateCampaignSchema = z.object({
 });
 
 const addPostsSchema = z.object({
-  postIds: z.array(z.string().min(1)).max(30).optional(),
-  posts: z.array(plannedPostInputSchema).max(30).optional(),
+  postIds: z.array(z.string().min(1)).max(60).optional(),
+  posts: z.array(plannedPostInputSchema).max(60).optional(),
 });
 
 function summarizePostStats(posts) {
@@ -189,6 +245,7 @@ async function persistCampaignPosts({ workspaceId, userId, campaignId, posts, pr
           ...(item.provider ? { provider: item.provider } : {}),
           ...(item.model ? { model: item.model } : {}),
           ...(item.pillar ? { pillar: item.pillar } : {}),
+          ...(item.category ? { category: item.category } : {}),
           ...(item.callToAction ? { callToAction: item.callToAction } : {}),
           guardrails,
         },
@@ -365,6 +422,7 @@ async function create(req, res) {
     startDate,
     endDate,
     status,
+    planType = "goal",
     channels,
     tone,
     postsPerWeek,
@@ -410,6 +468,7 @@ async function create(req, res) {
     startDate: parsedStart,
     endDate: parsedEnd,
     status,
+    planType,
     channels: normalizedChannels,
     tone,
     postsPerWeek,
@@ -745,8 +804,153 @@ async function approveAll(req, res) {
   });
 }
 
+/**
+ * GET /campaigns/monthly-suggestions?month=YYYY-MM
+ * Returns suggested seasonal and local events for a target month (#16).
+ */
+async function monthlySuggestions(req, res) {
+  const rawMonth = req.query.month ? String(req.query.month) : monthlyPlannerService.getDefaultMonthKey();
+  if (!monthlyPlannerService.parseMonthKey(rawMonth)) {
+    return res.status(400).json({ error: "Invalid month format. Expected YYYY-MM" });
+  }
+  const profile = await businessProfileModel.findByWorkspaceId(req.workspaceId);
+  const events = monthlyPlannerService.getSeasonalEventsForMonth(rawMonth, profile);
+  return res.json({
+    month: rawMonth,
+    categories: Object.values(monthlyPlannerService.MONTHLY_CATEGORIES),
+    events,
+  });
+}
+
+/**
+ * POST /campaigns/monthly-plan
+ * Plans a full month of content in one sitting (#16): seasonal/local events,
+ * promotions, offers, and testimonials. When `save: true`, persists Campaign + Posts.
+ */
+async function monthlyPlan(req, res) {
+  const parsed = monthlyPlanSchema.safeParse(req.body || {});
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Validation failed", details: parsed.error.issues });
+  }
+
+  const {
+    month,
+    name,
+    channels,
+    startDate,
+    endDate,
+    postsPerWeek,
+    totalPosts,
+    tone,
+    categories,
+    events,
+    promotions,
+    offers,
+    testimonials,
+    notes,
+    save = false,
+    modelProvider,
+  } = parsed.data;
+
+  const [profile, accountMap] = await Promise.all([
+    businessProfileModel.findByWorkspaceId(req.workspaceId),
+    resolveWorkspaceAccountMap(req.workspaceId),
+  ]);
+
+  let requestedChannels = channels;
+  if (!requestedChannels) {
+    const connected = [...accountMap.keys()];
+    if (connected.length > 0) {
+      requestedChannels = connected;
+    }
+  }
+
+  let generatedPlan;
+  try {
+    generatedPlan = await monthlyPlannerService.generateMonthlyPlan({
+      month,
+      name,
+      channels: requestedChannels,
+      startDate,
+      endDate,
+      postsPerWeek,
+      totalPosts,
+      tone,
+      categories,
+      events,
+      promotions,
+      offers,
+      testimonials,
+      notes,
+      businessProfile: profile,
+      workspaceId: req.workspaceId,
+      modelProvider,
+    });
+  } catch (err) {
+    return res.status(err.status || 400).json({ error: err.message });
+  }
+
+  if (!save) {
+    return res.json({ plan: generatedPlan });
+  }
+
+  const campaign = await campaignModel.create({
+    workspaceId: req.workspaceId,
+    name: generatedPlan.name,
+    goal: generatedPlan.goal,
+    startDate: new Date(generatedPlan.startDate),
+    endDate: new Date(generatedPlan.endDate),
+    status: "planning",
+    planType: "monthly",
+    channels: generatedPlan.channels,
+    tone: generatedPlan.tone,
+    postsPerWeek: generatedPlan.postsPerWeek,
+    strategySummary: generatedPlan.strategySummary,
+    contentPillars: generatedPlan.contentPillars,
+    createdBy: req.user.id,
+    aiMetadata: {
+      planType: "monthly",
+      month: generatedPlan.month,
+      categories: generatedPlan.categories,
+      categoryBreakdown: generatedPlan.categoryBreakdown,
+      provider: generatedPlan.provider,
+      model: generatedPlan.model,
+      generatedAt: generatedPlan.generatedAt,
+    },
+  });
+
+  const savedPosts = await persistCampaignPosts({
+    workspaceId: req.workspaceId,
+    userId: req.user.id,
+    campaignId: campaign.id,
+    posts: generatedPlan.posts,
+    profile,
+    accountMap,
+    defaultAiMeta: {
+      planType: "monthly",
+      month: generatedPlan.month,
+      provider: generatedPlan.provider,
+      model: generatedPlan.model,
+      tone: generatedPlan.tone,
+      generatedAt: generatedPlan.generatedAt,
+    },
+  });
+
+  const ordered = sortCampaignPosts(savedPosts);
+  return res.status(201).json({
+    campaign: {
+      ...campaign,
+      postStats: summarizePostStats(ordered),
+    },
+    posts: ordered,
+    plan: generatedPlan,
+  });
+}
+
 module.exports = {
   plan,
+  monthlySuggestions,
+  monthlyPlan,
   list,
   create,
   getById,

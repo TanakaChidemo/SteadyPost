@@ -13,6 +13,7 @@ import {
   ModelSelector,
   ProviderBadge,
 } from "./ModelSelector";
+import { MonthlyPlannerForm } from "./MonthlyPlannerForm";
 import { STATUS_LABELS } from "../lib/dashboard";
 import {
   buildCalendarDays,
@@ -188,6 +189,7 @@ export function CampaignPlanner() {
 
   // Mode: "builder" (create/plan new campaign) vs "detail" (viewing saved campaign)
   const [mode, setMode] = useState("builder");
+  const [builderType, setBuilderType] = useState("monthly"); // "monthly" | "goal"
   const [viewLayout, setViewLayout] = useState("calendar"); // "calendar" | "timeline"
 
   // Goal Builder form state
@@ -387,12 +389,16 @@ export function CampaignPlanner() {
         startDate: previewPlan.startDate,
         endDate: previewPlan.endDate,
         status: "planning",
+        planType: previewPlan.planType || "goal",
         channels: previewPlan.channels,
         tone: previewPlan.tone,
         postsPerWeek: previewPlan.postsPerWeek,
         strategySummary: previewPlan.strategySummary,
         contentPillars: previewPlan.contentPillars,
         aiMetadata: {
+          planType: previewPlan.planType || "goal",
+          ...(previewPlan.month ? { month: previewPlan.month } : {}),
+          ...(previewPlan.categoryBreakdown ? { categoryBreakdown: previewPlan.categoryBreakdown } : {}),
           provider: previewPlan.provider,
           model: previewPlan.model,
           generatedAt: previewPlan.generatedAt,
@@ -404,6 +410,7 @@ export function CampaignPlanner() {
           scheduledAt: p.scheduledAt || null,
           hashtags: p.hashtags || [],
           pillar: p.pillar || "",
+          ...(p.category ? { category: p.category } : {}),
           callToAction: p.callToAction || "",
         })),
       });
@@ -539,24 +546,30 @@ export function CampaignPlanner() {
     });
   }
 
-  function openAddPostModal() {
-    if (!selectedCampaign) return;
+  function openAddPostModal(defaultDayKey = null, targetKind = "saved") {
+    const dayKey = typeof defaultDayKey === "string" ? defaultDayKey : null;
+    const isPreview = targetKind === "preview";
+    const source = isPreview ? previewPlan : selectedCampaign;
+    if (!source) return;
     // The campaign's first connected channel, else any connected one.
-    const campaignChannels = (selectedCampaign.channels || []).map(normalizeChannelId);
+    const campaignChannels = (source.channels || []).map(normalizeChannelId);
     const defaultChannel =
       campaignChannels.find(channelUsable) || [...connectedPlatforms][0] || campaignChannels[0] || "facebook";
-    const defaultSchedule = selectedCampaign.startDate
-      ? toDateTimeLocalValue(selectedCampaign.startDate)
+    const defaultSchedule = dayKey
+      ? `${dayKey}T09:30`
+      : source.startDate
+      ? toDateTimeLocalValue(source.startDate)
       : toDateTimeLocalValue(new Date(Date.now() + 24 * 60 * 60 * 1000));
     setEditingPost({
-      kind: "new",
+      kind: isPreview ? "new-preview" : "new",
       index: null,
       id: null,
       status: "draft",
       title: "",
       body: "",
       channel: normalizeChannelId(defaultChannel),
-      pillar: selectedCampaign.contentPillars?.[0] || "Campaign Update",
+      pillar: source.contentPillars?.[0] || "Campaign Update",
+      category: source.planType === "monthly" ? source.categories?.[0] || "seasonal" : undefined,
       scheduledAtInput: defaultSchedule,
       hashtagsInput: "",
     });
@@ -574,28 +587,57 @@ export function CampaignPlanner() {
       : null;
     const hashtags = parseHashtagsInput(editingPost.hashtagsInput);
 
-    if (editingPost.kind === "preview") {
+    if (editingPost.kind === "preview" || editingPost.kind === "new-preview") {
       setPreviewPlan((prev) => {
         if (!prev) return prev;
         const nextPosts = [...prev.posts];
-        const existing = nextPosts[editingPost.index] || {};
-        nextPosts[editingPost.index] = {
-          ...existing,
-          title: editingPost.title.trim() || existing.title,
-          body: editingPost.body.trim(),
-          channel: editingPost.channel,
-          pillar: editingPost.pillar.trim() || existing.pillar,
-          scheduledAt: scheduledIso,
-          hashtags,
-          charCount: editingPost.body.trim().length,
-          maxChars: CHANNEL_MAP[editingPost.channel]?.maxChars || 2200,
-        };
+        if (editingPost.kind === "new-preview") {
+          nextPosts.push({
+            slotIndex: nextPosts.length,
+            title: editingPost.title.trim() || `${editingPost.pillar || "Monthly"} Post`,
+            body: editingPost.body.trim(),
+            channel: editingPost.channel,
+            pillar: editingPost.pillar.trim() || "Campaign Update",
+            ...(editingPost.category ? { category: editingPost.category } : {}),
+            scheduledAt: scheduledIso,
+            hashtags,
+            charCount: editingPost.body.trim().length,
+            maxChars: CHANNEL_MAP[editingPost.channel]?.maxChars || 2200,
+            guardrails: { passed: true, score: 100, issues: [] },
+          });
+        } else {
+          const existing = nextPosts[editingPost.index] || {};
+          nextPosts[editingPost.index] = {
+            ...existing,
+            title: editingPost.title.trim() || existing.title,
+            body: editingPost.body.trim(),
+            channel: editingPost.channel,
+            pillar: editingPost.pillar.trim() || existing.pillar,
+            scheduledAt: scheduledIso,
+            hashtags,
+            charCount: editingPost.body.trim().length,
+            maxChars: CHANNEL_MAP[editingPost.channel]?.maxChars || 2200,
+          };
+        }
         nextPosts.sort((a, b) => {
           const at = a.scheduledAt ? new Date(a.scheduledAt).getTime() : Number.MAX_SAFE_INTEGER;
           const bt = b.scheduledAt ? new Date(b.scheduledAt).getTime() : Number.MAX_SAFE_INTEGER;
           return at - bt;
         });
-        return { ...prev, posts: nextPosts };
+        nextPosts.forEach((p, idx) => {
+          p.slotIndex = idx;
+        });
+        const categoryBreakdown =
+          prev.planType === "monthly"
+            ? nextPosts.reduce(
+                (acc, p) => {
+                  if (p.category && acc[p.category] !== undefined) acc[p.category] += 1;
+                  return acc;
+                },
+                { seasonal: 0, promotion: 0, offer: 0, testimonial: 0 }
+              )
+            : prev.categoryBreakdown;
+        return { ...prev, posts: nextPosts, ...(categoryBreakdown ? { categoryBreakdown } : {}) };
       });
       setEditingPost(null);
       return;
@@ -735,14 +777,27 @@ export function CampaignPlanner() {
                     >
                       {cell.monthShort} {cell.dayNumber}
                     </span>
-                    {dayPosts.length > 0 && (
+                    {dayPosts.length > 0 ? (
                       <span className="px-1.5 py-0.5 rounded bg-indigo-500/15 text-accent-fg text-[10px] font-semibold">
                         {dayPosts.length}
                       </span>
-                    )}
+                    ) : cell.inCampaignRange ? (
+                      <span className="px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20 text-[9px] font-medium">
+                        Gap
+                      </span>
+                    ) : null}
                   </div>
 
-                  <div className="space-y-1.5 flex-1">
+                  <div className="space-y-1.5 flex-1 flex flex-col">
+                    {dayPosts.length === 0 && cell.inCampaignRange && canWrite && (
+                      <button
+                        type="button"
+                        onClick={() => openAddPostModal(cell.key, kind)}
+                        className="mt-auto w-full py-1.5 rounded border border-dashed border-line text-[10px] text-subtle hover:text-accent-fg hover:border-indigo-500/50 transition"
+                      >
+                        + Add post
+                      </button>
+                    )}
                     {dayPosts.map((post, idx) => {
                       const chKey = normalizeChannelId(post.channel);
                       const chMeta = CHANNEL_MAP[chKey] || CHANNELS[0];
@@ -1146,7 +1201,57 @@ export function CampaignPlanner() {
         <div ref={detailRef} className="scroll-mt-20 lg:col-span-8 space-y-4 min-w-0 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
           {mode === "builder" && canWrite && (
             <>
-              {/* Goal-to-Campaign Form */}
+              {/* Builder Mode Switcher: Monthly Content Plan (#16) vs Goal Campaign (F02) */}
+              <div className="inline-flex rounded-xl bg-surface border border-line p-1">
+                <button
+                  type="button"
+                  onClick={() => setBuilderType("monthly")}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                    builderType === "monthly"
+                      ? "bg-indigo-600 text-white shadow-sm"
+                      : "text-muted hover:text-fg"
+                  }`}
+                >
+                  Monthly Content Plan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBuilderType("goal")}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                    builderType === "goal"
+                      ? "bg-indigo-600 text-white shadow-sm"
+                      : "text-muted hover:text-fg"
+                  }`}
+                >
+                  Goal Campaign
+                </button>
+              </div>
+
+              {builderType === "monthly" ? (
+                <MonthlyPlannerForm
+                  channels={CHANNELS}
+                  selectedChannels={selectedChannels}
+                  toggleChannel={toggleChannel}
+                  channelUsable={channelUsable}
+                  connectedPlatforms={connectedPlatforms}
+                  tone={tone}
+                  setTone={setTone}
+                  toneOptions={TONE_OPTIONS}
+                  selectedModelProvider={selectedModelProvider}
+                  setSelectedModelProvider={setSelectedModelProvider}
+                  availableModels={availableModels}
+                  nextProvider={nextProvider}
+                  setNextProvider={setNextProvider}
+                  businessProfile={businessProfile}
+                  onOpenBusinessProfile={() => setBusinessProfileOpen(true)}
+                  onPlanGenerated={(plan) => {
+                    setPreviewPlan(plan);
+                    if (plan?.name) setCampaignName(plan.name);
+                  }}
+                  addToast={addToast}
+                />
+              ) : (
+              /* Goal-to-Campaign Form */
               <form
                 onSubmit={handleGeneratePlan}
                 className="p-4 rounded-2xl bg-surface border border-line space-y-4"
@@ -1365,6 +1470,7 @@ export function CampaignPlanner() {
                   </button>
                 </div>
               </form>
+              )}
 
               {/* Preview Stage (Editable before committing drafts) */}
               {previewPlan && (
@@ -1701,7 +1807,9 @@ export function CampaignPlanner() {
           >
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-fg">
-                {editingPost.kind === "new" ? "Add a post to the campaign" : "Edit post"}
+                {editingPost.kind === "new" || editingPost.kind === "new-preview"
+                  ? "Add a post to the campaign"
+                  : "Edit post"}
               </h3>
               <button
                 type="button"
