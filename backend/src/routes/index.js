@@ -15,6 +15,7 @@ const approvalsRoutes = require("./approvals.routes");
 const channelSetupRoutes = require("./channelSetup.routes");
 const campaignRoutes = require("./campaign.routes");
 const predictionRoutes = require("./prediction.routes");
+const feedbackRoutes = require("./feedback.routes");
 
 const router = express.Router();
 
@@ -28,6 +29,7 @@ router.use("/content", contentRoutes);
 router.use("/ai", aiRoutes);
 router.use("/guardrails", guardrailsRoutes);
 router.use("/predictions", predictionRoutes);
+router.use("/feedback", feedbackRoutes);
 router.use("/publish", publishRoutes);
 router.use("/social-accounts", socialAccountRoutes);
 router.use("/website", websiteRoutes);

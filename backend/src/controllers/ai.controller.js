@@ -1,6 +1,7 @@
 const businessProfileModel = require("../models/businessProfile.model");
 const guardrailsService = require("../services/guardrails/guardrailsService");
 const contentAdaptationService = require("../services/contentAdaptation.service");
+const performanceFeedbackService = require("../services/performanceFeedback.service");
 const { getLlmAdapter, llmAdapterRegistry } = require("../services/llm/llmAdapterRegistry");
 const { llmModelRouter } = require("../services/llm/modelRouter");
 
@@ -59,7 +60,14 @@ async function getModels(req, res) {
 }
 
 async function generateCaption(req, res) {
-  const { topic, platform = "instagram", tone, provider, modelProvider } = req.body;
+  const {
+    topic,
+    platform = "instagram",
+    tone,
+    provider,
+    modelProvider,
+    usePerformanceFeedback = true,
+  } = req.body;
   if (!topic) return res.status(400).json({ error: "topic is required" });
   if (!checkProvider(provider, res)) return;
   if (!checkModelProvider(modelProvider, res)) return;
@@ -85,17 +93,23 @@ async function generateCaption(req, res) {
 
   if (!effectiveTone) effectiveTone = "casual";
 
-  const routing = await llmModelRouter.resolveModelSelection({
-    workspaceId: req.workspaceId,
-    modelProvider,
-    adapterProvider: provider,
-  });
+  const [routing, performanceContext] = await Promise.all([
+    llmModelRouter.resolveModelSelection({
+      workspaceId: req.workspaceId,
+      modelProvider,
+      adapterProvider: provider,
+    }),
+    req.workspaceId && usePerformanceFeedback !== false
+      ? performanceFeedbackService.buildPerformanceContext(req.workspaceId, { channel: platform }).catch(() => null)
+      : Promise.resolve(null),
+  ]);
 
   const llmAdapter = getLlmAdapter(provider);
   const aiResult = await llmAdapter.generateCaption({
     ...req.body,
     tone: effectiveTone,
     businessProfile: profileContext,
+    performanceContext: performanceContext?.hasData ? performanceContext : null,
     workspaceId: req.workspaceId,
     userId: req.user.id,
     modelProvider: routing.modelProvider,
@@ -150,6 +164,8 @@ async function generateCaption(req, res) {
       fallbackNotice: aiResult.fallbackNotice || null,
       nextProvider: routing.nextProvider,
       nextProviderLabel: routing.nextProviderLabel,
+      feedbackApplied: Boolean(performanceContext?.hasData),
+      feedbackSampleCount: performanceContext?.sampleCount || 0,
       guardrails,
       ...(Array.isArray(auditedCandidates) ? { candidates: auditedCandidates } : {}),
     });
@@ -344,6 +360,7 @@ async function generateVariants(req, res) {
     tone,
     provider,
     modelProvider,
+    usePerformanceFeedback = true,
   } = req.body;
   const contentIdea = idea || topic;
   if (!contentIdea) return res.status(400).json({ error: "idea or topic is required" });
@@ -369,6 +386,7 @@ async function generateVariants(req, res) {
       workspaceId: req.workspaceId,
       llmProvider: provider,
       modelProvider,
+      usePerformanceFeedback: usePerformanceFeedback !== false,
     });
     return res.json(result);
   } catch (err) {

@@ -9,6 +9,7 @@ const predictionRecordModel = require("../../models/predictionRecord.model");
 const { getPredictionAdapter } = require("./predictionAdapterRegistry");
 const { computeActualEngagementScore } = require("./engagementScore");
 const { normalizeChannel, normalizeChannelFilter } = require("./channelNormalizer");
+const performanceFeedbackService = require("../performanceFeedback.service");
 const {
   predictEngagementLocally,
   computeMetricsForRecords,
@@ -287,7 +288,7 @@ async function scoreDraft({
     historyCutoff = hasValidScheduled && parsedScheduled.getTime() > now.getTime() ? parsedScheduled : now;
   }
 
-  const [historyResult, profile] = await Promise.all([
+  const [historyResult, profile, calibration] = await Promise.all([
     loadWorkspaceHistory(workspaceId, {
       channel: effectiveChannel,
       beforeDate: historyCutoff,
@@ -295,6 +296,9 @@ async function scoreDraft({
       includeSimulated,
     }),
     businessProfileModel.findByWorkspaceId(workspaceId).catch(() => null),
+    performanceFeedbackService
+      .getPredictionCalibration(workspaceId, { channel: effectiveChannel })
+      .catch(() => ({ evaluatedCount: 0, meanResidual: 0, meanAbsError: 0, biasApplied: 0 })),
   ]);
 
   const payload = {
@@ -338,8 +342,16 @@ async function scoreDraft({
     scheduledAt: hasValidScheduled ? parsedScheduled : null,
   });
 
+  const calibratedScore =
+    calibration && calibration.evaluatedCount > 0 && calibration.biasApplied !== 0
+      ? Math.max(0, Math.round((prediction.predictedScore + calibration.biasApplied) * 100) / 100)
+      : prediction.predictedScore;
+
   const enriched = {
     ...prediction,
+    predictedScore: calibratedScore,
+    rawPredictedScore: prediction.predictedScore,
+    calibration,
     channel: normalizeChannel(prediction.channel || effectiveChannel),
     source,
     usesSimulatedHistory: historyResult.usesSimulatedHistory,

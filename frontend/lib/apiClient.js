@@ -309,4 +309,11 @@ export const api = {
     submitAll: (id, data = {}) => apiClient.post(`/campaigns/${id}/submit-all`, data).then((r) => r.data),
     approveAll: (id, data = {}) => apiClient.post(`/campaigns/${id}/approve-all`, data).then((r) => r.data),
   },
+  feedback: {
+    summary: (params = {}) => apiClient.get("/feedback/summary", { params }).then((r) => r.data),
+    compare: (data) => apiClient.post("/feedback/compare", data, { timeout: 30000 }).then((r) => r.data),
+    vote: (id, data) => apiClient.post(`/feedback/compare/${id}/vote`, data).then((r) => r.data),
+    comparisons: (params = {}) =>
+      apiClient.get("/feedback/comparisons", { params }).then((r) => r.data),
+  },
 };

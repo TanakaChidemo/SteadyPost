@@ -63,6 +63,7 @@ def caption():
         selection_mode=selection_mode,
         fallback_providers=fallback_providers,
         business_profile=business_profile,
+        performance_context=payload.get("performanceContext"),
     )
     return jsonify(result)
 
@@ -168,6 +169,7 @@ def variants():
         tone=tone,
         business_profile=business_profile,
         source_post=source_post,
+        performance_context=payload.get("performanceContext"),
         model_provider=model_provider,
         selection_mode=selection_mode,
         fallback_providers=fallback_providers,
@@ -234,6 +236,7 @@ def campaign_plan():
         name=payload.get("name"),
         notes=payload.get("notes"),
         slots=raw_slots if isinstance(raw_slots, list) else None,
+        performance_context=payload.get("performanceContext"),
         model_provider=model_provider,
         selection_mode=selection_mode,
         fallback_providers=fallback_providers,

@@ -1,5 +1,6 @@
 const { getLlmAdapter, llmAdapterRegistry } = require("./llm/llmAdapterRegistry");
 const { llmModelRouter } = require("./llm/modelRouter");
+const performanceFeedbackService = require("./performanceFeedback.service");
 
 const PLATFORM_SPECS = {
   twitter: {
@@ -73,6 +74,7 @@ function buildLocalChannelVariant({
   tone = "professional",
   _businessProfile = null,
   sourcePost = null,
+  performanceContext = null,
 }) {
   const normalizedChannel = channel === "google_business" ? "gbp" : channel;
   const spec = PLATFORM_SPECS[normalizedChannel] || PLATFORM_SPECS.instagram;
@@ -80,7 +82,15 @@ function buildLocalChannelVariant({
 
   let title = `${spec.name} Post: ${cleanIdea.slice(0, 30)}...`;
   let body = "";
-  const hashtags = extractKeywords(cleanIdea, spec.maxHashtags);
+  const topHashtags =
+    performanceContext?.hasData && Array.isArray(performanceContext.topPerformers)
+      ? performanceContext.topPerformers.flatMap((p) => p.hashtags || []).filter(Boolean)
+      : [];
+  const baseHashtags = extractKeywords(cleanIdea, spec.maxHashtags);
+  const hashtags =
+    topHashtags.length > 0
+      ? [...new Set([...baseHashtags, ...topHashtags])].slice(0, spec.maxHashtags)
+      : baseHashtags;
 
   if (normalizedChannel === "twitter") {
     title = `Tweet: ${cleanIdea.slice(0, 30)}...`;
@@ -156,6 +166,7 @@ async function adaptIdeaToChannels({
   workspaceId = null,
   llmProvider = undefined,
   modelProvider = undefined,
+  usePerformanceFeedback = true,
 }) {
   const allowed = ["twitter", "linkedin", "instagram", "facebook", "gbp", "google_business"];
   let targetChannels = ["instagram", "facebook"];
@@ -185,11 +196,16 @@ async function adaptIdeaToChannels({
     throw err;
   }
 
-  const routing = await llmModelRouter.resolveModelSelection({
-    workspaceId,
-    modelProvider,
-    adapterProvider: llmProvider,
-  });
+  const [routing, performanceContext] = await Promise.all([
+    llmModelRouter.resolveModelSelection({
+      workspaceId,
+      modelProvider,
+      adapterProvider: llmProvider,
+    }),
+    workspaceId && usePerformanceFeedback !== false
+      ? performanceFeedbackService.buildPerformanceContext(workspaceId).catch(() => null)
+      : Promise.resolve(null),
+  ]);
 
   const aiPayload = {
     idea,
@@ -198,6 +214,7 @@ async function adaptIdeaToChannels({
     modelProvider: routing.modelProvider,
     selectionMode: routing.selectionMode,
     fallbackProviders: routing.fallbackProviders,
+    performanceContext: performanceContext?.hasData ? performanceContext : null,
     businessProfile: businessProfile
       ? {
           businessType: businessProfile.businessType,
@@ -262,6 +279,7 @@ async function adaptIdeaToChannels({
         tone,
         businessProfile,
         sourcePost,
+        performanceContext,
       });
     });
 
@@ -280,6 +298,8 @@ async function adaptIdeaToChannels({
       fallbackNotice: aiResult.fallbackNotice || null,
       nextProvider: routing.nextProvider,
       nextProviderLabel: routing.nextProviderLabel,
+      feedbackApplied: Boolean(performanceContext?.hasData),
+      feedbackSampleCount: performanceContext?.sampleCount || 0,
     };
   }
 
@@ -291,6 +311,7 @@ async function adaptIdeaToChannels({
       tone,
       businessProfile,
       sourcePost,
+      performanceContext,
     })
   );
 
@@ -309,6 +330,8 @@ async function adaptIdeaToChannels({
     fallbackNotice: `${requestedLabel} was unavailable — using built-in template fallback.`,
     nextProvider: routing.nextProvider,
     nextProviderLabel: routing.nextProviderLabel,
+    feedbackApplied: Boolean(performanceContext?.hasData),
+    feedbackSampleCount: performanceContext?.sampleCount || 0,
   };
 }
 
