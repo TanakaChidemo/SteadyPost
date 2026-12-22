@@ -8,23 +8,24 @@ function computeActualEngagementScore(metrics = {}, { smartLinkStats = null } = 
   const comments = Number(metrics?.comments) || 0;
   const shares = Number(metrics?.shares) || 0;
   const clicks = Number(metrics?.clicks) || 0;
-  const actionClicks =
-    Number(metrics?.actionClicks) ||
-    Number(smartLinkStats?.actionClickCount) ||
-    0;
   const reach = Number(metrics?.reach) || 0;
   const submissions =
     Number(metrics?.formSubmissions) ||
     Number(smartLinkStats?.formSubmissionCount) ||
+    0;
+  const actionClicks =
+    Number(metrics?.actionClicks) ||
+    Number(smartLinkStats?.actionClickCount) ||
     0;
 
   const raw =
     likes * 1 +
     comments * 2 +
     shares * 3 +
-    (clicks + actionClicks) * 1.5 +
+    clicks * 1.5 +
     Math.round(reach * 0.05) +
-    submissions * 5;
+    submissions * 5 +
+    actionClicks * 3;
 
   return Math.round(Math.max(raw, 0) * 10000) / 10000;
 }

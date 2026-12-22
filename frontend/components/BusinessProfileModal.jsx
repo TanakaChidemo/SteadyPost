@@ -65,6 +65,9 @@ export function BusinessProfileModal() {
   const [offer, setOffer] = useState("");
   const [audience, setAudience] = useState("");
   const [location, setLocation] = useState(EMPTY_LOCATION);
+  const [contactEmail, setContactEmail] = useState("");
+  const [contactPhone, setContactPhone] = useState("");
+  const [contactTelegram, setContactTelegram] = useState("");
   const [selectedTones, setSelectedTones] = useState(["professional"]);
   const [selectedGoals, setSelectedGoals] = useState(["brand_awareness"]);
   const [activeChannels, setActiveChannels] = useState([]);
@@ -117,6 +120,9 @@ export function BusinessProfileModal() {
           setOffer(prof.offer || "");
           setAudience(prof.audience || "");
           setLocation({ ...EMPTY_LOCATION, ...prof.location });
+          setContactEmail(prof.contact?.email || "");
+          setContactPhone(prof.contact?.phone || "");
+          setContactTelegram(prof.contact?.telegram || "");
           const tones = knownKeys(prof.tone, TONES);
           const goals = knownKeys(prof.goals, GOALS);
           setSelectedTones(tones.length > 0 ? tones : ["professional"]);
@@ -199,6 +205,11 @@ export function BusinessProfileModal() {
         offer: offer.trim(),
         audience: audience.trim(),
         location,
+        contact: {
+          email: contactEmail.trim(),
+          phone: contactPhone.trim(),
+          telegram: contactTelegram.trim(),
+        },
         tone: selectedTones,
         goals: selectedGoals,
         activeChannels,
@@ -400,6 +411,47 @@ export function BusinessProfileModal() {
                 </Field>
 
                 <LocationFields value={location} onChange={setLocation} />
+
+                <div className="pt-3 border-t border-line/80 space-y-3">
+                  <div>
+                    <h3 className="text-xs font-semibold text-fg">Customer contact (Smart Link pages)</h3>
+                    <p className="text-[11px] text-subtle">
+                      Used for click-to-Telegram and click-to-call buttons on your posts&apos; landing pages.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <Field label="Telegram username">
+                      <input
+                        type="text"
+                        maxLength={120}
+                        placeholder="@yourbusiness"
+                        value={contactTelegram}
+                        onChange={(e) => setContactTelegram(e.target.value)}
+                        className={inputClass}
+                      />
+                    </Field>
+                    <Field label="Contact phone">
+                      <input
+                        type="tel"
+                        maxLength={30}
+                        placeholder="+1 555 010 1234"
+                        value={contactPhone}
+                        onChange={(e) => setContactPhone(e.target.value)}
+                        className={inputClass}
+                      />
+                    </Field>
+                    <Field label="Contact email">
+                      <input
+                        type="email"
+                        maxLength={254}
+                        placeholder="orders@mybusiness.com"
+                        value={contactEmail}
+                        onChange={(e) => setContactEmail(e.target.value)}
+                        className={inputClass}
+                      />
+                    </Field>
+                  </div>
+                </div>
 
                 <Field label="Tone of voice" hint="The AI writes in these tones.">
                   <ChipPicker options={TONES} selected={selectedTones} onChange={setSelectedTones} />

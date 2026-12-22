@@ -878,6 +878,202 @@ paths:
         "502": { description: The website failed (unreachable, HTTP error, not HTML, too large, too many redirects) }
         "504": { description: The website took too long to respond }
 
+  /posts/{id}/smart-link:
+    get:
+      tags: [Smart Links]
+      summary: Get or lazily provision the Smart Link for a post (F25)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/idParam"
+      responses:
+        "200": { description: Smart Link details, computed URLs, conversion counts, and resolved Telegram/call actions }
+        "404": { description: Post not found }
+    put:
+      tags: [Smart Links]
+      summary: Configure Smart Link landing page mode, CTA label, Telegram/call target, or redirect URL (F25)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/idParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mode: { type: string, enum: [form, telegram, call, redirect] }
+                ctaLabel: { type: string, maxLength: 80 }
+                actionTarget: { type: string, maxLength: 120 }
+                destinationUrl: { type: string, maxLength: 2048 }
+                enabled: { type: boolean }
+      responses:
+        "200": { description: Updated Smart Link }
+        "400": { description: Validation error }
+        "403": { description: Requires inquiry.manage permission (owner or editor) }
+        "404": { description: Post not found }
+
+  /smart-links:
+    get:
+      tags: [Smart Links]
+      summary: List all workspace Smart Links with click and conversion counts (F25)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: List of workspace Smart Links }
+
+  /public/smart-links/{slug}:
+    get:
+      tags: [Public Smart Links]
+      summary: Fetch public-safe landing page data and signed formToken for a published post's Smart Link (no auth)
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Public business/post preview, Telegram/call links, and signed formToken }
+        "404": { description: Link missing/disabled, post not published, or workspace archived }
+
+  /public/smart-links/{slug}/click:
+    post:
+      tags: [Public Smart Links]
+      summary: Record a direct landing-page visit click (rate-limited, no auth)
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Click recorded }
+        "404": { description: Link not active }
+        "429": { description: Rate limited }
+
+  /public/smart-links/{slug}/submit:
+    post:
+      tags: [Public Smart Links]
+      summary: Submit an inquiry or order request from a post landing page (untrusted input; rate-limited + bot-protected)
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contactName, contactMethod, contactValue, formToken]
+              properties:
+                contactName: { type: string, maxLength: 120 }
+                contactMethod: { type: string, enum: [email, phone, telegram, form] }
+                contactValue: { type: string, maxLength: 254 }
+                message: { type: string, maxLength: 2000 }
+                type: { type: string, enum: [inquiry, order] }
+                value: { type: number, nullable: true }
+                formToken: { type: string }
+      responses:
+        "201": { description: Inquiry or order captured }
+        "400": { description: Validation failed or bot check rejected }
+        "409": { description: Duplicate submission suppressed }
+        "429": { description: Rate limited }
+
+  /public/smart-links/{slug}/action:
+    post:
+      tags: [Public Smart Links]
+      summary: Record a deduplicated click-to-Telegram or click-to-call conversion tap on SmartLink.actionClickCount and return target URL (rate-limited, no auth)
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [telegram, call] }
+                type: { type: string, enum: [inquiry, order] }
+      responses:
+        "200": { description: Repeat tap within dedup window; returns redirectUrl without double-counting }
+        "201": { description: Action conversion recorded with redirectUrl }
+        "400": { description: Action invalid or not configured for business }
+        "404": { description: Link not active or post not published }
+
+  /inquiries:
+    get:
+      tags: [Inquiries]
+      summary: List workspace inquiries and orders captured from posts (F25; owner and editor only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [new, contacted, converted] }
+        - name: type
+          in: query
+          schema: { type: string, enum: [inquiry, order] }
+        - name: postId
+          in: query
+          schema: { type: string }
+        - name: search
+          in: query
+          schema: { type: string }
+      responses:
+        "200": { description: Filtered workspace inquiries }
+        "403": { description: Viewers cannot access customer contact inquiries }
+
+  /inquiries/summary:
+    get:
+      tags: [Inquiries]
+      summary: Workspace conversion summary (clicks, leads, conversion rate, converted value, top posts)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Summary KPIs }
+
+  /inquiries/{id}:
+    get:
+      tags: [Inquiries]
+      summary: Get single inquiry detail (workspace-scoped)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/idParam"
+      responses:
+        "200": { description: Inquiry record }
+        "404": { description: Inquiry not found }
+    patch:
+      tags: [Inquiries]
+      summary: Update inquiry follow-up status, type, value, or notes (owner or editor)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/idParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string, enum: [new, contacted, converted] }
+                type: { type: string, enum: [inquiry, order] }
+                value: { type: number, nullable: true }
+                notes: { type: string, maxLength: 2000 }
+      responses:
+        "200": { description: Updated inquiry }
+        "403": { description: Viewers cannot modify inquiries }
+        "404": { description: Inquiry not found }
+    delete:
+      tags: [Inquiries]
+      summary: Delete an inquiry (owner only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/idParam"
+      responses:
+        "204": { description: Inquiry deleted }
+        "403": { description: Owner only }
+        "404": { description: Inquiry not found }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -901,6 +1097,13 @@ components:
             region: { type: string, maxLength: 100 }
             country: { type: string, maxLength: 100 }
             serviceArea: { type: string, maxLength: 200 }
+        contact:
+          type: object
+          description: Optional customer-facing contact defaults for Smart Link landing pages (F25).
+          properties:
+            email: { type: string, maxLength: 254 }
+            phone: { type: string, maxLength: 30 }
+            telegram: { type: string, maxLength: 120 }
         tone:
           type: array
           items:

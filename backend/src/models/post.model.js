@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const { newId, withId } = require("../utils/id");
+const smartLinkService = require("../services/smartLink.service");
 
 const versionSchema = new mongoose.Schema(
   {
@@ -120,7 +121,10 @@ async function findOne(query) {
 
 async function create(data) {
   const doc = await Post.create(data);
-  return withId(doc.toObject());
+  const created = withId(doc.toObject());
+  // F25: Every post gets a smart link at creation time regardless of channel.
+  await smartLinkService.ensureForPost(created).catch(() => {});
+  return created;
 }
 
 async function updateById(id, updates) {
@@ -138,7 +142,10 @@ async function deleteOne(query) {
 
 async function createMany(items) {
   const docs = await Post.insertMany(items);
-  return docs.map((d) => withId(d.toObject()));
+  const created = docs.map((d) => withId(d.toObject()));
+  // F25: Every batch-created post gets a smart link at creation time regardless of channel.
+  await smartLinkService.ensureForPosts(created).catch(() => {});
+  return created;
 }
 
 module.exports = {

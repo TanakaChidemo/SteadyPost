@@ -95,8 +95,9 @@ def _format_performance_context(
 
     by_channel = performance_context.get("byChannel")
     if isinstance(by_channel, dict) and by_channel:
-        if channel and isinstance(by_channel.get(channel), dict):
-            return _format_performance_context(by_channel[channel], channel=None)
+        norm_ch = _normalize_campaign_channel(channel) if channel else None
+        if norm_ch and isinstance(by_channel.get(norm_ch), dict):
+            return _format_performance_context(by_channel[norm_ch], channel=None)
         if not channel:
             sections = []
             for ch_name, ch_ctx in by_channel.items():

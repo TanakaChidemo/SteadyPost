@@ -120,13 +120,13 @@ async function loadWorkspaceHistory(
   for (const link of allLinks || []) {
     const prev = linksByPostId.get(link.postId) || {
       clickCount: 0,
-      actionClickCount: 0,
       formSubmissionCount: 0,
+      actionClickCount: 0,
     };
     linksByPostId.set(link.postId, {
       clickCount: prev.clickCount + (Number(link.clickCount) || 0),
-      actionClickCount: prev.actionClickCount + (Number(link.actionClickCount) || 0),
       formSubmissionCount: prev.formSubmissionCount + (Number(link.formSubmissionCount) || 0),
+      actionClickCount: prev.actionClickCount + (Number(link.actionClickCount) || 0),
     });
   }
 
@@ -167,9 +167,9 @@ async function loadWorkspaceHistory(
         likes: Number(metric.likes) || 0,
         comments: Number(metric.comments) || 0,
         shares: Number(metric.shares) || 0,
-        clicks: Number(metric.clicks) || 0,
-        actionClicks: smartLinkStats?.actionClickCount || 0,
+        clicks: Math.max(Number(metric.clicks) || 0, smartLinkStats?.clickCount || 0),
         formSubmissions: smartLinkStats?.formSubmissionCount || 0,
+        actionClicks: smartLinkStats?.actionClickCount || 0,
       },
       actualScore,
     };

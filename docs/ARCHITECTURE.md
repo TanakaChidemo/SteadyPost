@@ -207,6 +207,15 @@ Pre-publish engagement scoring and format/timing recommendation preserve the sta
   - `BasePredictionAdapter` / `AiServicePredictionAdapter` registered in `predictionAdapterRegistry.js`, with a deterministic `localFallbackPredictor.js` (`f06-local-fallback-v1`) if the Python service is unreachable.
   - Every scored post persists a `PredictionRecord` with `modelVersion` and `featureSnapshot`, and `metricsRecorder.js` automatically reconciles `actualScore` and `evaluationDelta` whenever `PostMetrics` are captured.
 
+### Smart Links, Inquiry & Order Capture (#12, F25)
+Native organic social posts cannot embed forms, and Google Business Profile deprecated per-post insights. SteadyPost closes the conversion loop with hosted landing pages and tracked links:
+- **Automatic provisioning:** Every `Post` created across any channel or entry point (studio draft, AI variants, repurpose, batch create, campaign, or opportunity conversion) automatically receives a `SmartLink` (`backend/src/services/smartLink.service.js`) with a unique short slug pointing to its hosted landing page (`/p/:slug`) and optional short redirect (`/l/:slug`).
+- **GBP CTA integration:** When publishing a GBP Local Post without an explicit external CTA URL, `GbpAdapter.buildLocalPostPayload()` defaults the CTA target to the post's Smart Link so GBP clicks flow into SteadyPost tracking.
+- **Conversion actions:** Public landing pages are served only for `published` posts (unpublished drafts, pending, and rejected posts return `404`; internal previews append `?preview=1` to skip tracking). Each landing page supports a lightweight **Inquiry / Order form**, deduplicated **Click-to-Telegram** (`https://t.me/<username>?text=...`), deduplicated **Click-to-Call** (`tel:<phone>`), or direct **Website Redirect**, using per-post overrides or workspace `BusinessProfile.contact` defaults. Telegram/Call taps are counted on `SmartLink.actionClickCount` without creating synthetic `Inquiry` rows.
+- **Untrusted public input hardening:** Public intake routes (`/api/v1/public/smart-links/:slug/*`) enforce dedicated per-IP and per-slug rate limits (`publicRateLimit.js`), honeypot bot traps, HMAC-signed dwell-time `formToken` checks, duplicate-burst suppression, and Zod sanitization (`inquiryValidation.service.js`) before persisting `Inquiry` records or triggering downstream analytics.
+- **Ground-truth feedback loop (#19 / #22):** Verified clicks, form submissions, and click-to-Telegram/call conversions on **published** posts reconcile `PredictionRecord.actualScore` via `metricsRecorder.reconcileSmartLinkConversion(postId)`, feeding real conversion outcomes into F06 prediction accuracy without polluting forecasts for unpublished drafts.
+- **RBAC & tenant isolation (F10):** Workspace endpoints (`/api/v1/inquiries`, `/api/v1/smart-links`, `/api/v1/posts/:id/smart-link`) enforce `inquiry.read` (owner & editor only — customer contact PII is hidden from viewers), `inquiry.manage` (owner & editor), and `inquiry.delete` (owner only) strictly scoped to the active workspace.
+
 ## AI microservice boundary
 
 The AI service is deliberately isolated from the core backend:

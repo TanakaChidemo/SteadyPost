@@ -1,6 +1,7 @@
 const BaseAdapter = require("./BaseAdapter");
 const businessProfileModel = require("../../models/businessProfile.model");
 const smartLinkModel = require("../../models/smartLink.model");
+const smartLinkService = require("../smartLink.service");
 const { isGbpListingVerified } = require("../../utils/gbpValidation");
 
 const VALID_TOPIC_TYPES = ["STANDARD", "EVENT", "OFFER", "ALERT"];
@@ -63,8 +64,18 @@ class GbpAdapter extends BaseAdapter {
   /**
    * Builds and validates a Google Business Profile Local Post payload.
    */
-  async buildLocalPostPayload({ content, mediaUrls = [], options = {}, workspaceId }) {
-    let websiteUrl = options.ctaUrl || null;
+  async buildLocalPostPayload({ postId, content, mediaUrls = [], options = {}, workspaceId }) {
+    let websiteUrl = options.callToAction?.url || options.ctaUrl || null;
+    if (!websiteUrl && postId && options.useSmartLink !== false) {
+      try {
+        const smartLink = await smartLinkModel.findPrimaryByPostId(postId);
+        if (smartLink?.shortSlug) {
+          websiteUrl = smartLinkService.buildLandingUrl(smartLink.shortSlug);
+        }
+      } catch (err) {
+        // non-blocking
+      }
+    }
     if (!websiteUrl && workspaceId) {
       try {
         const bp = await businessProfileModel.findByWorkspaceId(workspaceId);
@@ -188,7 +199,7 @@ class GbpAdapter extends BaseAdapter {
       );
     }
 
-    const payload = await this.buildLocalPostPayload({ content, mediaUrls, options, workspaceId });
+    const payload = await this.buildLocalPostPayload({ postId, content, mediaUrls, options, workspaceId });
     const mode = this.getPostingMode(account);
 
     this.logger.info({ postId, mode, topicType: payload.topicType }, "Publishing GBP Local Post (#13)");

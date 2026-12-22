@@ -7,6 +7,7 @@ const membershipModel = require("../src/models/membership.model");
 const userModel = require("../src/models/user.model");
 const postModel = require("../src/models/post.model");
 const campaignModel = require("../src/models/campaign.model");
+const inquiryModel = require("../src/models/inquiry.model");
 const ContentDraft = require("../src/models/contentDraft.model");
 const socialAccountModel = require("../src/models/socialAccount.model");
 const { ROLES, ACTIONS, can } = require("../src/auth/permissions");
@@ -40,6 +41,20 @@ describe("Permission matrix", () => {
       status: "planning",
       createdBy: people.owner.user.id,
     });
+
+  const newInquiry = async () => {
+    const post = await newPost();
+    return inquiryModel.create({
+      workspaceId: workspace.id,
+      postId: post.id,
+      contactName: "Matrix Lead",
+      contactMethod: "telegram",
+      contactValue: "@matrix_lead",
+      message: "Can I order two loaves?",
+      type: "order",
+      status: "new",
+    });
+  };
 
   // [permission, label, (who) => request]. Requests that change a post get a fresh one.
   const REQUESTS = [
@@ -106,6 +121,12 @@ describe("Permission matrix", () => {
     ["campaign.write", "create a campaign", () => ["post", "/campaigns", { name: "Spring Launch", goal: "Promote fresh pastries" }]],
     ["campaign.write", "edit a campaign", async () => ["put", `/campaigns/${(await newCampaign()).id}`, { status: "active" }]],
     ["campaign.delete", "delete a campaign", async () => ["delete", `/campaigns/${(await newCampaign()).id}`]],
+    ["inquiry.read", "list inquiries", () => ["get", "/inquiries"]],
+    ["inquiry.read", "see the inquiry summary", () => ["get", "/inquiries/summary"]],
+    ["inquiry.read", "list smart links", () => ["get", "/smart-links"]],
+    ["inquiry.manage", "update an inquiry", async () => ["patch", `/inquiries/${(await newInquiry()).id}`, { status: "contacted" }]],
+    ["inquiry.manage", "configure a post smart link", async () => ["put", `/posts/${(await newPost()).id}/smart-link`, { mode: "telegram" }]],
+    ["inquiry.delete", "delete an inquiry", async () => ["delete", `/inquiries/${(await newInquiry()).id}`]],
   ];
 
   beforeAll(async () => {
@@ -128,6 +149,8 @@ describe("Permission matrix", () => {
     const db = mongoose.connection;
     await postModel.Post.deleteMany({ workspaceId: workspace.id });
     await campaignModel.Campaign.deleteMany({ workspaceId: workspace.id });
+    await inquiryModel.Inquiry.deleteMany({ workspaceId: workspace.id });
+    await db.collection("smartlinks").deleteMany({ workspaceId: workspace.id });
     await db.collection("approvalevents").deleteMany({ workspaceId: workspace.id });
     await membershipModel.Membership.deleteMany({ workspaceId: workspace.id });
     await db.collection("businessprofiles").deleteMany({ workspaceId: workspace.id });
