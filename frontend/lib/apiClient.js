@@ -308,5 +308,12 @@ export const api = {
     addPosts: (id, data) => apiClient.post(`/campaigns/${id}/posts`, data).then((r) => r.data),
     submitAll: (id, data = {}) => apiClient.post(`/campaigns/${id}/submit-all`, data).then((r) => r.data),
     approveAll: (id, data = {}) => apiClient.post(`/campaigns/${id}/approve-all`, data).then((r) => r.data),
+    setAutoPublish: (id, allowEditorAutoPublish) =>
+      apiClient.post(`/campaigns/${id}/auto-publish`, { allowEditorAutoPublish }).then((r) => r.data),
+  },
+  approvals: {
+    listPending: () => apiClient.get("/approvals/pending").then((r) => r.data),
+    actOnPending: (postId, data) =>
+      apiClient.post(`/approvals/pending/${postId}/action`, data).then((r) => r.data),
   },
 };

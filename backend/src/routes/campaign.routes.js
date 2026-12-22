@@ -18,5 +18,6 @@ router.delete("/:id", requirePermission("campaign.delete"), controller.remove);
 router.post("/:id/posts", requirePermission("campaign.write"), controller.addPosts);
 router.post("/:id/submit-all", requirePermission("post.submit"), controller.submitAll);
 router.post("/:id/approve-all", requirePermission("post.review"), controller.approveAll);
+router.post("/:id/auto-publish", requirePermission("post.review"), controller.setAutoPublish);
 
 module.exports = router;

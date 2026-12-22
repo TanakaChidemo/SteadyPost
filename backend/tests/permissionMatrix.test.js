@@ -166,4 +166,127 @@ describe("Permission matrix", () => {
       expect(res.body.code).toBe("FORBIDDEN");
     }
   });
+
+  describe("the auto-publish exception (#25)", () => {
+    it("allows an Editor to publish from an already-approved campaign with allowEditorAutoPublish, and blocks all other cases", async () => {
+      const editorToken = people.editor.token;
+      const viewerToken = people.viewer.token;
+      const ownerToken = people.owner.token;
+
+      // 1. Unapproved campaign cannot enable auto-publish
+      const unapprovedCamp = await campaignModel.create({
+        workspaceId: workspace.id,
+        name: "Unapproved Campaign",
+        goal: "Test",
+        status: "planning",
+        createdBy: people.owner.user.id,
+      });
+      const toggleFail = await request(app)
+        .post(`/api/v1/campaigns/${unapprovedCamp.id}/auto-publish`)
+        .set("Authorization", `Bearer ${ownerToken}`)
+        .set("X-Workspace-Id", workspace.id)
+        .send({ allowEditorAutoPublish: true });
+      expect(toggleFail.status).toBe(409);
+
+      // 2. Editor cannot toggle auto-publish
+      const editorToggle = await request(app)
+        .post(`/api/v1/campaigns/${unapprovedCamp.id}/auto-publish`)
+        .set("Authorization", `Bearer ${editorToken}`)
+        .set("X-Workspace-Id", workspace.id)
+        .send({ allowEditorAutoPublish: true });
+      expect(editorToggle.status).toBe(403);
+
+      // 3. Approved campaign with allowEditorAutoPublish=false still blocks Editor
+      const approvedCamp = await campaignModel.create({
+        workspaceId: workspace.id,
+        name: "Approved Campaign",
+        goal: "Test",
+        status: "active",
+        approvedAt: new Date(),
+        approvedBy: people.owner.user.id,
+        allowEditorAutoPublish: false,
+        createdBy: people.owner.user.id,
+      });
+      const campPost = await postModel.create({
+        workspaceId: workspace.id,
+        campaignId: approvedCamp.id,
+        authorId: people.editor.user.id,
+        channel: "facebook",
+        status: "approved",
+        content: { title: "Camp Post", body: "Ready to go" },
+      });
+      const blockedBeforeToggle = await request(app)
+        .post(`/api/v1/posts/${campPost.id}/publish-now`)
+        .set("Authorization", `Bearer ${editorToken}`)
+        .set("X-Workspace-Id", workspace.id)
+        .send({});
+      expect(blockedBeforeToggle.status).toBe(403);
+
+      // 4. Owner enables allowEditorAutoPublish -> Editor can publish approved post from that campaign
+      const toggleOk = await request(app)
+        .post(`/api/v1/campaigns/${approvedCamp.id}/auto-publish`)
+        .set("Authorization", `Bearer ${ownerToken}`)
+        .set("X-Workspace-Id", workspace.id)
+        .send({ allowEditorAutoPublish: true });
+      expect(toggleOk.status).toBe(200);
+      expect(toggleOk.body.campaign.allowEditorAutoPublish).toBe(true);
+
+      const editorPublish = await request(app)
+        .post(`/api/v1/posts/${campPost.id}/publish-now`)
+        .set("Authorization", `Bearer ${editorToken}`)
+        .set("X-Workspace-Id", workspace.id)
+        .send({});
+      expect(editorPublish.status).not.toBe(403);
+      expect(editorPublish.status).toBeLessThan(500);
+
+      // 5. Viewer is still blocked even when allowEditorAutoPublish=true
+      const campPost2 = await postModel.create({
+        workspaceId: workspace.id,
+        campaignId: approvedCamp.id,
+        authorId: people.editor.user.id,
+        channel: "facebook",
+        status: "approved",
+        content: { title: "Camp Post 2", body: "Ready 2" },
+      });
+      const viewerPublish = await request(app)
+        .post(`/api/v1/posts/${campPost2.id}/publish-now`)
+        .set("Authorization", `Bearer ${viewerToken}`)
+        .set("X-Workspace-Id", workspace.id)
+        .send({});
+      expect(viewerPublish.status).toBe(403);
+
+      // 6. Editor still cannot publish a non-campaign post or a draft campaign post
+      const standaloneApproved = await newPost("approved");
+      const standaloneRes = await request(app)
+        .post(`/api/v1/posts/${standaloneApproved.id}/publish-now`)
+        .set("Authorization", `Bearer ${editorToken}`)
+        .set("X-Workspace-Id", workspace.id)
+        .send({});
+      expect(standaloneRes.status).toBe(403);
+
+      const campDraft = await postModel.create({
+        workspaceId: workspace.id,
+        campaignId: approvedCamp.id,
+        authorId: people.editor.user.id,
+        channel: "facebook",
+        status: "draft",
+        content: { title: "Draft Camp Post", body: "Not approved yet" },
+      });
+      const draftRes = await request(app)
+        .post(`/api/v1/posts/${campDraft.id}/publish-now`)
+        .set("Authorization", `Bearer ${editorToken}`)
+        .set("X-Workspace-Id", workspace.id)
+        .send({});
+      expect(draftRes.status).toBe(403);
+
+      // 7. Batch publish-approved works for Editor when scoped to the approved auto-publish campaign
+      const batchRes = await request(app)
+        .post("/api/v1/posts/publish-approved")
+        .set("Authorization", `Bearer ${editorToken}`)
+        .set("X-Workspace-Id", workspace.id)
+        .send({ campaignId: approvedCamp.id, postIds: [campPost2.id] });
+      expect(batchRes.status).toBe(202);
+      expect(batchRes.body.queuedCount).toBe(1);
+    });
+  });
 });

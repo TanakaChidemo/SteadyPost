@@ -3,7 +3,7 @@ const controller = require("../controllers/post.controller");
 const predictionController = require("../controllers/prediction.controller");
 const { requireAuth } = require("../middleware/auth");
 const { resolveWorkspace } = require("../middleware/workspaceContext");
-const { requirePermission } = require("../middleware/requirePermission");
+const { requirePermission, requirePublishOrCampaignException } = require("../middleware/requirePermission");
 
 const router = express.Router();
 router.use(requireAuth, resolveWorkspace);
@@ -14,7 +14,7 @@ router.post("/", requirePermission("post.write"), controller.create);
 router.get("/top-performing", controller.getTopPerforming);
 router.post("/generate-variants", requirePermission("post.write"), controller.generateVariants);
 router.post("/batch-create", requirePermission("post.write"), controller.batchCreate);
-router.post("/publish-approved", requirePermission("post.publish"), controller.publishApproved);
+router.post("/publish-approved", requirePublishOrCampaignException, controller.publishApproved);
 router.get("/:id", controller.getById);
 router.get("/:id/metrics", controller.getPostMetrics);
 router.get("/:id/live", controller.getLivePost);
@@ -26,7 +26,7 @@ router.post("/:id/submit-approval", requirePermission("post.submit"), controller
 router.post("/:id/approve", requirePermission("post.review"), controller.approve);
 router.post("/:id/request-changes", requirePermission("post.review"), controller.requestChanges);
 router.post("/:id/reject", requirePermission("post.review"), controller.reject);
-router.post("/:id/publish-now", requirePermission("post.publish"), controller.publishNow);
+router.post("/:id/publish-now", requirePublishOrCampaignException, controller.publishNow);
 // Editors may delete their own drafts; the controller keeps every other delete owner-only (post.delete).
 router.delete("/:id", requirePermission("post.write"), controller.deletePost);
 
