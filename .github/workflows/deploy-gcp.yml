@@ -153,4 +153,4 @@ jobs:
           fi
           gcloud run services update steadypost-backend \
             --region "${{ env.GCP_REGION }}" \
-            --update-env-vars "^@^FRONTEND_URL=${{ env.FRONTEND_URL }}@CORS_ORIGIN=${CORS_ORIGINS}@GOOGLE_REDIRECT_URI=${{ env.BACKEND_URL }}/api/v1/auth/oauth/google/callback"
+            --update-env-vars "^@^FRONTEND_URL=${{ env.FRONTEND_URL }}@BACKEND_URL=${{ env.BACKEND_URL }}@CORS_ORIGIN=${CORS_ORIGINS}@GOOGLE_REDIRECT_URI=${{ env.BACKEND_URL }}/api/v1/auth/oauth/google/callback"

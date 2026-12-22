@@ -18,10 +18,15 @@ async function aggregateSmartLinkStats(postId) {
 /**
  * Reconciles a post's F06 PredictionRecord actualScore from real SmartLink
  * clicks, form submissions, and click-to-Telegram/call actions (#12 -> #19/#22).
+ * Only runs for published posts so draft previews/tests never populate actualScore
+ * prematurely or pollute /predictions/accuracy.
  */
 async function reconcileSmartLinkConversion(postId) {
   if (!postId) return null;
   try {
+    const post = await postModel.findById(postId).catch(() => null);
+    if (!post || post.status !== "published") return null;
+
     const [latestMetrics, smartLinkStats] = await Promise.all([
       postMetricsModel.getLatestByPostId(postId).catch(() => null),
       aggregateSmartLinkStats(postId),

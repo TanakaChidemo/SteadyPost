@@ -923,7 +923,7 @@ paths:
   /public/smart-links/{slug}:
     get:
       tags: [Public Smart Links]
-      summary: Fetch public-safe landing page data and signed formToken for a post Smart Link (no auth)
+      summary: Fetch public-safe landing page data and signed formToken for a published post's Smart Link (no auth)
       parameters:
         - name: slug
           in: path
@@ -931,7 +931,7 @@ paths:
           schema: { type: string }
       responses:
         "200": { description: Public business/post preview, Telegram/call links, and signed formToken }
-        "404": { description: Link missing, disabled, or workspace archived }
+        "404": { description: Link missing/disabled, post not published, or workspace archived }
 
   /public/smart-links/{slug}/click:
     post:
@@ -980,7 +980,7 @@ paths:
   /public/smart-links/{slug}/action:
     post:
       tags: [Public Smart Links]
-      summary: Record a click-to-Telegram or click-to-call conversion tap and return target URL (rate-limited, no auth)
+      summary: Record a deduplicated click-to-Telegram or click-to-call conversion tap on SmartLink.actionClickCount and return target URL (rate-limited, no auth)
       parameters:
         - name: slug
           in: path
@@ -997,14 +997,15 @@ paths:
                 action: { type: string, enum: [telegram, call] }
                 type: { type: string, enum: [inquiry, order] }
       responses:
+        "200": { description: Repeat tap within dedup window; returns redirectUrl without double-counting }
         "201": { description: Action conversion recorded with redirectUrl }
         "400": { description: Action invalid or not configured for business }
-        "404": { description: Link not active }
+        "404": { description: Link not active or post not published }
 
   /inquiries:
     get:
       tags: [Inquiries]
-      summary: List workspace inquiries and orders captured from posts (F25)
+      summary: List workspace inquiries and orders captured from posts (F25; owner and editor only)
       security: [{ bearerAuth: [] }]
       parameters:
         - name: status
@@ -1021,6 +1022,7 @@ paths:
           schema: { type: string }
       responses:
         "200": { description: Filtered workspace inquiries }
+        "403": { description: Viewers cannot access customer contact inquiries }
 
   /inquiries/summary:
     get:

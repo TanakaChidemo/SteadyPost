@@ -27,7 +27,7 @@ export const NAV_ITEMS = [
   { href: "/dashboard", label: "Home", short: "Home", icon: HomeIcon },
   { href: "/dashboard/campaigns", label: "Campaigns", short: "Campaigns", icon: CalendarIcon, badge: "AI", signIn: true },
   { href: "/dashboard/content", label: "Content Studio", short: "Studio", icon: SparklesIcon, badge: "AI", signIn: true },
-  { href: "/dashboard/inquiries", label: "Inquiries", short: "Leads", icon: InboxIcon, signIn: true },
+  { href: "/dashboard/inquiries", label: "Inquiries", short: "Leads", icon: InboxIcon, signIn: true, permission: "inquiry.read" },
   { href: "/dashboard/accounts", label: "Social Accounts", short: "Accounts", icon: UsersIcon, signIn: true },
   { href: "/dashboard/team", label: "Team", short: "Team", icon: TeamIcon, signIn: true },
 ];
@@ -82,7 +82,7 @@ export function Sidebar() {
         <div>
           <p className="px-3 text-[11px] font-semibold tracking-wider text-subtle uppercase">Menu</p>
           <nav className="mt-2 space-y-1">
-            {NAV_ITEMS.map((item) => {
+            {NAV_ITEMS.filter((item) => !item.permission || !user || can(currentWorkspace, item.permission)).map((item) => {
               const Icon = item.icon;
               const isActive =
                 item.href === "/dashboard"

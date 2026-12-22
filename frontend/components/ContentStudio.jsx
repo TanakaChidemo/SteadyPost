@@ -1712,8 +1712,10 @@ export function ContentStudio() {
         {/* Smart Link & Lead Capture (F25): available on every post regardless of channel */}
         <SmartLinkCard
           postId={revisingPost?.id || activeDraft?.id || null}
+          postStatus={revisingPost?.status || activeDraft?.status || "draft"}
           initialSmartLink={revisingPost?.smartLink || activeDraft?.smartLink || null}
           canManage={can(currentWorkspace, "inquiry.manage")}
+          canReadInquiries={can(currentWorkspace, "inquiry.read")}
           hasGbpSelected={hasGbpSelected}
           onInsertIntoCaption={
             canWrite
@@ -1748,6 +1750,7 @@ export function ContentStudio() {
               postId={livePostId}
               socialAccounts={socialAccounts}
               canRefreshMetrics={canWrite}
+              canReadInquiries={can(currentWorkspace, "inquiry.read")}
               onClose={() => setLivePostId(null)}
             />
           ) : (

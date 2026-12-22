@@ -37,6 +37,7 @@ export function InquiriesManager() {
   const router = useRouter();
 
   const postIdFilter = searchParams?.get("postId") || "";
+  const canRead = can(currentWorkspace, "inquiry.read");
   const canManage = can(currentWorkspace, "inquiry.manage");
   const canDelete = can(currentWorkspace, "inquiry.delete");
 
@@ -58,7 +59,7 @@ export function InquiriesManager() {
   const [deleting, setDeleting] = useState(false);
 
   const loadData = useCallback(async () => {
-    if (!authReady || !user) return;
+    if (!authReady || !user || !canRead) return;
     setLoading(true);
     try {
       const params = {};
@@ -80,11 +81,11 @@ export function InquiriesManager() {
     } finally {
       setLoading(false);
     }
-  }, [authReady, user, statusFilter, typeFilter, postIdFilter, search, addToast]);
+  }, [authReady, user, canRead, statusFilter, typeFilter, postIdFilter, search, addToast]);
 
   useEffect(() => {
-    if (authReady && user) loadData();
-  }, [authReady, user, token, currentWorkspace, loadData]);
+    if (authReady && user && canRead) loadData();
+  }, [authReady, user, canRead, token, currentWorkspace, loadData]);
 
   const selected = items.find((i) => i.id === selectedId) || null;
 
@@ -102,6 +103,20 @@ export function InquiriesManager() {
         title="Inquiries & Post Conversions"
         description="Sign in to track clicks, inquiries, orders, and Telegram leads captured from your posts."
       />
+    );
+  }
+
+  if (authReady && user && currentWorkspace && !canRead) {
+    return (
+      <div className="max-w-lg mx-auto my-12 p-6 rounded-2xl bg-surface border border-line text-center space-y-2">
+        <div className="w-10 h-10 mx-auto rounded-full bg-surface-2 border border-line flex items-center justify-center text-subtle">
+          <InboxIcon className="w-5 h-5" />
+        </div>
+        <h1 className="text-base font-bold text-fg">Inquiries are restricted to owners and editors</h1>
+        <p className="text-xs text-muted">
+          Customer inquiries contain personal contact details (email, phone, and Telegram handles), so viewers don&apos;t have access. Ask the workspace owner for editor access if you manage leads.
+        </p>
+      </div>
     );
   }
 
@@ -405,12 +420,12 @@ export function InquiriesManager() {
                 </div>
                 {selected.smartLinkUrl && (
                   <a
-                    href={selected.smartLinkUrl}
+                    href={`${selected.smartLinkUrl}?preview=1`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="shrink-0 text-[11px] font-semibold text-accent-fg hover:underline"
                   >
-                    Landing page ↗
+                    Preview page ↗
                   </a>
                 )}
               </div>

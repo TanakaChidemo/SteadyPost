@@ -12,8 +12,10 @@ import { LinkIcon, ArrowUpRightIcon, CheckIcon } from "./Icons";
  */
 export function SmartLinkCard({
   postId,
+  postStatus = "draft",
   initialSmartLink = null,
   canManage = false,
+  canReadInquiries = false,
   hasGbpSelected = false,
   onInsertIntoCaption,
   onUseAsGbpCta,
@@ -153,15 +155,24 @@ export function SmartLinkCard({
               {copied ? <CheckIcon className="w-3 h-3 text-emerald-500" /> : null}
               <span>{copied ? "Copied" : "Copy"}</span>
             </button>
-            <a
-              href={link.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-2.5 py-1.5 rounded bg-surface border border-line hover:border-accent/50 text-[11px] font-semibold text-accent-fg transition flex items-center gap-0.5"
-            >
-              <span>Preview</span>
-              <ArrowUpRightIcon className="w-3 h-3" />
-            </a>
+            {postStatus === "published" ? (
+              <a
+                href={`${link.url}?preview=1`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-2.5 py-1.5 rounded bg-surface border border-line hover:border-accent/50 text-[11px] font-semibold text-accent-fg transition flex items-center gap-0.5"
+              >
+                <span>Preview</span>
+                <ArrowUpRightIcon className="w-3 h-3" />
+              </a>
+            ) : (
+              <span
+                title="Public landing page becomes reachable once this post is published"
+                className="px-2.5 py-1.5 rounded bg-surface-2 border border-line text-[11px] font-medium text-subtle"
+              >
+                Live on publish
+              </span>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-[11px]">
@@ -183,7 +194,7 @@ export function SmartLinkCard({
                 Use as GBP CTA URL
               </button>
             )}
-            {(link.inquiryCount > 0 || link.totalConversions > 0) && (
+            {canReadInquiries && (link.inquiryCount > 0 || link.totalConversions > 0) && (
               <Link
                 href={`/dashboard/inquiries?postId=${encodeURIComponent(postId)}`}
                 className="ml-auto font-semibold text-accent-fg hover:underline"

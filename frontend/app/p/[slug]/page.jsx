@@ -9,6 +9,7 @@ function LandingPageInner() {
   const params = useParams();
   const searchParams = useSearchParams();
   const slug = Array.isArray(params?.slug) ? params.slug[0] : params?.slug;
+  const isPreview = searchParams?.get("preview") === "1";
 
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -43,13 +44,13 @@ function LandingPageInner() {
         if (!active) return;
         setData(res);
 
-        // If arrived directly (not via /l/:slug redirect), record the click once.
-        if (!clickTrackedRef.current && searchParams?.get("tracked") !== "1") {
+        // If arrived directly (not via /l/:slug redirect or internal preview), record the click once.
+        if (!clickTrackedRef.current && !isPreview && searchParams?.get("tracked") !== "1") {
           clickTrackedRef.current = true;
           api.publicSmartLinks.trackClick(slug).catch(() => {});
         }
 
-        if (res.mode === "redirect" && res.redirectUrl && typeof window !== "undefined") {
+        if (!isPreview && res.mode === "redirect" && res.redirectUrl && typeof window !== "undefined") {
           window.location.replace(res.redirectUrl);
         }
       })
@@ -63,10 +64,18 @@ function LandingPageInner() {
     return () => {
       active = false;
     };
-  }, [slug, searchParams]);
+  }, [slug, searchParams, isPreview]);
 
   async function handleQuickAction(action) {
     if (!slug || actionBusy) return;
+    if (isPreview) {
+      const targetUrl = action === "telegram" ? data?.actions?.telegramUrl : data?.actions?.callUrl;
+      if (targetUrl && typeof window !== "undefined") {
+        if (action === "telegram") window.open(targetUrl, "_blank", "noopener,noreferrer");
+        else window.location.href = targetUrl;
+      }
+      return;
+    }
     setActionBusy(action);
     setSubmitError("");
     try {
@@ -91,6 +100,10 @@ function LandingPageInner() {
   async function handleSubmit(e) {
     e.preventDefault();
     if (!slug || submitting) return;
+    if (isPreview) {
+      setSubmitError("Preview mode — form submissions are disabled so test entries are not added to your leads inbox.");
+      return;
+    }
     setSubmitError("");
     setSubmitting(true);
     try {
@@ -190,6 +203,11 @@ function LandingPageInner() {
   return (
     <div className="min-h-screen bg-canvas text-fg py-8 px-4 sm:py-12">
       <main className="mx-auto w-full max-w-lg space-y-5">
+        {isPreview && (
+          <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-200 text-center font-medium">
+            Preview mode — clicks, Telegram/call taps, and form submissions are not recorded.
+          </div>
+        )}
         {/* Business header */}
         <header className="rounded-2xl bg-surface border border-line p-5 flex items-center gap-3.5 shadow-sm">
           {data.business?.logoUrl ? (

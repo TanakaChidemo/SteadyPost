@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const { z } = require("zod");
 const smartLinkModel = require("../models/smartLink.model");
 const inquiryModel = require("../models/inquiry.model");
@@ -15,6 +16,41 @@ const { normalizeTelegramHandle } = require("../validation/businessProfile");
 const { reconcileSmartLinkConversion } = require("../services/metricsRecorder");
 
 const DUPLICATE_WINDOW_MS = 5 * 60 * 1000;
+const ACTION_DEDUP_WINDOW_MS = 15 * 60 * 1000;
+const ACTION_DEDUP_MAX_ENTRIES = 5000;
+const PUBLIC_POST_STATUSES = new Set(["published"]);
+
+// In-memory TTL map keyed by hash(ip + userAgent + slug + action) so repeated
+// Telegram/Call taps by the same visitor don't inflate actionClickCount or F06 scores.
+const recentActionTaps = new Map();
+
+function actionVisitorKey(req, slug, action) {
+  const ip = req.ip || req.socket?.remoteAddress || "unknown";
+  const ua = String(req.get?.("user-agent") || "").slice(0, 200);
+  return crypto.createHash("sha256").update(`${ip}|${ua}|${slug}|${action}`).digest("hex").slice(0, 32);
+}
+
+function isDuplicateActionTap(key, now = Date.now()) {
+  const expiresAt = recentActionTaps.get(key);
+  if (expiresAt && expiresAt > now) {
+    return true;
+  }
+  if (recentActionTaps.size >= ACTION_DEDUP_MAX_ENTRIES) {
+    for (const [k, exp] of recentActionTaps.entries()) {
+      if (exp <= now) recentActionTaps.delete(k);
+    }
+    if (recentActionTaps.size >= ACTION_DEDUP_MAX_ENTRIES) {
+      const oldestKey = recentActionTaps.keys().next().value;
+      if (oldestKey) recentActionTaps.delete(oldestKey);
+    }
+  }
+  recentActionTaps.set(key, now + ACTION_DEDUP_WINDOW_MS);
+  return false;
+}
+
+function clearActionDedupCache() {
+  recentActionTaps.clear();
+}
 
 const updateSmartLinkSchema = z.object({
   mode: z.enum(smartLinkModel.SMART_LINK_MODES).optional(),
@@ -33,8 +69,9 @@ const updateSmartLinkSchema = z.object({
 });
 
 /**
- * Resolves a public SmartLink along with its active workspace, post, and profile.
- * Returns null if the link is missing, disabled, or belongs to an archived workspace.
+ * Resolves a public SmartLink along with its active workspace, published post, and profile.
+ * Returns null if the link is missing/disabled, the workspace is archived, or the post
+ * is not published (drafts, pending approval, and rejected posts are never public).
  */
 async function resolveActivePublicLink(slug) {
   const cleanSlug = String(slug || "").trim();
@@ -50,6 +87,7 @@ async function resolveActivePublicLink(slug) {
   ]);
 
   if (!workspace || workspace.status === "archived" || !post) return null;
+  if (!PUBLIC_POST_STATUSES.has(post.status)) return null;
   return { smartLink, workspace, post, businessProfile };
 }
 
@@ -220,8 +258,9 @@ async function submitPublicInquiry(req, res) {
 
 /**
  * POST /api/v1/public/smart-links/:slug/action (Public)
- * Records a click-to-Telegram or click-to-call conversion tap and logs a
- * lightweight Inquiry so owners see every lead in their inbox.
+ * Records a deduplicated click-to-Telegram or click-to-call conversion tap on the
+ * SmartLink (`actionClickCount`) and reconciles F06 actualScore, without creating a
+ * synthetic Inquiry row pointing back to the business's own contact details.
  */
 async function trackPublicAction(req, res) {
   const resolved = await resolveActivePublicLink(req.params.slug);
@@ -234,7 +273,7 @@ async function trackPublicAction(req, res) {
     return res.status(400).json({ error: "Action must be 'telegram' or 'call'", details: parsed.error.issues });
   }
 
-  const { action, type } = parsed.data;
+  const { action } = parsed.data;
   const { smartLink, post, businessProfile } = resolved;
   const actions = smartLinkService.resolveActionLinks({ smartLink, businessProfile, post });
 
@@ -249,32 +288,25 @@ async function trackPublicAction(req, res) {
     });
   }
 
+  const dedupKey = actionVisitorKey(req, smartLink.shortSlug, action);
+  if (isDuplicateActionTap(dedupKey)) {
+    return res.status(200).json({
+      ok: true,
+      action,
+      redirectUrl,
+      deduplicated: true,
+      actionClickCount: smartLink.actionClickCount || 0,
+    });
+  }
+
   const updated = await smartLinkModel.incrementActionClick(smartLink.id);
-
-  const inquiry = await inquiryModel.create({
-    workspaceId: smartLink.workspaceId,
-    postId: post.id,
-    smartLinkId: smartLink.id,
-    sourceChannel: post.channel || "",
-    contactName: action === "telegram" ? "Telegram visitor" : "Phone caller",
-    contactMethod: action,
-    contactValue: action === "telegram" ? `@${actions.telegramUsername}` : actions.phone,
-    message:
-      action === "telegram"
-        ? `Clicked "Message on Telegram" from post "${post.content?.title || "Untitled Post"}"`
-        : `Clicked "Call Now" from post "${post.content?.title || "Untitled Post"}"`,
-    type,
-    status: "new",
-    value: null,
-  });
-
   await reconcileSmartLinkConversion(post.id);
 
   return res.status(201).json({
     ok: true,
     action,
     redirectUrl,
-    inquiryId: inquiry.id,
+    deduplicated: false,
     actionClickCount: updated?.actionClickCount || (smartLink.actionClickCount || 0) + 1,
   });
 }
@@ -414,4 +446,5 @@ module.exports = {
   listSmartLinks,
   getForPost,
   updateForPost,
+  clearActionDedupCache,
 };

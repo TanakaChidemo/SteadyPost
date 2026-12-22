@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAppStore } from "../lib/store";
+import { can } from "../lib/roles";
 import { NAV_ITEMS } from "./Sidebar";
 
 /**
@@ -12,15 +13,16 @@ import { NAV_ITEMS } from "./Sidebar";
  */
 export function MobileNav() {
   const pathname = usePathname();
-  const { user, setAuthModalOpen } = useAppStore();
+  const { user, currentWorkspace, setAuthModalOpen } = useAppStore();
+  const visibleItems = NAV_ITEMS.filter((item) => !item.permission || !user || can(currentWorkspace, item.permission));
 
   return (
     <nav
       aria-label="Main"
       className="md:hidden fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
     >
-      <ul className="grid grid-cols-6">
-        {NAV_ITEMS.map((item) => {
+      <ul className={`grid ${visibleItems.length >= 6 ? "grid-cols-6" : "grid-cols-5"}`}>
+        {visibleItems.map((item) => {
           const Icon = item.icon;
           const active = item.href === "/dashboard" ? pathname === "/dashboard" : pathname?.startsWith(item.href);
           return (

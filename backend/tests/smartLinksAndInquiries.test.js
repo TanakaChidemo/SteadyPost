@@ -14,6 +14,8 @@ const predictionRecordModel = require("../src/models/predictionRecord.model");
 const GbpAdapter = require("../src/services/publishers/GbpAdapter");
 const { issueFormToken } = require("../src/services/inquiryValidation.service");
 const { createPerSlugSubmitLimiter } = require("../src/middleware/publicRateLimit");
+const { reconcileSmartLinkConversion } = require("../src/services/metricsRecorder");
+const { clearActionDedupCache } = require("../src/controllers/smartLink.controller");
 
 jest.setTimeout(45000);
 
@@ -151,6 +153,34 @@ describe("F25 (#12) — Smart Links, Inquiry & Order Capture, and Telegram Conve
       slug = res.body.smartLink.shortSlug;
     });
 
+    it("returns 404 for unpublished posts (draft, pending_approval, rejected) and does not populate F06 actualScore", async () => {
+      // Seed an F06 forecast for the draft before publishing
+      await predictionRecordModel.create({
+        workspaceId: workspace.id,
+        postId: post.id,
+        channel: "instagram",
+        predictedScore: 12,
+        modelVersion: "f06-prior-v1",
+      });
+
+      for (const status of ["draft", "pending_approval", "rejected"]) {
+        await postModel.updateById(post.id, { status });
+        expect((await request(app).get(`/api/v1/public/smart-links/${slug}`)).status).toBe(404);
+        expect((await request(app).get(`/l/${slug}`)).status).toBe(404);
+        expect((await request(app).post(`/api/v1/public/smart-links/${slug}/click`).set("X-Forwarded-For", "198.51.100.10").send({})).status).toBe(404);
+        expect((await request(app).post(`/api/v1/public/smart-links/${slug}/action`).set("X-Forwarded-For", "198.51.100.10").send({ action: "telegram" })).status).toBe(404);
+        expect((await request(app).post(`/api/v1/public/smart-links/${slug}/submit`).set("X-Forwarded-For", "198.51.100.10").send({})).status).toBe(404);
+
+        // Even calling reconciliation directly must not set actualScore before publish
+        await reconcileSmartLinkConversion(post.id);
+        const pred = await predictionRecordModel.getLatestByPostId(post.id);
+        expect(pred.actualScore).toBeNull();
+      }
+
+      // Now publish the post so subsequent tests exercise the live public landing page
+      await postModel.updateById(post.id, { status: "published", publishedAt: new Date() });
+    });
+
     it("returns public-safe landing data and Telegram/Call links without leaking private fields", async () => {
       const res = await request(app).get(`/api/v1/public/smart-links/${slug}`);
       expect(res.status).toBe(200);
@@ -228,6 +258,8 @@ describe("F25 (#12) — Smart Links, Inquiry & Order Capture, and Telegram Conve
         workspaceId: archivedWs.id,
         authorId: owner.id,
         channel: "facebook",
+        status: "published",
+        publishedAt: new Date(),
         content: { title: "Old Post", body: "Archived" },
       });
       const archivedLink = await smartLinkModel.findPrimaryByPostId(archivedPost.id);
@@ -262,12 +294,18 @@ describe("F25 (#12) — Smart Links, Inquiry & Order Capture, and Telegram Conve
       ]);
       botSlug = botRes.body.smartLink.shortSlug;
       validSlug = validRes.body.smartLink.shortSlug;
+      await Promise.all([
+        postModel.updateById(botRes.body.id, { status: "published", publishedAt: new Date() }),
+        postModel.updateById(validRes.body.id, { status: "published", publishedAt: new Date() }),
+      ]);
+      clearActionDedupCache();
     });
 
     it("rejects honeypot bot submissions without persisting or incrementing counters", async () => {
       const validToken = issueFormToken(botSlug, Date.now() - 5000);
       const res = await request(app)
         .post(`/api/v1/public/smart-links/${botSlug}/submit`)
+        .set("X-Forwarded-For", "198.51.100.20")
         .send({
           contactName: "Spam Bot",
           contactMethod: "email",
@@ -287,6 +325,7 @@ describe("F25 (#12) — Smart Links, Inquiry & Order Capture, and Telegram Conve
       const freshToken = issueFormToken(botSlug, Date.now());
       const fastRes = await request(app)
         .post(`/api/v1/public/smart-links/${botSlug}/submit`)
+        .set("X-Forwarded-For", "198.51.100.21")
         .send({
           contactName: "Fast Bot",
           contactMethod: "email",
@@ -299,6 +338,7 @@ describe("F25 (#12) — Smart Links, Inquiry & Order Capture, and Telegram Conve
 
       const forgedRes = await request(app)
         .post(`/api/v1/public/smart-links/${botSlug}/submit`)
+        .set("X-Forwarded-For", "198.51.100.22")
         .send({
           contactName: "Forged Bot",
           contactMethod: "email",
@@ -315,6 +355,7 @@ describe("F25 (#12) — Smart Links, Inquiry & Order Capture, and Telegram Conve
 
       const badTelegram = await request(app)
         .post(`/api/v1/public/smart-links/${validSlug}/submit`)
+        .set("X-Forwarded-For", "198.51.100.30")
         .send({
           contactName: "Rudo",
           contactMethod: "telegram",
@@ -326,6 +367,7 @@ describe("F25 (#12) — Smart Links, Inquiry & Order Capture, and Telegram Conve
 
       const cleanSubmit = await request(app)
         .post(`/api/v1/public/smart-links/${validSlug}/submit`)
+        .set("X-Forwarded-For", "198.51.100.30")
         .send({
           contactName: "<b>Rudo Moyo</b>",
           contactMethod: "telegram",
@@ -352,6 +394,7 @@ describe("F25 (#12) — Smart Links, Inquiry & Order Capture, and Telegram Conve
       // Duplicate burst within 5 minutes is rejected
       const dupRes = await request(app)
         .post(`/api/v1/public/smart-links/${validSlug}/submit`)
+        .set("X-Forwarded-For", "198.51.100.30")
         .send({
           contactName: "Rudo Moyo",
           contactMethod: "telegram",
@@ -375,27 +418,49 @@ describe("F25 (#12) — Smart Links, Inquiry & Order Capture, and Telegram Conve
       expect(third.body.code).toBe("RATE_LIMITED");
     });
 
-    it("records click-to-Telegram and click-to-call actions as real conversions", async () => {
+    it("records deduplicated click-to-Telegram and click-to-call taps without creating Inquiry rows", async () => {
+      const inquiriesBefore = await inquiryModel.findByWorkspaceId(workspace.id);
+
       const tgRes = await request(app)
         .post(`/api/v1/public/smart-links/${validSlug}/action`)
+        .set("X-Forwarded-For", "198.51.100.40")
         .send({ action: "telegram", type: "inquiry" });
 
       expect(tgRes.status).toBe(201);
       expect(tgRes.body.action).toBe("telegram");
+      expect(tgRes.body.deduplicated).toBe(false);
       expect(tgRes.body.redirectUrl).toContain("https://t.me/harare_bakery?text=");
-      expect(tgRes.body.inquiryId).toBeTruthy();
+      expect(tgRes.body.inquiryId).toBeUndefined();
+
+      // Repeat tap from the same visitor within 15 minutes returns redirectUrl without double-counting
+      const tgDupRes = await request(app)
+        .post(`/api/v1/public/smart-links/${validSlug}/action`)
+        .set("X-Forwarded-For", "198.51.100.40")
+        .send({ action: "telegram", type: "inquiry" });
+
+      expect(tgDupRes.status).toBe(200);
+      expect(tgDupRes.body.deduplicated).toBe(true);
+      expect(tgDupRes.body.redirectUrl).toContain("https://t.me/harare_bakery?text=");
+      expect(tgDupRes.body.actionClickCount).toBe(1);
 
       const callRes = await request(app)
         .post(`/api/v1/public/smart-links/${validSlug}/action`)
+        .set("X-Forwarded-For", "198.51.100.40")
         .send({ action: "call", type: "order" });
 
       expect(callRes.status).toBe(201);
       expect(callRes.body.action).toBe("call");
+      expect(callRes.body.deduplicated).toBe(false);
       expect(callRes.body.redirectUrl).toBe("tel:+263771234567");
+      expect(callRes.body.inquiryId).toBeUndefined();
 
       const updatedLink = await smartLinkModel.findBySlug(validSlug);
       expect(updatedLink.actionClickCount).toBe(2);
       expect(updatedLink.formSubmissionCount).toBe(1);
+
+      // No synthetic Inquiry records were added for Telegram/Call taps
+      const inquiriesAfter = await inquiryModel.findByWorkspaceId(workspace.id);
+      expect(inquiriesAfter.length).toBe(inquiriesBefore.length);
     });
   });
 
@@ -406,7 +471,7 @@ describe("F25 (#12) — Smart Links, Inquiry & Order Capture, and Telegram Conve
         .set("Authorization", `Bearer ${token}`)
         .set("X-Workspace-Id", workspace.id);
       expect(listRes.status).toBe(200);
-      expect(listRes.body.items.length).toBeGreaterThanOrEqual(3);
+      expect(listRes.body.items.length).toBeGreaterThanOrEqual(1);
 
       const target = listRes.body.items.find((i) => i.contactValue === "@rudo_moyo");
       expect(target).toBeDefined();
@@ -475,6 +540,7 @@ describe("F25 (#12) — Smart Links, Inquiry & Order Capture, and Telegram Conve
       const validToken = issueFormToken(smartLink.shortSlug, Date.now() - 4000);
       const subRes = await request(app)
         .post(`/api/v1/public/smart-links/${smartLink.shortSlug}/submit`)
+        .set("X-Forwarded-For", "198.51.100.50")
         .send({
           contactName: "Tinashe",
           contactMethod: "email",
