@@ -507,6 +507,27 @@ export function CampaignPlanner() {
     }
   }
 
+  async function handleToggleAutoPublish() {
+    if (!selectedCampaign) return;
+    const next = !selectedCampaign.allowEditorAutoPublish;
+    setBulkBusy("autopublish");
+    try {
+      const res = await api.campaigns.setAutoPublish(selectedCampaign.id, next);
+      setSelectedCampaign((prev) => ({ ...prev, ...res.campaign }));
+      setCampaigns((prev) => prev.map((c) => (c.id === res.campaign.id ? { ...c, ...res.campaign } : c)));
+      addToast(
+        "success",
+        next
+          ? "Editors can now publish approved posts from this campaign without a second sign-off"
+          : "Editor auto-publish disabled for this campaign"
+      );
+    } catch (err) {
+      addToast("error", err.response?.data?.error || "Failed to update auto-publish setting");
+    } finally {
+      setBulkBusy(null);
+    }
+  }
+
   async function handlePublishApproved() {
     if (!selectedCampaign) return;
     setBulkBusy("publish");
@@ -1732,7 +1753,11 @@ export function CampaignPlanner() {
                             <span>Approve and schedule all</span>
                           </button>
                         )}
-                      {canPublish && selectedCampaign.postStats?.approved > 0 && (
+                      {(canPublish ||
+                        (canWrite &&
+                          selectedCampaign.allowEditorAutoPublish &&
+                          selectedCampaign.approvedAt)) &&
+                        selectedCampaign.postStats?.approved > 0 && (
                         <button
                           type="button"
                           onClick={handlePublishApproved}
@@ -1747,6 +1772,26 @@ export function CampaignPlanner() {
                           <span>Queue Approved ({selectedCampaign.postStats.approved})</span>
                         </button>
                       )}
+                      {canReview &&
+                        (selectedCampaign.approvedAt || selectedCampaign.status === "active") && (
+                          <button
+                            type="button"
+                            onClick={handleToggleAutoPublish}
+                            disabled={Boolean(bulkBusy)}
+                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded border text-xs font-semibold transition ${
+                              selectedCampaign.allowEditorAutoPublish
+                                ? "bg-indigo-500/15 border-indigo-500/50 text-accent-fg"
+                                : "bg-surface border-line text-muted hover:text-fg"
+                            }`}
+                            title="Allow Editors to publish approved posts in this approved campaign without a second sign-off"
+                          >
+                            <span>
+                              {selectedCampaign.allowEditorAutoPublish
+                                ? "Editor auto-publish: On"
+                                : "Allow editor auto-publish"}
+                            </span>
+                          </button>
+                        )}
                     </div>
                   </div>
 

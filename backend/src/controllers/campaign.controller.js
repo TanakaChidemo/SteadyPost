@@ -790,8 +790,15 @@ async function approveAll(req, res) {
   }
 
   let updatedCampaign = campaign;
-  if (approved.length > 0 && campaign.status === "planning") {
-    updatedCampaign = await campaignModel.updateById(campaign.id, { status: "active" });
+  if (approved.length > 0) {
+    const patch = {
+      approvedAt: campaign.approvedAt || new Date(),
+      approvedBy: campaign.approvedBy || req.user.id,
+    };
+    if (campaign.status === "planning") {
+      patch.status = "active";
+    }
+    updatedCampaign = await campaignModel.updateById(campaign.id, patch);
   }
 
   return res.json({
@@ -947,6 +954,49 @@ async function monthlyPlan(req, res) {
   });
 }
 
+/**
+ * POST /campaigns/:id/auto-publish
+ * Owner-only toggle (#25): allows Editors to publish approved posts from an
+ * already-approved campaign without a second sign-off.
+ */
+async function setAutoPublish(req, res) {
+  const parsed = z.object({ allowEditorAutoPublish: z.boolean() }).safeParse(req.body || {});
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Validation failed", details: parsed.error.issues });
+  }
+
+  const campaign = await campaignModel.findByIdForWorkspace(req.params.id, req.workspaceId);
+  if (!campaign) {
+    return res.status(404).json({ error: "Campaign not found" });
+  }
+
+  const { allowEditorAutoPublish } = parsed.data;
+  const patch = { allowEditorAutoPublish };
+
+  if (allowEditorAutoPublish) {
+    let isApproved = Boolean(campaign.approvedAt);
+    if (!isApproved && campaign.status === "active") {
+      const posts = await postModel.findByWorkspaceId(req.workspaceId, {
+        campaignId: campaign.id,
+        limit: 50,
+      });
+      isApproved = posts.some((p) => ["approved", "scheduled", "published"].includes(p.status));
+    }
+    if (!isApproved) {
+      return res.status(409).json({
+        error: "Campaign must be approved by an Owner before enabling editor auto-publish.",
+      });
+    }
+    if (!campaign.approvedAt) {
+      patch.approvedAt = new Date();
+      patch.approvedBy = req.user.id;
+    }
+  }
+
+  const updated = await campaignModel.updateById(campaign.id, patch);
+  return res.json({ campaign: updated });
+}
+
 module.exports = {
   plan,
   monthlySuggestions,
@@ -959,4 +1009,5 @@ module.exports = {
   addPosts,
   submitAll,
   approveAll,
+  setAutoPublish,
 };
