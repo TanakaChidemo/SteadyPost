@@ -75,10 +75,21 @@ async function updateById(id, updates) {
   return withId(await FeedbackComparison.findByIdAndUpdate(id, updates, { new: true }).lean());
 }
 
+async function voteIfUnrevealed(id, workspaceId, updates) {
+  return withId(
+    await FeedbackComparison.findOneAndUpdate(
+      { _id: id, workspaceId, revealed: false },
+      updates,
+      { new: true }
+    ).lean()
+  );
+}
+
 module.exports = {
   FeedbackComparison,
   create,
   findByIdForWorkspace,
   findByWorkspaceId,
   updateById,
+  voteIfUnrevealed,
 };

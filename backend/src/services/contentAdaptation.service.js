@@ -203,7 +203,9 @@ async function adaptIdeaToChannels({
       adapterProvider: llmProvider,
     }),
     workspaceId && usePerformanceFeedback !== false
-      ? performanceFeedbackService.buildPerformanceContext(workspaceId).catch(() => null)
+      ? performanceFeedbackService
+          .buildPerChannelPerformanceContext(workspaceId, targetChannels)
+          .catch(() => null)
       : Promise.resolve(null),
   ]);
 
@@ -273,13 +275,15 @@ async function adaptIdeaToChannels({
         };
       }
 
+      const chPerfContext =
+        performanceContext?.byChannel?.[specKey] || performanceContext;
       return buildLocalChannelVariant({
         channel,
         idea,
         tone,
         businessProfile,
         sourcePost,
-        performanceContext,
+        performanceContext: chPerfContext,
       });
     });
 
@@ -304,16 +308,19 @@ async function adaptIdeaToChannels({
   }
 
   // 2. Fallback to local template adaptation
-  const variants = targetChannels.map((channel) =>
-    buildLocalChannelVariant({
+  const variants = targetChannels.map((channel) => {
+    const specKey = channel === "google_business" ? "gbp" : channel;
+    const chPerfContext =
+      performanceContext?.byChannel?.[specKey] || performanceContext;
+    return buildLocalChannelVariant({
       channel,
       idea,
       tone,
       businessProfile,
       sourcePost,
-      performanceContext,
-    })
-  );
+      performanceContext: chPerfContext,
+    });
+  });
 
   const requestedLabel = llmModelRouter.getProviderLabel(routing.requestedProvider);
   return {

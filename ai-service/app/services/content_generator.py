@@ -85,11 +85,29 @@ def _format_profile_context(business_profile: dict | None) -> str:
     return f" Context: {', '.join(parts)}." if parts else ""
 
 
-def _format_performance_context(performance_context: dict | None) -> str:
+def _format_performance_context(
+    performance_context: dict | None, channel: str | None = None
+) -> str:
     if not performance_context or not isinstance(performance_context, dict):
         return ""
     if not performance_context.get("hasData"):
         return ""
+
+    by_channel = performance_context.get("byChannel")
+    if isinstance(by_channel, dict) and by_channel:
+        if channel and isinstance(by_channel.get(channel), dict):
+            return _format_performance_context(by_channel[channel], channel=None)
+        if not channel:
+            sections = []
+            for ch_name, ch_ctx in by_channel.items():
+                if isinstance(ch_ctx, dict) and ch_ctx.get("hasData"):
+                    ch_summary = str(ch_ctx.get("promptSummary") or "").strip()
+                    if ch_summary:
+                        sections.append(f"[{ch_name}]\n{ch_summary[:450]}")
+            if sections:
+                joined = "\n\n".join(sections)
+                return f"\n\nPer-channel performance feedback (Plan -> Learn loop):\n{joined}"
+
     summary = str(performance_context.get("promptSummary") or "").strip()
     if summary:
         return f"\n\nWorkspace performance feedback (Plan -> Learn loop):\n{summary[:1200]}"
@@ -484,7 +502,6 @@ def generate_variants(
 
     idea = idea.strip()[:5000]
     profile_context = _format_profile_context(business_profile)
-    perf_block = _format_performance_context(performance_context)
 
     def _invoke(client, model_name, provider_name, _label):
         variants_by_channel = {}
@@ -500,7 +517,7 @@ def generate_variants(
                     client,
                     model_name,
                     provider_name,
-                    perf_block,
+                    _format_performance_context(performance_context, ch),
                 ): ch
                 for ch in channels
             }

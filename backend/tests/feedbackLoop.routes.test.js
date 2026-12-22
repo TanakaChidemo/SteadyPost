@@ -135,6 +135,11 @@ describe("Feedback Loop & Blind Comparison API (#22)", () => {
     expect(comp.winnerStrategy).toBeUndefined();
     expect(comp.draftA.body).toBeTruthy();
     expect(comp.draftB.body).toBeTruthy();
+    // Blindness: predictedScore, normalizedScore, modelVersion, provider must be hidden pre-vote
+    expect(comp.draftA.predictedScore).toBeUndefined();
+    expect(comp.draftA.provider).toBeUndefined();
+    expect(comp.draftA.modelVersion).toBeUndefined();
+    expect(comp.draftB.predictedScore).toBeUndefined();
 
     // Cross-tenant isolation check
     const crossVote = await request(app)
@@ -159,11 +164,28 @@ describe("Feedback Loop & Blind Comparison API (#22)", () => {
     expect(voteRes.status).toBe(200);
     expect(voteRes.body.comparison.revealed).toBe(true);
     expect(voteRes.body.comparison.winnerStrategy).toBe("loop_informed");
+    expect(typeof voteRes.body.comparison.draftA.predictedScore).toBe("number");
     expect(voteRes.body.evaluationStats.loopWins).toBe(1);
     expect(voteRes.body.evaluationStats.loopWinRatePct).toBe(100);
     expect(voteRes.body.evaluationStats.liveComparison.pairsEvaluated).toBe(1);
     expect(voteRes.body.evaluationStats.liveComparison.avgLoopActual).toBeGreaterThan(
       voteRes.body.evaluationStats.liveComparison.avgBaselineActual
     );
+
+    // Duplicate vote after reveal is rejected with 409
+    const secondVote = await request(app)
+      .post(`/api/v1/feedback/compare/${comp.id}/vote`)
+      .set("Authorization", `Bearer ${ownerAToken}`)
+      .send({ winner: loopSide === "A" ? "B" : "A" });
+    expect(secondVote.status).toBe(409);
+  });
+
+  it("rejects compare when workspace has no published posts with metrics yet", async () => {
+    const emptyRes = await request(app)
+      .post("/api/v1/feedback/compare")
+      .set("Authorization", `Bearer ${ownerBToken}`)
+      .send({ topic: "Fresh espresso", channel: "instagram" });
+    expect(emptyRes.status).toBe(400);
+    expect(emptyRes.body.error).toMatch(/not enough published posts/i);
   });
 });

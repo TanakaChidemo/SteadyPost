@@ -1,11 +1,6 @@
-const postModel = require("../models/post.model");
-const postMetricsModel = require("../models/postMetrics.model");
-const smartLinkModel = require("../models/smartLink.model");
 const predictionRecordModel = require("../models/predictionRecord.model");
-const { computeActualEngagementScore } = require("./prediction/engagementScore");
 const { normalizeChannel, normalizeChannelFilter } = require("./prediction/channelNormalizer");
 
-const MIN_LIVE_HISTORY_PREFERRED = 8;
 const DEFAULT_TOP_K = 3;
 const DEFAULT_BOTTOM_K = 3;
 
@@ -89,10 +84,11 @@ function extractPatterns(topPerformers, bottomPerformers) {
   };
 }
 
-function buildPromptSummary({ topPerformers, bottomPerformers, patterns, avgScore }) {
+function buildPromptSummary({ topPerformers, bottomPerformers, patterns, avgScore, channelLabel = null }) {
   if (topPerformers.length === 0) return "";
+  const scope = channelLabel ? `${channelLabel} engagement benchmark` : "Workspace engagement benchmark";
   const lines = [
-    `Workspace engagement benchmark: average score ${avgScore}.`,
+    `${scope}: average score ${avgScore}.`,
     "Top-performing posts to emulate (hooks, structure, CTA):",
     ...topPerformers.map(
       (p, idx) =>
@@ -117,180 +113,70 @@ function buildPromptSummary({ topPerformers, bottomPerformers, patterns, avgScor
   return lines.join("\n");
 }
 
-/**
- * Collects published posts with PostMetrics for a workspace and returns the
- * top and bottom performers plus extracted patterns for draft generation (#22).
- */
-async function buildPerformanceContext(
-  workspaceId,
-  { channel = null, topK = DEFAULT_TOP_K, bottomK = DEFAULT_BOTTOM_K, includeSimulated = undefined, limit = 150 } = {}
-) {
-  if (!workspaceId) {
-    return {
-      hasData: false,
-      sampleCount: 0,
-      usesSimulatedHistory: false,
-      avgScore: 0,
-      topPerformers: [],
-      bottomPerformers: [],
-      patterns: extractPatterns([], []),
-      promptSummary: "",
-      generatedAt: new Date().toISOString(),
-    };
+function emptyPerformanceContext() {
+  return {
+    hasData: false,
+    sampleCount: 0,
+    liveCount: 0,
+    simulatedCount: 0,
+    usesSimulatedHistory: false,
+    avgScore: 0,
+    topPerformers: [],
+    bottomPerformers: [],
+    patterns: extractPatterns([], []),
+    promptSummary: "",
+    generatedAt: new Date().toISOString(),
+  };
+}
+
+function summarizeHistoryEntries(entries, { topK = DEFAULT_TOP_K, bottomK = DEFAULT_BOTTOM_K, meta = {}, channelLabel = null } = {}) {
+  if (!entries || entries.length === 0) {
+    return emptyPerformanceContext();
   }
 
-  const normalizedFilter = normalizeChannelFilter(channel);
-  const query = { workspaceId, status: "published" };
-  const posts = await postModel.Post.find(query)
-    .sort({ publishedAt: -1, createdAt: -1 })
-    .limit(limit)
-    .lean();
+  const normalized = entries.map((h) => ({
+    postId: h.postId || h.id,
+    channel: normalizeChannel(h.channel),
+    body: h.body || "",
+    excerpt: summarizePostText(h.body || "", 140),
+    hashtags: Array.isArray(h.hashtags) ? h.hashtags : [],
+    mediaCount: Array.isArray(h.mediaUrls) ? h.mediaUrls.length : 0,
+    publishedAt: h.publishedAt || null,
+    simulated: Boolean(h.simulated),
+    actualScore: Math.round((Number(h.actualScore) || 0) * 100) / 100,
+    metrics: h.metrics || {},
+  }));
 
-  if (!posts || posts.length === 0) {
-    return {
-      hasData: false,
-      sampleCount: 0,
-      usesSimulatedHistory: false,
-      avgScore: 0,
-      topPerformers: [],
-      bottomPerformers: [],
-      patterns: extractPatterns([], []),
-      promptSummary: "",
-      generatedAt: new Date().toISOString(),
-    };
-  }
-
-  const postIds = posts.map((p) => p._id);
-  const [allMetrics, allLinks] = await Promise.all([
-    postMetricsModel.PostMetrics.find({ postId: { $in: postIds } })
-      .sort({ captureTime: -1 })
-      .lean(),
-    smartLinkModel.SmartLink.find({ postId: { $in: postIds } }).lean().catch(() => []),
-  ]);
-
-  const latestMetricByPostId = new Map();
-  for (const m of allMetrics) {
-    if (!latestMetricByPostId.has(m.postId)) {
-      latestMetricByPostId.set(m.postId, m);
-    }
-  }
-
-  const linksByPostId = new Map();
-  for (const link of allLinks || []) {
-    const prev = linksByPostId.get(link.postId) || { clickCount: 0, formSubmissionCount: 0 };
-    linksByPostId.set(link.postId, {
-      clickCount: prev.clickCount + (Number(link.clickCount) || 0),
-      formSubmissionCount: prev.formSubmissionCount + (Number(link.formSubmissionCount) || 0),
-    });
-  }
-
-  const liveEntries = [];
-  const simulatedEntries = [];
-
-  for (const post of posts) {
-    const metric = latestMetricByPostId.get(post._id);
-    if (!metric) continue;
-
-    const normCh = normalizeChannel(post.channel);
-    if (normalizedFilter && normCh !== normalizedFilter) continue;
-
-    const smartLinkStats = linksByPostId.get(post._id) || null;
-    const actualScore = computeActualEngagementScore(metric, { smartLinkStats });
-    const simulated = Boolean(metric.simulated || post.publishSimulated);
-
-    const entry = {
-      postId: post._id,
-      channel: normCh,
-      title: post.content?.title || "",
-      body: post.content?.body || "",
-      excerpt: summarizePostText(post.content?.body || "", 140),
-      hashtags: Array.isArray(post.content?.hashtags) ? post.content.hashtags : [],
-      mediaCount: Array.isArray(post.content?.mediaUrls) ? post.content.mediaUrls.length : 0,
-      publishedAt: post.publishedAt ? new Date(post.publishedAt).toISOString() : null,
-      simulated,
-      actualScore: Math.round(actualScore * 100) / 100,
-      metrics: {
-        reach: Number(metric.reach) || 0,
-        likes: Number(metric.likes) || 0,
-        comments: Number(metric.comments) || 0,
-        shares: Number(metric.shares) || 0,
-        clicks: Number(metric.clicks) || 0,
-      },
-    };
-
-    if (simulated) simulatedEntries.push(entry);
-    else liveEntries.push(entry);
-  }
-
-  // If channel-filtered yielded nothing, retry across all workspace channels
-  if (normalizedFilter && liveEntries.length === 0 && simulatedEntries.length === 0) {
-    return buildPerformanceContext(workspaceId, {
-      channel: null,
-      topK,
-      bottomK,
-      includeSimulated,
-      limit,
-    });
-  }
-
-  let chosen;
-  let usesSimulatedHistory = false;
-  if (includeSimulated === false) {
-    chosen = liveEntries;
-  } else if (includeSimulated === true) {
-    chosen = [...liveEntries, ...simulatedEntries];
-    usesSimulatedHistory = simulatedEntries.length > 0;
-  } else if (liveEntries.length >= MIN_LIVE_HISTORY_PREFERRED) {
-    chosen = liveEntries;
-  } else {
-    chosen = [...liveEntries, ...simulatedEntries];
-    usesSimulatedHistory = simulatedEntries.length > 0;
-  }
-
-  if (chosen.length === 0) {
-    return {
-      hasData: false,
-      sampleCount: 0,
-      usesSimulatedHistory: false,
-      avgScore: 0,
-      topPerformers: [],
-      bottomPerformers: [],
-      patterns: extractPatterns([], []),
-      promptSummary: "",
-      generatedAt: new Date().toISOString(),
-    };
-  }
-
-  const sortedDesc = [...chosen].sort((a, b) => b.actualScore - a.actualScore);
+  const sortedDesc = [...normalized].sort((a, b) => b.actualScore - a.actualScore);
   const effectiveTopK =
-    chosen.length >= 2 && chosen.length <= topK
-      ? Math.max(1, Math.floor(chosen.length / 2))
+    normalized.length >= 2 && normalized.length <= topK
+      ? Math.max(1, Math.floor(normalized.length / 2))
       : topK;
   const topPerformers = sortedDesc.slice(0, effectiveTopK);
   const topIds = new Set(topPerformers.map((p) => p.postId));
 
-  // Keep bottom performers disjoint from top performers when possible
-  const remainingAsc = [...chosen]
+  const remainingAsc = [...normalized]
     .filter((p) => !topIds.has(p.postId))
     .sort((a, b) => a.actualScore - b.actualScore);
   const bottomPerformers = remainingAsc.slice(0, bottomK);
 
   const avgScore =
-    Math.round((chosen.reduce((sum, p) => sum + p.actualScore, 0) / chosen.length) * 100) / 100;
+    Math.round((normalized.reduce((sum, p) => sum + p.actualScore, 0) / normalized.length) * 100) / 100;
   const patterns = extractPatterns(topPerformers, bottomPerformers);
   const promptSummary = buildPromptSummary({
     topPerformers,
     bottomPerformers,
     patterns,
     avgScore,
+    channelLabel,
   });
 
   return {
     hasData: true,
-    sampleCount: chosen.length,
-    liveCount: liveEntries.length,
-    simulatedCount: simulatedEntries.length,
-    usesSimulatedHistory,
+    sampleCount: normalized.length,
+    liveCount: meta.liveCount ?? normalized.filter((e) => !e.simulated).length,
+    simulatedCount: meta.simulatedCount ?? normalized.filter((e) => e.simulated).length,
+    usesSimulatedHistory: Boolean(meta.usesSimulatedHistory),
     avgScore,
     topPerformers,
     bottomPerformers,
@@ -301,28 +187,124 @@ async function buildPerformanceContext(
 }
 
 /**
- * Computes prediction residual calibration from evaluated PredictionRecords
- * so F06 predictions self-calibrate as new post metrics arrive (#22).
+ * Collects published posts with PostMetrics for a workspace (reusing
+ * predictionService.loadWorkspaceHistory so metrics + SmartLink click/tap/form
+ * scoring stay identical) and returns top/bottom performers + patterns (#22).
  */
-async function getPredictionCalibration(workspaceId, { channel = null, limit = 50 } = {}) {
+async function buildPerformanceContext(
+  workspaceId,
+  { channel = null, topK = DEFAULT_TOP_K, bottomK = DEFAULT_BOTTOM_K, includeSimulated = undefined, limit = 150 } = {}
+) {
+  if (!workspaceId) return emptyPerformanceContext();
+
+  // Lazy require to avoid circular dependency with predictionService
+  const { loadWorkspaceHistory } = require("./prediction/predictionService");
+  const historyResult = await loadWorkspaceHistory(workspaceId, {
+    channel,
+    includeSimulated,
+    limit,
+  });
+
+  if (!historyResult.history || historyResult.history.length === 0) {
+    return emptyPerformanceContext();
+  }
+
+  const normalizedFilter = normalizeChannelFilter(channel);
+  const filtered = normalizedFilter
+    ? historyResult.history.filter((h) => normalizeChannel(h.channel) === normalizedFilter)
+    : historyResult.history;
+
+  // If channel-filtered yielded nothing, fall back to workspace-wide history
+  const entries = filtered.length > 0 ? filtered : historyResult.history;
+  const label = filtered.length > 0 && normalizedFilter ? normalizedFilter : null;
+
+  return summarizeHistoryEntries(entries, {
+    topK,
+    bottomK,
+    meta: historyResult,
+    channelLabel: label,
+  });
+}
+
+/**
+ * Builds per-channel performance contexts in a single workspace history fetch
+ * so multi-channel drafts, campaign plans, and monthly plans give each channel
+ * its own top/bottom performers and patterns (#22).
+ */
+async function buildPerChannelPerformanceContext(
+  workspaceId,
+  channels = [],
+  { topK = DEFAULT_TOP_K, bottomK = DEFAULT_BOTTOM_K, includeSimulated = undefined, limit = 150 } = {}
+) {
   if (!workspaceId) {
-    return { evaluatedCount: 0, meanResidual: 0, meanAbsError: 0, biasApplied: 0 };
+    return { ...emptyPerformanceContext(), byChannel: {} };
+  }
+
+  const { loadWorkspaceHistory } = require("./prediction/predictionService");
+  const historyResult = await loadWorkspaceHistory(workspaceId, {
+    includeSimulated,
+    limit,
+  });
+
+  if (!historyResult.history || historyResult.history.length === 0) {
+    return { ...emptyPerformanceContext(), byChannel: {} };
+  }
+
+  const overall = summarizeHistoryEntries(historyResult.history, {
+    topK,
+    bottomK,
+    meta: historyResult,
+  });
+
+  const normalizedChannels = [
+    ...new Set((Array.isArray(channels) ? channels : []).map((c) => normalizeChannel(c)).filter(Boolean)),
+  ];
+
+  const byChannel = {};
+  for (const ch of normalizedChannels) {
+    const chEntries = historyResult.history.filter((h) => normalizeChannel(h.channel) === ch);
+    byChannel[ch] =
+      chEntries.length > 0
+        ? summarizeHistoryEntries(chEntries, { topK, bottomK, meta: historyResult, channelLabel: ch })
+        : overall;
+  }
+
+  return {
+    ...overall,
+    byChannel,
+  };
+}
+
+/**
+ * Computes prediction residual calibration from evaluated PredictionRecords
+ * scoped to `modelVersion` (falling back to predictedScore only for legacy
+ * records that predate `rawPredictedScore`), so F06 never calibrates its own
+ * corrections or mixes biases across model versions (#22).
+ */
+async function getPredictionCalibration(
+  workspaceId,
+  { channel = null, modelVersion = null, limit = 50 } = {}
+) {
+  if (!workspaceId) {
+    return { evaluatedCount: 0, modelVersion: modelVersion || null, meanResidual: 0, meanAbsError: 0, biasApplied: 0 };
   }
   const normalizedChannel = normalizeChannelFilter(channel);
   const records = await predictionRecordModel.findByWorkspaceId(workspaceId, {
     limit,
     channel: normalizedChannel || undefined,
+    modelVersion: modelVersion || undefined,
     evaluatedOnly: true,
   });
 
   if (!records || records.length === 0) {
-    return { evaluatedCount: 0, meanResidual: 0, meanAbsError: 0, biasApplied: 0 };
+    return { evaluatedCount: 0, modelVersion: modelVersion || null, meanResidual: 0, meanAbsError: 0, biasApplied: 0 };
   }
 
   let sumResidual = 0;
   let sumAbs = 0;
   for (const r of records) {
-    const residual = Number(r.actualScore) - Number(r.predictedScore);
+    const basePred = r.rawPredictedScore ?? r.predictedScore;
+    const residual = Number(r.actualScore) - Number(basePred);
     sumResidual += residual;
     sumAbs += Math.abs(residual);
   }
@@ -335,6 +317,7 @@ async function getPredictionCalibration(workspaceId, { channel = null, limit = 5
 
   return {
     evaluatedCount: records.length,
+    modelVersion: modelVersion || null,
     meanResidual: Math.round(meanResidual * 100) / 100,
     meanAbsError: Math.round(meanAbsError * 100) / 100,
     biasApplied,
@@ -343,6 +326,7 @@ async function getPredictionCalibration(workspaceId, { channel = null, limit = 5
 
 module.exports = {
   buildPerformanceContext,
+  buildPerChannelPerformanceContext,
   getPredictionCalibration,
   summarizePostText,
 };

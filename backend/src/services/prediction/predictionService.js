@@ -118,9 +118,14 @@ async function loadWorkspaceHistory(
 
   const linksByPostId = new Map();
   for (const link of allLinks || []) {
-    const prev = linksByPostId.get(link.postId) || { clickCount: 0, formSubmissionCount: 0 };
+    const prev = linksByPostId.get(link.postId) || {
+      clickCount: 0,
+      actionClickCount: 0,
+      formSubmissionCount: 0,
+    };
     linksByPostId.set(link.postId, {
       clickCount: prev.clickCount + (Number(link.clickCount) || 0),
+      actionClickCount: prev.actionClickCount + (Number(link.actionClickCount) || 0),
       formSubmissionCount: prev.formSubmissionCount + (Number(link.formSubmissionCount) || 0),
     });
   }
@@ -163,6 +168,7 @@ async function loadWorkspaceHistory(
         comments: Number(metric.comments) || 0,
         shares: Number(metric.shares) || 0,
         clicks: Number(metric.clicks) || 0,
+        actionClicks: smartLinkStats?.actionClickCount || 0,
         formSubmissions: smartLinkStats?.formSubmissionCount || 0,
       },
       actualScore,
@@ -288,7 +294,7 @@ async function scoreDraft({
     historyCutoff = hasValidScheduled && parsedScheduled.getTime() > now.getTime() ? parsedScheduled : now;
   }
 
-  const [historyResult, profile, calibration] = await Promise.all([
+  const [historyResult, profile] = await Promise.all([
     loadWorkspaceHistory(workspaceId, {
       channel: effectiveChannel,
       beforeDate: historyCutoff,
@@ -296,9 +302,6 @@ async function scoreDraft({
       includeSimulated,
     }),
     businessProfileModel.findByWorkspaceId(workspaceId).catch(() => null),
-    performanceFeedbackService
-      .getPredictionCalibration(workspaceId, { channel: effectiveChannel })
-      .catch(() => ({ evaluatedCount: 0, meanResidual: 0, meanAbsError: 0, biasApplied: 0 })),
   ]);
 
   const payload = {
@@ -342,6 +345,15 @@ async function scoreDraft({
     scheduledAt: hasValidScheduled ? parsedScheduled : null,
   });
 
+  // Calibrate per modelVersion against rawPredictedScore so calibration never
+  // corrects its own corrections or mixes Python & local-fallback biases (#22).
+  const calibration = await performanceFeedbackService
+    .getPredictionCalibration(workspaceId, {
+      channel: effectiveChannel,
+      modelVersion: prediction.modelVersion,
+    })
+    .catch(() => ({ evaluatedCount: 0, meanResidual: 0, meanAbsError: 0, biasApplied: 0 }));
+
   const calibratedScore =
     calibration && calibration.evaluatedCount > 0 && calibration.biasApplied !== 0
       ? Math.max(0, Math.round((prediction.predictedScore + calibration.biasApplied) * 100) / 100)
@@ -373,6 +385,7 @@ async function scoreDraft({
         modelVersion: enriched.modelVersion,
         inputHash,
         predictedScore: enriched.predictedScore,
+        rawPredictedScore: enriched.rawPredictedScore,
         normalizedScore: enriched.normalizedScore ?? null,
         baselineScore: enriched.baselineScore ?? null,
         expectedLiftPct: enriched.expectedLiftPct ?? null,

@@ -610,7 +610,9 @@ async function generateMonthlyPlan({
       adapterProvider: llmProvider,
     }),
     workspaceId && usePerformanceFeedback !== false
-      ? performanceFeedbackService.buildPerformanceContext(workspaceId).catch(() => null)
+      ? performanceFeedbackService
+          .buildPerChannelPerformanceContext(workspaceId, targetChannels)
+          .catch(() => null)
       : Promise.resolve(null),
   ]);
 

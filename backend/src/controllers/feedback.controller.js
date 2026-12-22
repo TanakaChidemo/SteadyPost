@@ -25,22 +25,33 @@ const voteSchema = z.object({
   linkedLoopPostId: z.string().optional().nullable(),
 });
 
+function sanitizeDraftSnapshot(draft, revealed) {
+  if (!draft) return draft;
+  if (revealed) return draft;
+  return {
+    title: draft.title || "",
+    body: draft.body || "",
+    hashtags: Array.isArray(draft.hashtags) ? draft.hashtags : [],
+  };
+}
+
 function sanitizeBlindComparison(doc) {
   if (!doc) return null;
+  const revealed = Boolean(doc.revealed);
   const base = {
     id: doc.id || doc._id,
     topic: doc.topic,
     channel: doc.channel,
     tone: doc.tone,
-    draftA: doc.draftA,
-    draftB: doc.draftB,
+    draftA: sanitizeDraftSnapshot(doc.draftA, revealed),
+    draftB: sanitizeDraftSnapshot(doc.draftB, revealed),
     winner: doc.winner,
-    revealed: Boolean(doc.revealed),
+    revealed,
     votedAt: doc.votedAt || null,
     performanceContextSnapshot: doc.performanceContextSnapshot,
     createdAt: doc.createdAt,
   };
-  if (doc.revealed) {
+  if (revealed) {
     return {
       ...base,
       blindMapping: doc.blindMapping,
@@ -172,14 +183,21 @@ async function createComparison(req, res) {
 
   const { topic, channel, tone, modelProvider, includeSimulated } = parsed.data;
   const targetChannel = normalizeChannel(channel);
+
+  const perfContext = await performanceFeedbackService.buildPerformanceContext(req.workspaceId, {
+    channel: targetChannel,
+    includeSimulated,
+  });
+  if (!perfContext.hasData) {
+    return res.status(400).json({
+      error: "Not enough published posts with metrics yet to compare loop-informed vs. baseline drafts.",
+    });
+  }
+
   const profile = await businessProfileModel.findByWorkspaceId(req.workspaceId);
   const effectiveTone = tone || profile?.tone?.[0] || "casual";
 
-  const [perfContext, baselineRes, loopRes] = await Promise.all([
-    performanceFeedbackService.buildPerformanceContext(req.workspaceId, {
-      channel: targetChannel,
-      includeSimulated,
-    }),
+  const [baselineRes, loopRes] = await Promise.all([
     contentAdaptationService.adaptIdeaToChannels({
       idea: topic,
       channels: [targetChannel],
@@ -293,6 +311,9 @@ async function voteComparison(req, res) {
   if (!existing) {
     return res.status(404).json({ error: "Comparison not found" });
   }
+  if (existing.revealed) {
+    return res.status(409).json({ error: "This comparison has already been voted on and revealed." });
+  }
 
   const { winner, notes, linkedBaselinePostId, linkedLoopPostId } = parsed.data;
   const winnerStrategy =
@@ -302,7 +323,7 @@ async function voteComparison(req, res) {
       ? existing.blindMapping.A
       : existing.blindMapping.B;
 
-  const updated = await feedbackComparisonModel.updateById(existing.id, {
+  const updated = await feedbackComparisonModel.voteIfUnrevealed(existing.id, req.workspaceId, {
     winner,
     winnerStrategy,
     notes,
@@ -311,6 +332,9 @@ async function voteComparison(req, res) {
     ...(linkedBaselinePostId ? { linkedBaselinePostId } : {}),
     ...(linkedLoopPostId ? { linkedLoopPostId } : {}),
   });
+  if (!updated) {
+    return res.status(409).json({ error: "This comparison has already been voted on and revealed." });
+  }
 
   const all = await feedbackComparisonModel.findByWorkspaceId(req.workspaceId, { limit: 100 });
   const evaluationStats = await computeAggregateComparisonStats(req.workspaceId, all);

@@ -43,6 +43,7 @@ async function recordMetrics(postId, metrics) {
     if (Array.isArray(links) && links.length > 0) {
       smartLinkStats = {
         clickCount: links.reduce((sum, l) => sum + (Number(l.clickCount) || 0), 0),
+        actionClickCount: links.reduce((sum, l) => sum + (Number(l.actionClickCount) || 0), 0),
         formSubmissionCount: links.reduce((sum, l) => sum + (Number(l.formSubmissionCount) || 0), 0),
       };
     }

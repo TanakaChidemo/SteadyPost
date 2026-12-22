@@ -151,13 +151,27 @@ describe("Feedback Loop Service (#22)", () => {
     expect(capturedPayloads[1].performanceContext).toBeNull();
   });
 
-  it("calibrates prediction scores using evaluated PredictionRecords", async () => {
+  it("calibrates prediction scores per modelVersion using rawPredictedScore", async () => {
+    // Legacy/other-model record with huge residual should NOT pollute f06-prior-v1
+    await predictionRecordModel.create({
+      workspaceId: workspace.id,
+      postId: createdPostIds[1],
+      channel: "instagram",
+      modelVersion: "other-model-v9",
+      predictedScore: 10,
+      actualScore: 500,
+      evaluatedAt: new Date(),
+    });
+
+    // Record for f06-prior-v1 where calibrated predictedScore was 110,
+    // but rawPredictedScore was 50 -> true residual is +60
     await predictionRecordModel.create({
       workspaceId: workspace.id,
       postId: createdPostIds[0],
       channel: "instagram",
       modelVersion: "f06-prior-v1",
-      predictedScore: 50,
+      predictedScore: 110,
+      rawPredictedScore: 50,
       actualScore: 110,
       evaluatedAt: new Date(),
     });
@@ -189,8 +203,39 @@ describe("Feedback Loop Service (#22)", () => {
     });
 
     expect(scored.calibration.evaluatedCount).toBe(1);
+    expect(scored.calibration.modelVersion).toBe("f06-prior-v1");
     expect(scored.calibration.biasApplied).toBe(10); // 60 * (1 / (1 + 5)) = 10
     expect(scored.rawPredictedScore).toBe(60);
     expect(scored.predictedScore).toBe(70);
+  });
+
+  it("builds separate per-channel performance contexts for multi-channel drafts", async () => {
+    const twPost = await postModel.create({
+      workspaceId: workspace.id,
+      authorId: owner.id,
+      channel: "twitter",
+      status: "published",
+      publishedAt: new Date(),
+      content: { title: "Tweet", body: "Short crisp tweet! #Crisp", hashtags: ["#Crisp"], mediaUrls: [] },
+    });
+    createdPostIds.push(twPost.id);
+    await postMetricsModel.create({
+      postId: twPost.id,
+      likes: 15,
+      comments: 2,
+      shares: 1,
+      clicks: 3,
+      reach: 120,
+      simulated: false,
+    });
+
+    const perCh = await performanceFeedbackService.buildPerChannelPerformanceContext(
+      workspace.id,
+      ["instagram", "twitter"]
+    );
+    expect(perCh.hasData).toBe(true);
+    expect(perCh.byChannel.instagram.topPerformers.every((p) => p.channel === "instagram")).toBe(true);
+    expect(perCh.byChannel.twitter.topPerformers.every((p) => p.channel === "twitter")).toBe(true);
+    expect(perCh.byChannel.twitter.promptSummary).toContain("twitter engagement benchmark");
   });
 });
