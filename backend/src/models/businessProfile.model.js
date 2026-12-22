@@ -15,6 +15,13 @@ const businessProfileSchema = new mongoose.Schema(
       country: { type: String, default: "" },
       serviceArea: { type: String, default: "" },
     },
+    // Customer-facing contact defaults used by Smart Link landing pages (F25):
+    // click-to-Telegram (`telegram` username), click-to-call (`phone`), and `email`.
+    contact: {
+      email: { type: String, default: "", trim: true },
+      phone: { type: String, default: "", trim: true },
+      telegram: { type: String, default: "", trim: true },
+    },
     tone: { type: [String], default: [] },
     goals: { type: [String], default: [] },
     activeChannels: { type: [String], default: [] },
@@ -44,13 +51,21 @@ async function find(query = {}) {
 }
 
 async function upsert(workspaceId, profileData) {
-  const { guardrails, ...rest } = profileData || {};
+  const { guardrails, contact, ...rest } = profileData || {};
   const setPayload = { ...rest };
 
   if (guardrails && typeof guardrails === "object") {
     for (const [key, value] of Object.entries(guardrails)) {
       if (value !== undefined) {
         setPayload[`guardrails.${key}`] = value;
+      }
+    }
+  }
+
+  if (contact && typeof contact === "object") {
+    for (const [key, value] of Object.entries(contact)) {
+      if (value !== undefined) {
+        setPayload[`contact.${key}`] = value;
       }
     }
   }

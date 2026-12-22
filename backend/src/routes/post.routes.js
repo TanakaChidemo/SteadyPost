@@ -1,6 +1,7 @@
 const express = require("express");
 const controller = require("../controllers/post.controller");
 const predictionController = require("../controllers/prediction.controller");
+const smartLinkController = require("../controllers/smartLink.controller");
 const { requireAuth } = require("../middleware/auth");
 const { resolveWorkspace } = require("../middleware/workspaceContext");
 const { requirePermission } = require("../middleware/requirePermission");
@@ -16,6 +17,8 @@ router.post("/generate-variants", requirePermission("post.write"), controller.ge
 router.post("/batch-create", requirePermission("post.write"), controller.batchCreate);
 router.post("/publish-approved", requirePermission("post.publish"), controller.publishApproved);
 router.get("/:id", controller.getById);
+router.get("/:id/smart-link", smartLinkController.getForPost);
+router.put("/:id/smart-link", requirePermission("inquiry.manage"), smartLinkController.updateForPost);
 router.get("/:id/metrics", controller.getPostMetrics);
 router.get("/:id/live", controller.getLivePost);
 router.post("/:id/metrics/refresh", requirePermission("post.write"), controller.refreshPostMetrics);

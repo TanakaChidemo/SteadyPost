@@ -309,4 +309,26 @@ export const api = {
     submitAll: (id, data = {}) => apiClient.post(`/campaigns/${id}/submit-all`, data).then((r) => r.data),
     approveAll: (id, data = {}) => apiClient.post(`/campaigns/${id}/approve-all`, data).then((r) => r.data),
   },
+  smartLinks: {
+    list: () => apiClient.get("/smart-links").then((r) => r.data.items || []),
+    getForPost: (postId) => apiClient.get(`/posts/${postId}/smart-link`).then((r) => r.data),
+    updateForPost: (postId, data) => apiClient.put(`/posts/${postId}/smart-link`, data).then((r) => r.data),
+  },
+  inquiries: {
+    list: (params = {}) => apiClient.get("/inquiries", { params }).then((r) => r.data),
+    summary: () => apiClient.get("/inquiries/summary").then((r) => r.data),
+    getById: (id) => apiClient.get(`/inquiries/${id}`).then((r) => r.data),
+    update: (id, data) => apiClient.patch(`/inquiries/${id}`, data).then((r) => r.data),
+    delete: (id) => apiClient.delete(`/inquiries/${id}`),
+  },
+  publicSmartLinks: {
+    get: (slug) =>
+      axios.get(`${API_BASE_URL}/public/smart-links/${encodeURIComponent(slug)}`, { timeout: 10000 }).then((r) => r.data),
+    trackClick: (slug) =>
+      axios.post(`${API_BASE_URL}/public/smart-links/${encodeURIComponent(slug)}/click`, {}, { timeout: 10000 }).then((r) => r.data),
+    submit: (slug, data) =>
+      axios.post(`${API_BASE_URL}/public/smart-links/${encodeURIComponent(slug)}/submit`, data, { timeout: 10000 }).then((r) => r.data),
+    trackAction: (slug, data) =>
+      axios.post(`${API_BASE_URL}/public/smart-links/${encodeURIComponent(slug)}/action`, data, { timeout: 10000 }).then((r) => r.data),
+  },
 };

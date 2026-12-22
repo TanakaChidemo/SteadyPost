@@ -8,6 +8,8 @@ const YAML = require("yamljs");
 const path = require("path");
 
 const routes = require("./routes");
+const smartLinkController = require("./controllers/smartLink.controller");
+const { publicClickLimiter } = require("./middleware/publicRateLimit");
 const { errorHandler, notFoundHandler } = require("./middleware/errorHandler");
 
 const app = express();
@@ -55,6 +57,9 @@ try {
   // eslint-disable-next-line no-console
   console.warn("OpenAPI spec not loaded:", err.message);
 }
+
+// Short smart-link redirect (F25): tracks click and redirects to the post landing page.
+app.get("/l/:slug", publicClickLimiter, smartLinkController.redirectShortLink);
 
 app.use("/api/v1", routes);
 

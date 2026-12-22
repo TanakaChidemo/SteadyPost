@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { api } from "../lib/apiClient";
 import { normalizePlatformId, platformLabel } from "../lib/draftFeed";
 import { canEmbed, facebookEmbedSrc, livePostLink, livePostMode, publishPhase } from "../lib/livePost";
@@ -47,7 +48,13 @@ function Metrics({ latestMetrics, metricsError }) {
 
 // The post as it appears on its platform once published (#29): Facebook's own
 // embedded post where possible, otherwise our card with the real text and media.
-export function PublishedPostPanel({ postId, socialAccounts = [], canRefreshMetrics = false, onClose }) {
+export function PublishedPostPanel({
+  postId,
+  socialAccounts = [],
+  canRefreshMetrics = false,
+  canReadInquiries = false,
+  onClose,
+}) {
   const [live, setLive] = useState(null);
   const [error, setError] = useState(null);
   // "waiting" while the post is still publishing; the panel opens as soon as
@@ -247,6 +254,36 @@ export function PublishedPostPanel({ postId, socialAccounts = [], canRefreshMetr
               </button>
             )}
           </div>
+          {live.smartLink && (
+            <div className="p-2.5 rounded-lg bg-canvas border border-line space-y-1.5 text-[11px]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-fg">Smart Link Conversions (F25)</span>
+                <div className="flex items-center gap-2.5">
+                  <a
+                    href={`${live.smartLink.url}?preview=1`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold text-accent-fg hover:underline"
+                  >
+                    Preview landing page ↗
+                  </a>
+                  {canReadInquiries && (
+                    <Link
+                      href={`/dashboard/inquiries?postId=${encodeURIComponent(postId)}`}
+                      className="font-semibold text-accent-fg hover:underline"
+                    >
+                      Inquiries →
+                    </Link>
+                  )}
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-muted">
+                <span>Clicks <strong className="text-fg">{live.smartLink.clickCount || 0}</strong></span>
+                <span>Form leads <strong className="text-fg">{live.smartLink.formSubmissionCount || 0}</strong></span>
+                <span>Telegram/Call <strong className="text-fg">{live.smartLink.actionClickCount || 0}</strong></span>
+              </div>
+            </div>
+          )}
           {(() => {
             const forecast = predictionVsActualSummary(live.latestPrediction);
             if (!forecast) return null;

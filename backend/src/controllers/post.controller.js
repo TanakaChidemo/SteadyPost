@@ -18,6 +18,8 @@ const { validateAccountWorkspaceOwnership } = require("../utils/workspaceValidat
 const { isGbpAccount, isGbpListingVerified, getGbpUnverifiedError, validateGbpOptions } = require("../utils/gbpValidation");
 const { isSimulatedPublish, isFacebookPermalink } = require("../utils/livePost");
 const { recordMetrics } = require("../services/metricsRecorder");
+const smartLinkModel = require("../models/smartLink.model");
+const smartLinkService = require("../services/smartLink.service");
 
 const ALLOWED_CHANNELS = ["twitter", "linkedin", "instagram", "facebook", "gbp", "google_business"];
 const MAX_IDEA_LENGTH = 5000;
@@ -51,12 +53,16 @@ async function list(req, res) {
   const latest = await approvalEventModel.latestByPostIds(items.map((p) => p.id));
   const named = await withActorNames([...latest.values()]);
   const byPost = new Map(named.map((e) => [e.postId, e]));
-  const authors = await namesFor(items.map((p) => p.authorId));
+  const [authors, linksByPost] = await Promise.all([
+    namesFor(items.map((p) => p.authorId)),
+    smartLinkService.ensureForPosts(items).catch(() => new Map()),
+  ]);
   return res.json({
     items: items.map((p) => ({
       ...p,
       authorName: authors.get(p.authorId) || "Former member",
       lastApprovalEvent: byPost.get(p.id) || null,
+      smartLink: linksByPost.get(p.id) || null,
     })),
   });
 }
@@ -158,7 +164,8 @@ async function create(req, res) {
     versions: [{ body, editedAt: new Date(), editedBy: req.user.id }],
   });
 
-  return res.status(201).json(post);
+  const smartLink = await smartLinkService.ensureForPost(post).catch(() => null);
+  return res.status(201).json({ ...post, smartLink });
 }
 
 /** Display names for user ids, as a Map of id -> name (or email). */
@@ -181,10 +188,11 @@ async function getById(req, res) {
     return res.status(404).json({ error: "Post not found" });
   }
 
-  const [events, predictionRecords, latestMetrics] = await Promise.all([
+  const [events, predictionRecords, latestMetrics, smartLink] = await Promise.all([
     approvalEventModel.findByPostId(post.id),
     predictionRecordModel.findByPostId(post.id),
     postMetricsModel.getLatestByPostId(post.id),
+    smartLinkService.ensureForPost(post).catch(() => null),
   ]);
   const approvalEvents = await withActorNames(events);
 
@@ -193,6 +201,7 @@ async function getById(req, res) {
     approvalEvents,
     predictionRecords,
     latestMetrics,
+    smartLink,
   });
 }
 
@@ -560,6 +569,7 @@ async function deletePost(req, res) {
     });
   }
 
+  await smartLinkModel.SmartLink.updateMany({ postId: post.id }, { $set: { enabled: false } }).catch(() => {});
   await postModel.deleteOne({ _id: post.id });
   return res.status(204).send();
 }
@@ -634,9 +644,10 @@ async function getLivePost(req, res) {
     }
   }
 
-  const [latestMetrics, latestPrediction] = await Promise.all([
+  const [latestMetrics, latestPrediction, smartLink] = await Promise.all([
     postMetricsModel.getLatestByPostId(post.id),
     predictionRecordModel.getLatestByPostId(post.id),
+    smartLinkService.ensureForPost(post).catch(() => null),
   ]);
   const channel = String(post.channel || "").toLowerCase();
 
@@ -657,6 +668,7 @@ async function getLivePost(req, res) {
     },
     latestMetrics,
     latestPrediction,
+    smartLink,
     metricsError: post.metricsError || null,
   });
 }
@@ -1000,7 +1012,10 @@ async function batchCreate(req, res) {
 
   // Drafts live on the business's posts, so the whole team sees them (F10).
   const createdDrafts = await postModel.createMany(itemsToInsert);
-  return res.status(201).json({ items: createdDrafts });
+  const linksByPost = await smartLinkService.ensureForPosts(createdDrafts).catch(() => new Map());
+  return res.status(201).json({
+    items: createdDrafts.map((d) => ({ ...d, smartLink: linksByPost.get(d.id) || null })),
+  });
 }
 
 module.exports = {

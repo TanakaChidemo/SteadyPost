@@ -15,6 +15,9 @@ const approvalsRoutes = require("./approvals.routes");
 const channelSetupRoutes = require("./channelSetup.routes");
 const campaignRoutes = require("./campaign.routes");
 const predictionRoutes = require("./prediction.routes");
+const publicSmartLinkRoutes = require("./publicSmartLinks.routes");
+const smartLinkRoutes = require("./smartLink.routes");
+const inquiryRoutes = require("./inquiry.routes");
 
 const router = express.Router();
 
@@ -33,5 +36,8 @@ router.use("/social-accounts", socialAccountRoutes);
 router.use("/website", websiteRoutes);
 router.use("/approvals", approvalsRoutes);
 router.use("/channel-setup", channelSetupRoutes);
+router.use("/public/smart-links", publicSmartLinkRoutes);
+router.use("/smart-links", smartLinkRoutes);
+router.use("/inquiries", inquiryRoutes);
 
 module.exports = router;
