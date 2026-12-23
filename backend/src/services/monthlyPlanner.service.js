@@ -2,6 +2,7 @@ const { getLlmAdapter, llmAdapterRegistry } = require("./llm/llmAdapterRegistry"
 const { llmModelRouter } = require("./llm/modelRouter");
 const { PLATFORM_SPECS, clampText, extractKeywords } = require("./contentAdaptation.service");
 const guardrailsService = require("./guardrails/guardrailsService");
+const performanceFeedbackService = require("./performanceFeedback.service");
 const {
   normalizeChannel,
   normalizeChannels,
@@ -574,6 +575,7 @@ async function generateMonthlyPlan({
   workspaceId = null,
   llmProvider = undefined,
   modelProvider = undefined,
+  usePerformanceFeedback = true,
 } = {}) {
   if (llmProvider && !llmAdapterRegistry.has(llmProvider)) {
     const err = new Error(
@@ -601,11 +603,18 @@ async function generateMonthlyPlan({
     (Array.isArray(businessProfile?.tone) && businessProfile.tone[0]) ||
     "friendly";
 
-  const routing = await llmModelRouter.resolveModelSelection({
-    workspaceId,
-    modelProvider,
-    adapterProvider: llmProvider,
-  });
+  const [routing, performanceContext] = await Promise.all([
+    llmModelRouter.resolveModelSelection({
+      workspaceId,
+      modelProvider,
+      adapterProvider: llmProvider,
+    }),
+    workspaceId && usePerformanceFeedback !== false
+      ? performanceFeedbackService
+          .buildPerChannelPerformanceContext(workspaceId, targetChannels)
+          .catch(() => null)
+      : Promise.resolve(null),
+  ]);
 
   const goalSummary = [
     `Plan a ${window.monthLabel} monthly content calendar (${targetTotalPosts} posts) covering: ${targetCategories.map((c) => MONTHLY_CATEGORIES[c].label).join(", ")}.`,
@@ -663,6 +672,7 @@ async function generateMonthlyPlan({
     modelProvider: routing.modelProvider,
     selectionMode: routing.selectionMode,
     fallbackProviders: routing.fallbackProviders,
+    performanceContext: performanceContext?.hasData ? performanceContext : null,
     businessProfile: businessProfile
       ? {
           businessType: businessProfile.businessType || "",
@@ -857,6 +867,8 @@ async function generateMonthlyPlan({
     fallbackNotice: planData.fallbackNotice || null,
     nextProvider: routing.nextProvider,
     nextProviderLabel: routing.nextProviderLabel,
+    feedbackApplied: Boolean(performanceContext?.hasData),
+    feedbackSampleCount: performanceContext?.sampleCount || 0,
     generatedAt: new Date().toISOString(),
   };
 }

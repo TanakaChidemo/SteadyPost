@@ -85,6 +85,49 @@ def _format_profile_context(business_profile: dict | None) -> str:
     return f" Context: {', '.join(parts)}." if parts else ""
 
 
+def _format_performance_context(
+    performance_context: dict | None, channel: str | None = None
+) -> str:
+    if not performance_context or not isinstance(performance_context, dict):
+        return ""
+    if not performance_context.get("hasData"):
+        return ""
+
+    by_channel = performance_context.get("byChannel")
+    if isinstance(by_channel, dict) and by_channel:
+        norm_ch = _normalize_campaign_channel(channel) if channel else None
+        if norm_ch and isinstance(by_channel.get(norm_ch), dict):
+            return _format_performance_context(by_channel[norm_ch], channel=None)
+        if not channel:
+            sections = []
+            for ch_name, ch_ctx in by_channel.items():
+                if isinstance(ch_ctx, dict) and ch_ctx.get("hasData"):
+                    ch_summary = str(ch_ctx.get("promptSummary") or "").strip()
+                    if ch_summary:
+                        sections.append(f"[{ch_name}]\n{ch_summary[:450]}")
+            if sections:
+                joined = "\n\n".join(sections)
+                return f"\n\nPer-channel performance feedback (Plan -> Learn loop):\n{joined}"
+
+    summary = str(performance_context.get("promptSummary") or "").strip()
+    if summary:
+        return f"\n\nWorkspace performance feedback (Plan -> Learn loop):\n{summary[:1200]}"
+    top = performance_context.get("topPerformers") or []
+    bottom = performance_context.get("bottomPerformers") or []
+    lines = []
+    if top:
+        lines.append("Top performers to emulate:")
+        for item in top[:3]:
+            ex = str(item.get("excerpt") or item.get("body") or "")[:120]
+            lines.append(f"- [{item.get('channel')}, score {item.get('actualScore')}] {ex}")
+    if bottom:
+        lines.append("Underperformers to avoid:")
+        for item in bottom[:3]:
+            ex = str(item.get("excerpt") or item.get("body") or "")[:120]
+            lines.append(f"- [{item.get('channel')}, score {item.get('actualScore')}] {ex}")
+    return ("\n\n" + "\n".join(lines)) if lines else ""
+
+
 def generate_caption(
     topic: str,
     platform: str = "instagram",
@@ -93,15 +136,18 @@ def generate_caption(
     selection_mode: str | None = None,
     fallback_providers: list[str] | None = None,
     business_profile: dict | None = None,
+    performance_context: dict | None = None,
 ) -> dict:
     constraint = PLATFORM_CONSTRAINTS.get(platform, "general social media best practices")
     profile_context = _format_profile_context(business_profile)
+    perf_block = _format_performance_context(performance_context)
     messages = [
         {
             "role": "system",
             "content": (
                 f"You are a social media copywriter. Write for {platform}: "
-                f"{constraint}. Tone: {tone}.{profile_context}" + LANGUAGE_RULE
+                f"{constraint}. Tone: {tone}.{profile_context}"
+                f"{perf_block}" + LANGUAGE_RULE
             ),
         },
         {"role": "user", "content": f"Write a caption about: {topic}"},
@@ -384,13 +430,14 @@ def _generate_single_channel_variant_strict(
     client,
     model_name: str,
     provider_name: str,
+    perf_block: str = "",
 ) -> dict:
     constraint = PLATFORM_CONSTRAINTS.get(ch, "concise and platform-native")
     title = f"{ch.capitalize()} Post: {idea[:30]}"
     system_prompt = (
         f"You are an expert social media copywriter. Write a platform-native post "
         f"for {ch} based on the given idea. Requirements: {constraint}. "
-        f"Tone: {tone}.{profile_context} Return ONLY the post body text without "
+        f"Tone: {tone}.{profile_context}{perf_block} Return ONLY the post body text without "
         f"any meta commentary or markdown quotes." + LANGUAGE_RULE
     )
     user_prompt = f"Idea to adapt:\n{idea}"
@@ -431,6 +478,7 @@ def generate_variants(
     tone: str = "casual",
     business_profile: dict | None = None,
     source_post: dict | None = None,
+    performance_context: dict | None = None,
     model_provider: str | None = None,
     selection_mode: str | None = None,
     fallback_providers: list[str] | None = None,
@@ -470,6 +518,7 @@ def generate_variants(
                     client,
                     model_name,
                     provider_name,
+                    _format_performance_context(performance_context, ch),
                 ): ch
                 for ch in channels
             }
@@ -660,6 +709,7 @@ def generate_campaign_plan(
     name: str | None = None,
     notes: str | None = None,
     slots: list | None = None,
+    performance_context: dict | None = None,
     model_provider: str | None = None,
     selection_mode: str | None = None,
     fallback_providers: list[str] | None = None,
@@ -716,6 +766,7 @@ def generate_campaign_plan(
         "\nBusiness context:\n- " + "\n- ".join(profile_lines) if profile_lines else ""
     )
     notes_block = f"\nAdditional notes: {notes.strip()[:500]}" if notes else ""
+    perf_block = _format_performance_context(performance_context)
     channel_rules = "\n".join(
         f"- {ch}: {PLATFORM_CONSTRAINTS.get(ch, 'concise and platform-native')}"
         for ch in clean_channels
@@ -781,6 +832,7 @@ def generate_campaign_plan(
         f"Tone: {tone}"
         f"{profile_block}"
         f"{notes_block}"
+        f"{perf_block}"
         f"{slot_block}\n\n"
         f"Channel guidelines:\n{channel_rules}"
     )

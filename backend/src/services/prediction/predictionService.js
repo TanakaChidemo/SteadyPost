@@ -9,6 +9,7 @@ const predictionRecordModel = require("../../models/predictionRecord.model");
 const { getPredictionAdapter } = require("./predictionAdapterRegistry");
 const { computeActualEngagementScore } = require("./engagementScore");
 const { normalizeChannel, normalizeChannelFilter } = require("./channelNormalizer");
+const performanceFeedbackService = require("../performanceFeedback.service");
 const {
   predictEngagementLocally,
   computeMetricsForRecords,
@@ -344,8 +345,25 @@ async function scoreDraft({
     scheduledAt: hasValidScheduled ? parsedScheduled : null,
   });
 
+  // Calibrate per modelVersion against rawPredictedScore so calibration never
+  // corrects its own corrections or mixes Python & local-fallback biases (#22).
+  const calibration = await performanceFeedbackService
+    .getPredictionCalibration(workspaceId, {
+      channel: effectiveChannel,
+      modelVersion: prediction.modelVersion,
+    })
+    .catch(() => ({ evaluatedCount: 0, meanResidual: 0, meanAbsError: 0, biasApplied: 0 }));
+
+  const calibratedScore =
+    calibration && calibration.evaluatedCount > 0 && calibration.biasApplied !== 0
+      ? Math.max(0, Math.round((prediction.predictedScore + calibration.biasApplied) * 100) / 100)
+      : prediction.predictedScore;
+
   const enriched = {
     ...prediction,
+    predictedScore: calibratedScore,
+    rawPredictedScore: prediction.predictedScore,
+    calibration,
     channel: normalizeChannel(prediction.channel || effectiveChannel),
     source,
     usesSimulatedHistory: historyResult.usesSimulatedHistory,
@@ -367,6 +385,7 @@ async function scoreDraft({
         modelVersion: enriched.modelVersion,
         inputHash,
         predictedScore: enriched.predictedScore,
+        rawPredictedScore: enriched.rawPredictedScore,
         normalizedScore: enriched.normalizedScore ?? null,
         baselineScore: enriched.baselineScore ?? null,
         expectedLiftPct: enriched.expectedLiftPct ?? null,

@@ -11,6 +11,7 @@ const predictionRecordSchema = new mongoose.Schema(
     modelVersion: { type: String, required: true, index: true },
     inputHash: { type: String, default: null, index: true },
     predictedScore: { type: Number, required: true },
+    rawPredictedScore: { type: Number, default: null },
     normalizedScore: { type: Number, default: null },
     baselineScore: { type: Number, default: null },
     expectedLiftPct: { type: Number, default: null },

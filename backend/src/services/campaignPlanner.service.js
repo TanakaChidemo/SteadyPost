@@ -2,6 +2,7 @@ const { getLlmAdapter, llmAdapterRegistry } = require("./llm/llmAdapterRegistry"
 const { llmModelRouter } = require("./llm/modelRouter");
 const { PLATFORM_SPECS, clampText, extractKeywords } = require("./contentAdaptation.service");
 const guardrailsService = require("./guardrails/guardrailsService");
+const performanceFeedbackService = require("./performanceFeedback.service");
 
 const ALLOWED_CHANNELS = ["twitter", "linkedin", "instagram", "facebook", "gbp"];
 const MAX_GOAL_LENGTH = 2000;
@@ -274,6 +275,7 @@ async function generateCampaignPlan({
   workspaceId = null,
   llmProvider = undefined,
   modelProvider = undefined,
+  usePerformanceFeedback = true,
 }) {
   const cleanGoal = String(goal || "").trim();
   if (!cleanGoal) {
@@ -312,11 +314,18 @@ async function generateCampaignPlan({
     (Array.isArray(businessProfile?.tone) && businessProfile.tone[0]) ||
     "professional";
 
-  const routing = await llmModelRouter.resolveModelSelection({
-    workspaceId,
-    modelProvider,
-    adapterProvider: llmProvider,
-  });
+  const [routing, performanceContext] = await Promise.all([
+    llmModelRouter.resolveModelSelection({
+      workspaceId,
+      modelProvider,
+      adapterProvider: llmProvider,
+    }),
+    workspaceId && usePerformanceFeedback !== false
+      ? performanceFeedbackService
+          .buildPerChannelPerformanceContext(workspaceId, targetChannels)
+          .catch(() => null)
+      : Promise.resolve(null),
+  ]);
 
   const aiPayload = {
     goal: cleanGoal,
@@ -331,6 +340,7 @@ async function generateCampaignPlan({
     modelProvider: routing.modelProvider,
     selectionMode: routing.selectionMode,
     fallbackProviders: routing.fallbackProviders,
+    performanceContext: performanceContext?.hasData ? performanceContext : null,
     businessProfile: businessProfile
       ? {
           businessType: businessProfile.businessType || "",
@@ -503,6 +513,8 @@ async function generateCampaignPlan({
     fallbackNotice: planData.fallbackNotice || null,
     nextProvider: routing.nextProvider,
     nextProviderLabel: routing.nextProviderLabel,
+    feedbackApplied: Boolean(performanceContext?.hasData),
+    feedbackSampleCount: performanceContext?.sampleCount || 0,
     generatedAt: new Date().toISOString(),
   };
 }
