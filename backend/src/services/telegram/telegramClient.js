@@ -30,7 +30,7 @@ function isConfigured() {
   return Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_WEBHOOK_SECRET);
 }
 
-async function call(method, payload = {}) {
+async function call(method, payload = {}, { timeoutMs = TIMEOUT_MS } = {}) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) throw new TelegramApiError(method, 0, "TELEGRAM_BOT_TOKEN is not set");
 
@@ -40,7 +40,7 @@ async function call(method, payload = {}) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (err) {
     throw new TelegramApiError(method, 0, err.name === "TimeoutError" ? "timed out" : "network error");
