@@ -4,9 +4,11 @@
  * e.g. with a tunnel, and always with your own test bot's token, never the
  * production bot's.
  *
- *   node scripts/telegram-webhook.js set      # BACKEND_URL must be https
- *   node scripts/telegram-webhook.js info
- *   node scripts/telegram-webhook.js delete
+ * Run it in the backend container, where the packages are installed:
+ *
+ *   docker exec steadypost_backend node scripts/telegram-webhook.js set     # BACKEND_URL must be https
+ *   docker exec steadypost_backend node scripts/telegram-webhook.js info
+ *   docker exec steadypost_backend node scripts/telegram-webhook.js delete
  *
  * Reads TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET and BACKEND_URL from
  * backend/.env. Never prints the token or the secret.
