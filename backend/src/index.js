@@ -7,6 +7,7 @@ const logger = require("./config/logger");
 const { connectDB } = require("./config/db");
 const { seedDemoData } = require("./data/seed");
 const { initQueues, closeQueues } = require("./queue");
+const { registerOnStartup: registerTelegramWebhook } = require("./services/telegram/webhook.service");
 
 const PORT = process.env.PORT || 4000;
 
@@ -19,6 +20,7 @@ async function start() {
   server.listen(PORT, () => {
     logger.info(`steadypost-backend listening on port ${PORT}`);
   });
+  registerTelegramWebhook();
 
   const shutdown = async (signal) => {
     logger.info(`Received ${signal}, shutting down gracefully`);

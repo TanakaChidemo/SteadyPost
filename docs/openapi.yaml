@@ -1074,6 +1074,65 @@ paths:
         "403": { description: Owner only }
         "404": { description: Inquiry not found }
 
+  /telegram/status:
+    get:
+      tags: [Telegram]
+      summary: Whether the signed-in user has Telegram alerts connected (F11, #24.1)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Link status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  configured: { type: boolean, description: The server has a bot set up }
+                  linked: { type: boolean }
+                  username: { type: string, nullable: true }
+                  linkedAt: { type: string, format: date-time, nullable: true }
+
+  /telegram/link:
+    post:
+      tags: [Telegram]
+      summary: A single-use t.me link (10 minutes) that connects the signed-in user's Telegram
+      security: [{ bearerAuth: [] }]
+      responses:
+        "201":
+          description: Link to open
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  url: { type: string, example: "https://t.me/steadypost_bot?start=<code>" }
+                  botUsername: { type: string }
+                  expiresAt: { type: string, format: date-time }
+        "503": { description: Telegram isn't set up on this server }
+    delete:
+      tags: [Telegram]
+      summary: Disconnect the signed-in user's Telegram
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Link status after disconnecting }
+
+  /telegram/webhook:
+    post:
+      tags: [Telegram]
+      summary: Updates from Telegram (called by Telegram only)
+      description: >
+        Requires the X-Telegram-Bot-Api-Secret-Token header to match
+        TELEGRAM_WEBHOOK_SECRET. Handled updates always get 200, so one failing
+        update can't stall the bot.
+      parameters:
+        - name: X-Telegram-Bot-Api-Secret-Token
+          in: header
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Update handled }
+        "401": { description: Missing or wrong secret header }
+
 components:
   securitySchemes:
     bearerAuth:

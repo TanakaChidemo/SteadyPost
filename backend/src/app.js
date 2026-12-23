@@ -9,6 +9,8 @@ const path = require("path");
 
 const routes = require("./routes");
 const smartLinkController = require("./controllers/smartLink.controller");
+const telegramController = require("./controllers/telegram.controller");
+const { WEBHOOK_PATH } = require("./services/telegram/webhook.service");
 const { publicClickLimiter } = require("./middleware/publicRateLimit");
 const { errorHandler, notFoundHandler } = require("./middleware/errorHandler");
 
@@ -32,6 +34,10 @@ app.use(
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true }));
 app.use(morgan(process.env.NODE_ENV === "production" ? "combined" : "dev"));
+
+// Telegram's updates (F11, #24.1) come from a handful of Telegram addresses,
+// so they'd use up the per-IP limit below. The secret header guards it instead.
+app.post(WEBHOOK_PATH, telegramController.webhook);
 
 app.use(
   rateLimit({

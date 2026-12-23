@@ -162,9 +162,13 @@ try {
 $TempBackendEnvFile = [System.IO.Path]::GetTempFileName()
 $JwtAccessExpiry = if ($backendEnv.ContainsKey("JWT_ACCESS_EXPIRY")) { $backendEnv["JWT_ACCESS_EXPIRY"] } else { "15m" }
 $JwtRefreshExpiry = if ($backendEnv.ContainsKey("JWT_REFRESH_EXPIRY")) { $backendEnv["JWT_REFRESH_EXPIRY"] } else { "7d" }
+# Known before the deploy: the backend needs its own public address for the
+# Telegram webhook (#24.1).
+$BackendUrl = "https://steadypost-backend-$ProjectNumber.$Region.run.app"
 $backendYamlLines = @(
   "NODE_ENV: `"production`"",
   "AI_SERVICE_URL: `"$AiServiceUrl`"",
+  "BACKEND_URL: `"$BackendUrl`"",
   "JWT_ACCESS_EXPIRY: `"$JwtAccessExpiry`"",
   "JWT_REFRESH_EXPIRY: `"$JwtRefreshExpiry`""
 )
@@ -184,7 +188,10 @@ foreach ($k in @(
   "GBP_AGGREGATOR_URL",
   "GBP_AGGREGATOR_API_KEY",
   "POLLINATIONS_API_KEY",
-  "POLLINATIONS_MODEL"
+  "POLLINATIONS_MODEL",
+  "TELEGRAM_BOT_TOKEN",
+  "TELEGRAM_WEBHOOK_SECRET",
+  "TELEGRAM_BOT_USERNAME"
 )) {
   if ($backendEnv.ContainsKey($k)) {
     $escaped = $backendEnv[$k].Replace('"', '\"')
@@ -207,7 +214,6 @@ try {
   Remove-Item $TempBackendEnvFile -ErrorAction SilentlyContinue
 }
 
-$BackendUrl = "https://steadypost-backend-$ProjectNumber.$Region.run.app"
 Write-Host "    backend live at: $BackendUrl" -ForegroundColor Green
 
 # -----------------------------------------------------------------------------

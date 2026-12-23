@@ -172,6 +172,12 @@ export const api = {
       return last || { id: postId, status: "timeout", errorMessage: "Timed out waiting for publish result" };
     },
   },
+  // Telegram alerts (F11, #24.1): linked per person, for every business they're on.
+  telegram: {
+    status: () => apiClient.get("/telegram/status").then((r) => r.data),
+    startLink: () => apiClient.post("/telegram/link").then((r) => r.data),
+    unlink: () => apiClient.delete("/telegram/link").then((r) => r.data),
+  },
   socialAccounts: {
     list: () => apiClient.get("/social-accounts").then((r) => r.data.items || []),
     link: (data) => apiClient.post("/social-accounts", data).then((r) => r.data),

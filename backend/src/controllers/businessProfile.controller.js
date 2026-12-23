@@ -64,7 +64,7 @@ async function getNotificationSettings(req, res) {
     settings = await notificationSettingsModel.create({
       workspaceId: req.workspaceId,
       dailyCap: 5,
-      channels: { telegram: false, email: true, inApp: true },
+      channels: { telegram: false, email: false, inApp: true },
     });
   }
   return res.json(settings);

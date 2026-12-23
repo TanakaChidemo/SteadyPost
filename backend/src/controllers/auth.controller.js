@@ -61,7 +61,7 @@ async function ensureUserWorkspace(user) {
     await notificationSettingsModel.create({
       workspaceId,
       dailyCap: 5,
-      channels: { telegram: false, email: true, inApp: true },
+      channels: { telegram: false, email: false, inApp: true },
     });
   }
 

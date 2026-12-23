@@ -86,6 +86,15 @@ jobs:
           docker push "$IMAGE"
           echo "BACKEND_IMAGE=$IMAGE" >> $GITHUB_ENV
 
+      # Resolved before the backend deploys: the backend needs its own public
+      # address for the Telegram webhook (#24.1).
+      - name: Resolve Deterministic Cloud Run URLs
+        if: steps.check-secrets.outputs.configured == 'true'
+        run: |
+          PROJECT_NUMBER=$(gcloud projects describe "${{ env.GCP_PROJECT_ID }}" --format="value(projectNumber)")
+          echo "BACKEND_URL=https://steadypost-backend-${PROJECT_NUMBER}.${{ env.GCP_REGION }}.run.app" >> $GITHUB_ENV
+          echo "FRONTEND_URL=https://steadypost-frontend-${PROJECT_NUMBER}.${{ env.GCP_REGION }}.run.app" >> $GITHUB_ENV
+
       - name: Deploy Backend to Cloud Run
         if: steps.check-secrets.outputs.configured == 'true'
         id: deploy-backend
@@ -109,15 +118,12 @@ jobs:
             REDIS_URL=${{ secrets.REDIS_URL }}
             POLLINATIONS_API_KEY=${{ secrets.POLLINATIONS_API_KEY }}
             POLLINATIONS_MODEL=${{ vars.POLLINATIONS_MODEL || 'flux' }}
+            BACKEND_URL=${{ env.BACKEND_URL }}
+            TELEGRAM_BOT_TOKEN=${{ secrets.TELEGRAM_BOT_TOKEN }}
+            TELEGRAM_WEBHOOK_SECRET=${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+            TELEGRAM_BOT_USERNAME=${{ vars.TELEGRAM_BOT_USERNAME }}
 
       # 3. Frontend Service
-      - name: Resolve Deterministic Cloud Run URLs
-        if: steps.check-secrets.outputs.configured == 'true'
-        run: |
-          PROJECT_NUMBER=$(gcloud projects describe "${{ env.GCP_PROJECT_ID }}" --format="value(projectNumber)")
-          echo "BACKEND_URL=https://steadypost-backend-${PROJECT_NUMBER}.${{ env.GCP_REGION }}.run.app" >> $GITHUB_ENV
-          echo "FRONTEND_URL=https://steadypost-frontend-${PROJECT_NUMBER}.${{ env.GCP_REGION }}.run.app" >> $GITHUB_ENV
-
       - name: Build & Push Frontend
         if: steps.check-secrets.outputs.configured == 'true'
         run: |

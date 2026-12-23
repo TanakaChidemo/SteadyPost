@@ -12,8 +12,11 @@ const userSchema = new mongoose.Schema(
     // excludes documents where the field is absent, not ones set to null,
     // so every password-only user would collide on a null googleId.
     googleId: { type: String, unique: true, sparse: true },
+    // Set by linking in Telegram (#24.1). One Telegram account links to one
+    // SteadyPost user. Unlinking removes `id` rather than setting it to null,
+    // so the unique+sparse index skips unlinked users (see googleId above).
     telegramIdentity: {
-      id: { type: String, sparse: true },
+      id: { type: String, unique: true, sparse: true },
       username: { type: String, default: null },
       chatId: { type: String, default: null },
       linkedAt: { type: Date, default: null },
@@ -58,4 +61,51 @@ async function updateById(userId, updates) {
   return withId(await User.findByIdAndUpdate(userId, updates, { new: true }).lean());
 }
 
-module.exports = { User, findByEmail, findById, findByGoogleId, create, linkGoogleId, setActiveWorkspace, updateById };
+async function findByTelegramId(telegramId) {
+  if (telegramId === undefined || telegramId === null || telegramId === "") return null;
+  return withId(await User.findOne({ "telegramIdentity.id": String(telegramId) }).lean());
+}
+
+async function linkTelegram(userId, { id, username, chatId }) {
+  return withId(
+    await User.findByIdAndUpdate(
+      userId,
+      {
+        telegramIdentity: {
+          id: String(id),
+          username: username || null,
+          chatId: String(chatId),
+          linkedAt: new Date(),
+        },
+      },
+      { new: true }
+    ).lean()
+  );
+}
+
+async function unlinkTelegram(userId) {
+  return withId(
+    await User.findByIdAndUpdate(
+      userId,
+      {
+        $unset: { "telegramIdentity.id": "" },
+        $set: { "telegramIdentity.username": null, "telegramIdentity.chatId": null, "telegramIdentity.linkedAt": null },
+      },
+      { new: true }
+    ).lean()
+  );
+}
+
+module.exports = {
+  User,
+  findByEmail,
+  findById,
+  findByGoogleId,
+  findByTelegramId,
+  create,
+  linkGoogleId,
+  linkTelegram,
+  unlinkTelegram,
+  setActiveWorkspace,
+  updateById,
+};

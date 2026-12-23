@@ -102,7 +102,7 @@ async function create(req, res) {
   await notificationSettingsModel.create({
     workspaceId: workspace.id,
     dailyCap: 5,
-    channels: { telegram: false, email: true, inApp: true },
+    channels: { telegram: false, email: false, inApp: true },
   });
 
   await userModel.setActiveWorkspace(req.user.id, workspace.id);

@@ -16,7 +16,8 @@ const notificationSettingsSchema = new mongoose.Schema(
     nudgeRecipients: { type: [String], default: [] },
     channels: {
       telegram: { type: Boolean, default: false },
-      email: { type: Boolean, default: true },
+      // Email notifications aren't built yet, so they start off (#24.1).
+      email: { type: Boolean, default: false },
       inApp: { type: Boolean, default: true },
     },
   },
