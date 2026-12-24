@@ -71,7 +71,11 @@ async function getNotificationSettings(req, res) {
 }
 
 async function updateNotificationSettings(req, res) {
-  const allowed = ["dailyCap", "quietHours", "sensitivityLevel", "nudgeRecipients", "channels"];
+  const allowed = ["dailyCap", "quietHours", "sensitivityLevel", "nudgeRecipients", "channels", "postingGapDays"];
+  const { postingGapDays } = req.body;
+  if (postingGapDays !== undefined && !(Number.isInteger(postingGapDays) && postingGapDays >= 1 && postingGapDays <= 60)) {
+    return res.status(400).json({ error: "postingGapDays must be a whole number from 1 to 60" });
+  }
   const payload = {};
   for (const key of allowed) {
     if (req.body[key] !== undefined) {

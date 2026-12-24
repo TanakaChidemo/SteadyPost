@@ -14,6 +14,8 @@ const notificationSettingsSchema = new mongoose.Schema(
     },
     sensitivityLevel: { type: String, enum: ["low", "medium", "high"], default: "medium" },
     nudgeRecipients: { type: [String], default: [] },
+    // Days without a published post before a posting-gap nudge (F11, #24.2).
+    postingGapDays: { type: Number, default: 7, min: 1, max: 60 },
     channels: {
       telegram: { type: Boolean, default: false },
       // Email notifications aren't built yet, so they start off (#24.1).
