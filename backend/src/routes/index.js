@@ -19,6 +19,7 @@ const feedbackRoutes = require("./feedback.routes");
 const publicSmartLinkRoutes = require("./publicSmartLinks.routes");
 const smartLinkRoutes = require("./smartLink.routes");
 const inquiryRoutes = require("./inquiry.routes");
+const telegramRoutes = require("./telegram.routes");
 
 const router = express.Router();
 
@@ -41,5 +42,6 @@ router.use("/channel-setup", channelSetupRoutes);
 router.use("/public/smart-links", publicSmartLinkRoutes);
 router.use("/smart-links", smartLinkRoutes);
 router.use("/inquiries", inquiryRoutes);
+router.use("/telegram", telegramRoutes);
 
 module.exports = router;

@@ -58,7 +58,7 @@ async function seedDemoData() {
     workspaceId: demoWorkspace.id,
     dailyCap: 5,
     sensitivityLevel: "medium",
-    channels: { telegram: false, email: true, inApp: true },
+    channels: { telegram: false, email: false, inApp: true },
   });
 
   await socialAccountModel.create({
