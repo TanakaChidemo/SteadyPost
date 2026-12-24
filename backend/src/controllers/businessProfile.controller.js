@@ -3,6 +3,7 @@ const notificationSettingsModel = require("../models/notificationSettings.model"
 const workspaceModel = require("../models/workspace.model");
 const { profileFieldsSchema } = require("../validation/businessProfile");
 const { can, refusalMessage } = require("../auth/permissions");
+const { validTimeZone } = require("../services/opportunities/localDate");
 
 // The profile's name is the workspace's name, so it's read from and saved to
 // the workspace.
@@ -75,6 +76,11 @@ async function updateNotificationSettings(req, res) {
   const { postingGapDays } = req.body;
   if (postingGapDays !== undefined && !(Number.isInteger(postingGapDays) && postingGapDays >= 1 && postingGapDays <= 60)) {
     return res.status(400).json({ error: "postingGapDays must be a whole number from 1 to 60" });
+  }
+  // Opportunity dates and quiet hours are worked out in this zone (F11), so it must be a real IANA zone.
+  const timeZone = req.body.quietHours?.timeZone;
+  if (timeZone !== undefined && (typeof timeZone !== "string" || validTimeZone(timeZone) !== timeZone)) {
+    return res.status(400).json({ error: "quietHours.timeZone must be an IANA time zone, e.g. Africa/Harare" });
   }
   const payload = {};
   for (const key of allowed) {

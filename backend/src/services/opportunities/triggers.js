@@ -31,6 +31,8 @@ const SPIKE_LIFETIME_DAYS = 3; // a follow-up after this is no longer timely
 const DEFAULT_GAP_DAYS = 7;
 const UPCOMING_DAYS = 7; // "an empty slot in the next 7 days"
 
+const whenFrom = (days) => (days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`);
+
 const snippetOf = (text, max = 140) => {
   const clean = String(text || "").replace(/\s+/g, " ").trim();
   return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
@@ -51,7 +53,7 @@ function calendarMoments({ country, timeZone, now }) {
     sourceReference: {
       entityType: "holiday",
       entityId: `${code}:${day.id}`,
-      snippet: `${day.name}, ${day.date} (in ${daysBetween(today, day.date)} day(s))`,
+      snippet: `${day.name}, ${day.date} (${whenFrom(daysBetween(today, day.date))})`,
     },
   }));
 }
@@ -106,7 +108,8 @@ function performanceSpikes({ posts, latestMetrics, now }) {
         entityId: post.id,
         snippet: snippetOf(
           `Scored ${score} against a typical ${typical} (${(score / typical).toFixed(1)}×): ` +
-            `${post.content?.title || ""} ${post.content?.body || ""}`
+            // "Untitled Post" is the model's default title, so it says nothing about the post.
+            `${post.content?.title && post.content.title !== "Untitled Post" ? post.content.title : ""} ${post.content?.body || ""}`
         ),
       },
     }));

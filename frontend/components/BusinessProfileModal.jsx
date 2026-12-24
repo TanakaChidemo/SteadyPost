@@ -17,6 +17,7 @@ import {
 import { isWebsiteAsleep, nameSuggestion, websiteReadError } from "../lib/websitePrefill";
 import { ChipPicker, Field, LocationFields, NameSuggestion, inputClass } from "./ProfileFields";
 import { PlusIcon, StoreIcon, XIcon } from "./Icons";
+import { browserTimezone } from "../lib/engagementPrediction";
 
 /**
  * Reads a saved website into the workspace's connection (#03.1). The profile is
@@ -80,6 +81,9 @@ export function BusinessProfileModal() {
   const [quietHoursEnabled, setQuietHoursEnabled] = useState(false);
   const [quietStart, setQuietStart] = useState("22:00");
   const [quietEnd, setQuietEnd] = useState("08:00");
+  // The business's time zone: quiet hours and opportunity dates (F11) are worked out in it.
+  // Saved settings without one (or the old UTC default) take this device's zone.
+  const [timeZone, setTimeZone] = useState("UTC"); // set from the device once the settings load
 
   // Guardrail Settings (F09)
   const [bannedClaimsInput, setBannedClaimsInput] = useState("");
@@ -110,6 +114,7 @@ export function BusinessProfileModal() {
       api.website.getConnection().catch(() => null),
     ])
       .then(([prof, notif, connection]) => {
+        if (mounted) setTimeZone(browserTimezone());
         if (!mounted) return;
         setWebsiteName(connection?.fields?.name || null);
         if (prof) {
@@ -141,6 +146,8 @@ export function BusinessProfileModal() {
           setQuietHoursEnabled(Boolean(notif.quietHours?.enabled));
           setQuietStart(notif.quietHours?.start || "22:00");
           setQuietEnd(notif.quietHours?.end || "08:00");
+          const savedZone = notif.quietHours?.timeZone;
+          setTimeZone(savedZone && savedZone !== "UTC" ? savedZone : browserTimezone());
         }
       })
       .finally(() => {
@@ -229,6 +236,7 @@ export function BusinessProfileModal() {
             enabled: quietHoursEnabled,
             start: quietStart,
             end: quietEnd,
+            timeZone,
           },
         });
       }
@@ -506,6 +514,22 @@ export function BusinessProfileModal() {
                       className="w-4 h-4 rounded text-indigo-600 focus:ring-0 bg-canvas border-line"
                     />
                   </div>
+
+                  <p className="mt-2 text-[11px] text-muted">
+                    Times are in {timeZone}.
+                    {timeZone !== browserTimezone() && (
+                      <>
+                        {" "}
+                        <button
+                          type="button"
+                          onClick={() => setTimeZone(browserTimezone())}
+                          className="underline hover:text-fg"
+                        >
+                          Use this device&apos;s time zone ({browserTimezone()})
+                        </button>
+                      </>
+                    )}
+                  </p>
 
                   {quietHoursEnabled && (
                     <div className="grid grid-cols-2 gap-3 mt-3">

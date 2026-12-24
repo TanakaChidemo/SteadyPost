@@ -33,10 +33,24 @@ async function findByWorkspaceId(workspaceId) {
   return withId(await NotificationSettings.findOne({ workspaceId }).lean());
 }
 
+// Nested settings are saved field by field, so a form that sends only some of
+// them (e.g. quietHours without timeZone) doesn't wipe the others.
+const NESTED = ["quietHours", "channels"];
+
 async function upsert(workspaceId, settingsData) {
+  const setPayload = {};
+  for (const [key, value] of Object.entries(settingsData || {})) {
+    if (NESTED.includes(key) && value && typeof value === "object" && !Array.isArray(value)) {
+      for (const [field, fieldValue] of Object.entries(value)) {
+        if (fieldValue !== undefined) setPayload[`${key}.${field}`] = fieldValue;
+      }
+    } else if (value !== undefined) {
+      setPayload[key] = value;
+    }
+  }
   const updated = await NotificationSettings.findOneAndUpdate(
     { workspaceId },
-    { $set: settingsData },
+    { $set: setPayload },
     { new: true, upsert: true, setDefaultsOnInsert: true }
   ).lean();
   return withId(updated);

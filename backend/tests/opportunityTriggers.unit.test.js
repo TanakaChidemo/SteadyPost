@@ -92,6 +92,9 @@ describe("calendar moment", () => {
       dedupeKey: "calendar_moment:holiday:christmas_day:2026-12-25",
     });
     expect(christmas.expiresAt.toISOString()).toBe("2026-12-25T23:59:59.999Z");
+    expect(christmas.sourceReference.snippet).toBe("Christmas Day, 2026-12-25 (today)");
+    const boxing = onTheDay.find((c) => c.sourceReference.entityId === "GB:boxing_day");
+    expect(boxing.sourceReference.snippet).toBe("Boxing Day, 2026-12-26 (tomorrow)");
   });
 
   it("doesn't fire for a day that has passed", () => {

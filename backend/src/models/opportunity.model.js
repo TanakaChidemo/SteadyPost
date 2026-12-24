@@ -25,7 +25,7 @@ const opportunitySchema = new mongoose.Schema(
     feedbackNote: { type: String, default: null },
 
     // Set by the triggers (F11, #24.2). Opportunities made before #24.2 have none of these.
-    // Trigger type + source + date, e.g. "calendar_moment:holiday:christmas:2026-12-25".
+    // Trigger type + source + date, e.g. "calendar_moment:holiday:christmas_day:2026-12-25".
     // Unique per workspace, so a repeated run never makes the same opportunity twice.
     dedupeKey: { type: String, default: undefined },
     status: {

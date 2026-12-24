@@ -11,6 +11,8 @@ const workspaceModel = require("../../models/workspace.model");
 const businessProfileModel = require("../../models/businessProfile.model");
 const notificationSettingsModel = require("../../models/notificationSettings.model");
 const membershipModel = require("../../models/membership.model");
+const socialAccountModel = require("../../models/socialAccount.model");
+const { normalizeChannel } = require("../campaignPlanner.service");
 const opportunityModel = require("../../models/opportunity.model");
 const { Post } = require("../../models/post.model");
 const { PostMetrics } = require("../../models/postMetrics.model");
@@ -18,8 +20,9 @@ const logger = require("../../config/logger");
 const { DAY_MS, validTimeZone } = require("./localDate");
 const triggers = require("./triggers");
 
-// Posts due to go out, for "is anything coming up?".
-const UPCOMING_STATUSES = ["approved", "scheduled", "publishing"];
+// Posts due to go out, for "is anything coming up?". A post waiting for the
+// owner's approval counts: the nudge then would be "approve it", not "post something".
+const UPCOMING_STATUSES = ["pending_approval", "approved", "scheduled", "publishing"];
 
 /** Who gets this workspace's nudges: the first chosen recipient who's still an active member, else the owner. */
 async function recipientFor(workspace, settings) {
@@ -88,26 +91,52 @@ function findCandidates(workspace, data, now) {
   ].filter(Boolean);
 }
 
+/** The channels the workspace has a connected account for, e.g. Set { "facebook", "instagram" }. */
+async function connectedChannels(workspaceId) {
+  const accounts = await socialAccountModel.list({ workspaceId });
+  return new Set(accounts.map((a) => normalizeChannel(a.platform)).filter(Boolean));
+}
+
+/**
+ * Where a post about it would go: the last channel posted to, then the
+ * profile's channels, then any other, as long as an account is connected
+ * there, so the post can actually be published.
+ */
+function pickChannel(connected, data) {
+  const preferred = [data.lastPublished?.channel, ...(data.profile?.activeChannels || []), ...connected];
+  return preferred.map(normalizeChannel).find((c) => c && connected.has(c)) || null;
+}
+
 /**
  * Runs the triggers for one workspace and stores what's new. Returns
  * { created, duplicates }, plus skipped: true for a workspace that hasn't
- * finished onboarding (there's no business to suggest posts for yet).
+ * finished onboarding (there's no business to suggest posts for yet) or has
+ * no connected account (nothing suggested could be published).
  */
 async function runForWorkspace(workspace, now) {
-  const [profile, settings] = await Promise.all([
+  const [profile, settings, connected] = await Promise.all([
     businessProfileModel.findByWorkspaceId(workspace.id),
     notificationSettingsModel.findByWorkspaceId(workspace.id),
+    connectedChannels(workspace.id),
   ]);
-  if (!businessProfileModel.isOnboardingComplete(profile)) return { created: 0, duplicates: 0, skipped: true };
+  if (!businessProfileModel.isOnboardingComplete(profile) || connected.size === 0) {
+    return { created: 0, duplicates: 0, skipped: true };
+  }
   const data = await loadWorkspaceData(workspace, { profile, settings }, now);
 
   const candidates = findCandidates(workspace, data, now);
+
+  // A gap nudge still waiting to go out is out of date once that gap has closed (or a newer one replaced it).
+  const currentGap = candidates.find((c) => c.triggerType === triggers.TRIGGERS.GAP)?.dedupeKey || null;
+  await opportunityModel.Opportunity.updateMany(
+    { workspaceId: workspace.id, triggerType: triggers.TRIGGERS.GAP, status: "pending", dedupeKey: { $ne: currentGap } },
+    { $set: { status: "expired" } }
+  );
+
   if (!candidates.length) return { created: 0, duplicates: 0 };
 
   const recipientUserId = await recipientFor(workspace, data.settings);
-  // Where a post about it would go, unless the trigger knows better (a spike's own channel).
-  // Null leaves it for #24.3 to choose.
-  const fallbackChannel = data.profile?.activeChannels?.[0] || data.lastPublished?.channel || null;
+  const fallbackChannel = pickChannel(connected, data);
 
   let created = 0;
   let duplicates = 0;
@@ -120,7 +149,8 @@ async function runForWorkspace(workspace, now) {
       sourceReference: c.sourceReference,
       status: "pending",
       expiresAt: c.expiresAt,
-      targetChannel: c.targetChannel || fallbackChannel,
+      // A spike's follow-up goes where the spike was, if that's still connected.
+      targetChannel: (c.targetChannel && connected.has(normalizeChannel(c.targetChannel)) ? c.targetChannel : null) || fallbackChannel,
       recipientUserId,
     });
     if (saved) created += 1;
@@ -134,6 +164,11 @@ async function runForWorkspace(workspace, now) {
  * { workspaces, skipped, created, duplicates, expired, failed }.
  */
 async function runOpportunityTriggers({ now = new Date() } = {}) {
+  // The duplicate check is the unique dedupe index. Mongoose builds it in the background after
+  // connecting, so a run right after a cold start waits for it, and a run without it fails loudly
+  // rather than storing duplicates.
+  await opportunityModel.Opportunity.init();
+
   const summary = { workspaces: 0, skipped: 0, created: 0, duplicates: 0, expired: 0, failed: 0 };
   summary.expired = await opportunityModel.expirePending(now);
 
@@ -154,4 +189,4 @@ async function runOpportunityTriggers({ now = new Date() } = {}) {
   return summary;
 }
 
-module.exports = { runOpportunityTriggers, runForWorkspace, findCandidates, recipientFor };
+module.exports = { runOpportunityTriggers, runForWorkspace, findCandidates, recipientFor, pickChannel };

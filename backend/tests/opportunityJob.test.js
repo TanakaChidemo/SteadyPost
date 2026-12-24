@@ -7,6 +7,7 @@ const membershipModel = require("../src/models/membership.model");
 const userModel = require("../src/models/user.model");
 const businessProfileModel = require("../src/models/businessProfile.model");
 const notificationSettingsModel = require("../src/models/notificationSettings.model");
+const socialAccountModel = require("../src/models/socialAccount.model");
 const opportunityModel = require("../src/models/opportunity.model");
 const { Post } = require("../src/models/post.model");
 const { PostMetrics } = require("../src/models/postMetrics.model");
@@ -35,7 +36,10 @@ describe("opportunity job", () => {
     return user;
   }
 
-  async function business(name, { onboarded = true, country = "United Kingdom", channels = ["instagram"] } = {}) {
+  async function business(
+    name,
+    { onboarded = true, country = "United Kingdom", channels = ["instagram"], connected = ["instagram"] } = {}
+  ) {
     const ws = await workspaceModel.create({ name, ownerId: owner.id });
     workspaceIds.push(ws.id);
     await membershipModel.create({ workspaceId: ws.id, userId: owner.id, role: "owner", status: "active" });
@@ -45,6 +49,11 @@ describe("opportunity job", () => {
       activeChannels: channels,
       ...(onboarded ? { offer: "Sourdough", audience: "Locals", onboardingCompletedAt: now } : {}),
     });
+    for (const platform of connected) {
+      await socialAccountModel.create({
+        workspaceId: ws.id, ownerId: owner.id, platform, externalAccountId: `${platform}_${ws.id}`, displayName: name,
+      });
+    }
     return workspaceModel.findById(ws.id);
   }
 
@@ -76,6 +85,7 @@ describe("opportunity job", () => {
     await PostMetrics.deleteMany({ postId: { $in: posts.map((p) => p._id) } });
     await Post.deleteMany({ workspaceId: { $in: workspaceIds } });
     await notificationSettingsModel.NotificationSettings.deleteMany({ workspaceId: { $in: workspaceIds } });
+    await socialAccountModel.SocialAccount.deleteMany({ workspaceId: { $in: workspaceIds } });
     await businessProfileModel.BusinessProfile.deleteMany({ workspaceId: { $in: workspaceIds } });
     await membershipModel.Membership.deleteMany({ workspaceId: { $in: workspaceIds } });
     await workspaceModel.Workspace.deleteMany({ _id: { $in: workspaceIds } });
@@ -118,7 +128,7 @@ describe("opportunity job", () => {
   });
 
   it("sends a spike's follow-up to the spiking post's channel", async () => {
-    const ws = await business("Spike Bakery");
+    const ws = await business("Spike Bakery", { connected: ["instagram", "linkedin"] });
     const scores = [40, 10, 10, 12, 8];
     for (const [i, likes] of scores.entries()) {
       const post = await published(ws, i + 1, { channel: i === 0 ? "linkedin" : "facebook" });
@@ -143,10 +153,62 @@ describe("opportunity job", () => {
     expect((await opportunitiesOf(ws)).every((o) => o.recipientUserId === owner.id)).toBe(true);
   });
 
-  it("skips a workspace that hasn't finished onboarding", async () => {
-    const ws = await business("Half-made Bakery", { onboarded: false });
-    expect(await runForWorkspace(ws, now)).toMatchObject({ skipped: true, created: 0 });
-    expect(await opportunitiesOf(ws)).toHaveLength(0);
+  it("skips a workspace that hasn't finished onboarding, or has nothing connected to publish to", async () => {
+    const halfMade = await business("Half-made Bakery", { onboarded: false });
+    expect(await runForWorkspace(halfMade, now)).toMatchObject({ skipped: true, created: 0 });
+    expect(await opportunitiesOf(halfMade)).toHaveLength(0);
+
+    const unconnected = await business("Offline Bakery", { connected: [] });
+    expect(await runForWorkspace(unconnected, now)).toMatchObject({ skipped: true, created: 0 });
+    expect(await opportunitiesOf(unconnected)).toHaveLength(0);
+  });
+
+  it("only targets a channel that has a connected account", async () => {
+    // The profile lists Instagram first, but only Facebook is connected.
+    const ws = await business("Facebook-only Bakery", { channels: ["instagram", "facebook"], connected: ["facebook"] });
+    await runForWorkspace(ws, now);
+    const stored = await opportunitiesOf(ws);
+    expect(stored.length).toBeGreaterThan(0);
+    expect(stored.every((o) => o.targetChannel === "facebook")).toBe(true);
+  });
+
+  it("sends a spike's follow-up elsewhere if its channel is no longer connected", async () => {
+    const ws = await business("Moved Bakery", { connected: ["instagram"] });
+    for (const [i, likes] of [40, 10, 10, 12, 8].entries()) {
+      const post = await published(ws, i + 1, { channel: i === 0 ? "linkedin" : "instagram" });
+      await PostMetrics.create({ postId: post.id, likes, captureTime: new Date(now.getTime() - 3 * HOUR) });
+    }
+    await runForWorkspace(ws, now);
+    const spike = (await opportunitiesOf(ws)).find((o) => o.triggerType === "performance_spike");
+    expect(spike.targetChannel).toBe("instagram");
+  });
+
+  it("counts a post waiting for approval as coming up", async () => {
+    const ws = await business("Waiting Bakery", { country: "Atlantis" });
+    await published(ws, 9);
+    await Post.create({
+      workspaceId: ws.id, authorId: owner.id, channel: "instagram", status: "pending_approval",
+      scheduledAt: new Date(now.getTime() + 2 * DAY), content: { body: "Weekend bake" },
+    });
+    await runForWorkspace(ws, now);
+    expect((await opportunitiesOf(ws)).filter((o) => o.triggerType === "posting_gap")).toHaveLength(0);
+  });
+
+  it("retires a pending gap nudge once the gap has closed", async () => {
+    const ws = await business("Back Bakery", { country: "Atlantis" });
+    await published(ws, 9);
+    await runForWorkspace(ws, now);
+    const [gap] = (await opportunitiesOf(ws)).filter((o) => o.triggerType === "posting_gap");
+    expect(gap.status).toBe("pending");
+
+    await published(ws, 0, { channel: "instagram" }); // they posted, and the week is now filled
+    await Post.create({
+      workspaceId: ws.id, authorId: owner.id, channel: "instagram", status: "scheduled",
+      scheduledAt: new Date(now.getTime() + 3 * DAY), content: { body: "Next week" },
+    });
+    await runForWorkspace(ws, new Date(now.getTime() + HOUR));
+    const after = await opportunityModel.Opportunity.findById(gap._id).lean();
+    expect(after.status).toBe("expired");
   });
 
   it("uses the workspace's own posting-gap days", async () => {
@@ -235,6 +297,20 @@ describe("opportunity job", () => {
       expect(ok.status).toBe(200);
       expect(ok.body.postingGapDays).toBe(10);
       for (const bad of [0, 61, 2.5, "7"]) expect((await put({ postingGapDays: bad })).status).toBe(400);
+    });
+
+    it("keeps the time zone when the app saves quiet hours without it, and refuses a made-up zone", async () => {
+      const ws = await business("Zone Bakery");
+      const put = (body) =>
+        request(app)
+          .put("/api/v1/business-profile/notifications")
+          .set({ Authorization: `Bearer ${createToken(owner)}`, "X-Workspace-Id": ws.id })
+          .send(body);
+      expect((await put({ quietHours: { enabled: true, start: "22:00", end: "08:00", timeZone: "Africa/Harare" } })).status).toBe(200);
+      const res = await put({ dailyCap: 4, quietHours: { enabled: true, start: "21:00", end: "07:00" } });
+      expect(res.body.quietHours).toMatchObject({ enabled: true, start: "21:00", end: "07:00", timeZone: "Africa/Harare" });
+      expect(res.body.dailyCap).toBe(4);
+      expect((await put({ quietHours: { timeZone: "Mars/Olympus" } })).status).toBe(400);
     });
   });
 });
