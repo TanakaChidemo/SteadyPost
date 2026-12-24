@@ -15,6 +15,8 @@ const userSchema = new mongoose.Schema(
     // Set by linking in Telegram (#24.1). One Telegram account links to one
     // SteadyPost user. Unlinking removes `id` rather than setting it to null,
     // so the unique+sparse index skips unlinked users (see googleId above).
+    // Databases made before #24.1 have a non-unique index here that Mongoose
+    // won't replace: run scripts/telegram-index.js once on each of them.
     telegramIdentity: {
       id: { type: String, unique: true, sparse: true },
       username: { type: String, default: null },

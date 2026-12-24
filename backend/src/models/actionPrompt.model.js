@@ -35,6 +35,9 @@ const actionPromptSchema = new mongoose.Schema(
 );
 
 actionPromptSchema.index({ "buttons.tokenHash": 1 }, { unique: true });
+// Kept 30 days past expiry, so recent outcomes can still be looked up, then deleted.
+const KEEP_AFTER_EXPIRY_SECONDS = 30 * 24 * 60 * 60;
+actionPromptSchema.index({ expiresAt: 1 }, { expireAfterSeconds: KEEP_AFTER_EXPIRY_SECONDS });
 
 const ActionPrompt = mongoose.models.ActionPrompt || mongoose.model("ActionPrompt", actionPromptSchema);
 

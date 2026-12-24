@@ -1,6 +1,7 @@
 const crypto = require("crypto");
 const linking = require("../services/telegram/linking.service");
 const bot = require("../services/telegram/bot");
+const { TelegramApiError } = require("../services/telegram/telegramClient");
 const logger = require("../config/logger");
 
 /** GET /telegram/status — whether the signed-in user has Telegram linked. */
@@ -14,6 +15,11 @@ async function startLink(req, res) {
     res.status(201).json(await linking.startLink(req.user.id));
   } catch (err) {
     if (err instanceof linking.TelegramLinkError) return res.status(err.status).json({ error: err.message, code: err.code });
+    // Telegram itself failed, e.g. getMe when TELEGRAM_BOT_USERNAME isn't set.
+    if (err instanceof TelegramApiError) {
+      logger.warn({ method: err.method, status: err.status }, "Telegram unavailable while starting a link");
+      return res.status(502).json({ error: "Telegram isn't responding right now. Try again in a minute.", code: "TELEGRAM_UNAVAILABLE" });
+    }
     throw err;
   }
 }

@@ -282,7 +282,7 @@ $CorsOrigins = $CorsOriginList -join ","
 
 gcloud run services update steadypost-backend `
   --region $Region `
-  --update-env-vars "^@^FRONTEND_URL=$FrontendUrl@BACKEND_URL=$BackendUrl@CORS_ORIGIN=$CorsOrigins@GOOGLE_REDIRECT_URI=$GoogleRedirectUri"
+  --update-env-vars "^@^FRONTEND_URL=$FrontendUrl@CORS_ORIGIN=$CorsOrigins@GOOGLE_REDIRECT_URI=$GoogleRedirectUri"
 Assert-LastExitCode "Cloud Run update for backend redirect URLs"
 
 Write-Host ""

@@ -238,6 +238,26 @@ describe("Telegram linking, webhook and Notifier", () => {
     });
   });
 
+  describe("when Telegram is down", () => {
+    it("answers 502, not 500, if the bot's username can't be fetched", async () => {
+      const username = process.env.TELEGRAM_BOT_USERNAME;
+      delete process.env.TELEGRAM_BOT_USERNAME; // so startLink has to ask Telegram (getMe)
+      telegramDown = true;
+      try {
+        const res = await startLink(rosie);
+        expect(res.status).toBe(502);
+        expect(res.body.code).toBe("TELEGRAM_UNAVAILABLE");
+      } finally {
+        process.env.TELEGRAM_BOT_USERNAME = username;
+      }
+    });
+  });
+
+  it("deletes action prompts 30 days after they expire", () => {
+    const ttl = actionPromptModel.ActionPrompt.schema.indexes().find(([key]) => key.expiresAt === 1);
+    expect(ttl?.[1].expireAfterSeconds).toBe(30 * 24 * 60 * 60);
+  });
+
   describe("an unlinked Telegram user", () => {
     const stranger = { user: { name: "Stranger" }, telegramId: 999000111 };
 

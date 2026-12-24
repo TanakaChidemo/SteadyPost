@@ -4,6 +4,7 @@
  *
  * Returns one of:
  *   { kind: "loading" }
+ *   { kind: "error" }                     the status couldn't be fetched; offer a retry
  *   { kind: "unavailable" }               the server has no bot set up
  *   { kind: "linked", username, since }   username may be null
  *   { kind: "waiting", url, expiresAt }   a link is out and still works
@@ -11,6 +12,7 @@
  */
 export function telegramView(status, pendingLink, now = Date.now()) {
   if (!status) return { kind: "loading" };
+  if (status.failed) return { kind: "error" };
   if (status.linked) return { kind: "linked", username: status.username || null, since: status.linkedAt || null };
   if (!status.configured) return { kind: "unavailable" };
   if (pendingLink) {

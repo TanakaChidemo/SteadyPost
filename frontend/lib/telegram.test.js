@@ -13,6 +13,11 @@ describe("telegramView", () => {
     assert.deepEqual(telegramView(null, null, NOW), { kind: "loading" });
   });
 
+  it("offers a retry when the status couldn't be fetched, rather than saying there's no bot", () => {
+    assert.deepEqual(telegramView({ failed: true }, null, NOW), { kind: "error" });
+    assert.deepEqual(telegramView({ failed: true }, link(5), NOW), { kind: "error" });
+  });
+
   it("says when the server has no bot", () => {
     assert.deepEqual(telegramView({ configured: false, linked: false }, null, NOW), { kind: "unavailable" });
   });

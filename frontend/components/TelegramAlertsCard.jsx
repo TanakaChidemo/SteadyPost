@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useAppStore } from "../lib/store";
 import { api } from "../lib/apiClient";
 import { telegramView, telegramHandle } from "../lib/telegram";
@@ -14,24 +14,41 @@ const POLL_MS = 3000;
  * alerts for every business they're on, each message naming the business.
  */
 export function TelegramAlertsCard() {
-  const { user, addToast } = useAppStore();
+  const { authReady, user, addToast } = useAppStore();
+  const userId = user?.id || null;
   const [status, setStatus] = useState(null);
   const [pendingLink, setPendingLink] = useState(null);
   const [busy, setBusy] = useState(false);
   const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
+  // Answers that arrive after the signed-in person changed are dropped.
+  const requestFor = useRef(null);
+
   const refresh = useCallback(async () => {
+    const forUser = requestFor.current;
     try {
-      setStatus(await api.telegram.status());
+      const next = await api.telegram.status();
+      if (requestFor.current === forUser) setStatus(next);
     } catch {
-      setStatus((s) => s || { configured: false, linked: false });
+      // A hiccup while polling keeps what's shown; failing the first time offers a retry.
+      if (requestFor.current === forUser) setStatus((s) => (s && !s.failed ? s : { failed: true }));
     }
   }, []);
 
+  // Start over whenever the signed-in person changes, once sign-in has settled.
   useEffect(() => {
-    if (user) refresh();
-  }, [user, refresh]);
+    requestFor.current = userId;
+    setStatus(null);
+    setPendingLink(null);
+    setConfirmingDisconnect(false);
+    if (authReady && userId) refresh();
+  }, [authReady, userId, refresh]);
+
+  async function retry() {
+    setStatus(null);
+    await refresh();
+  }
 
   const view = telegramView(status, pendingLink, now);
 
@@ -82,7 +99,7 @@ export function TelegramAlertsCard() {
     }
   }
 
-  if (!user) return null;
+  if (!authReady || !user) return null;
 
   return (
     <section className="p-4 rounded-2xl bg-surface border border-line flex flex-col sm:flex-row sm:items-center gap-4">
@@ -98,6 +115,8 @@ export function TelegramAlertsCard() {
                 Connected to {telegramHandle(view.username)}. SteadyPost messages you there when there&apos;s
                 something worth posting, for every business you&apos;re on.
               </>
+            ) : view.kind === "error" ? (
+              "Couldn't check your Telegram connection."
             ) : view.kind === "unavailable" ? (
               "Telegram alerts aren't set up on this server yet."
             ) : view.kind === "waiting" ? (
@@ -116,6 +135,16 @@ export function TelegramAlertsCard() {
       <div className="flex items-center gap-2 shrink-0">
         {view.kind === "loading" && <SpinnerIcon className="w-4 h-4 animate-spin text-subtle" />}
 
+        {view.kind === "error" && (
+          <button
+            type="button"
+            onClick={retry}
+            className="px-3 py-2 rounded-lg bg-surface border border-line hover:border-subtle text-xs font-semibold text-fg transition"
+          >
+            Try again
+          </button>
+        )}
+
         {view.kind === "unlinked" && (
           <button
             type="button"
@@ -133,6 +162,13 @@ export function TelegramAlertsCard() {
               <SpinnerIcon className="w-3.5 h-3.5 animate-spin" />
               Waiting
             </span>
+            <button
+              type="button"
+              onClick={() => setPendingLink(null)}
+              className="px-3 py-2 rounded-lg bg-surface border border-line hover:border-subtle text-xs font-semibold text-fg transition"
+            >
+              Cancel
+            </button>
             <a
               href={view.url}
               target="_blank"
