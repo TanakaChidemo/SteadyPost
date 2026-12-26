@@ -12,6 +12,20 @@ const opportunityModel = require("../src/models/opportunity.model");
 const { Post } = require("../src/models/post.model");
 const { PostMetrics } = require("../src/models/postMetrics.model");
 const { runForWorkspace, runOpportunityTriggers } = require("../src/services/opportunities/opportunityJob");
+const BaseLlmAdapter = require("../src/services/llm/BaseLlmAdapter");
+const { llmAdapterRegistry } = require("../src/services/llm/llmAdapterRegistry");
+
+/** Writes the caption it's given, or nothing (as when the AI service is down). */
+class StubLlm extends BaseLlmAdapter {
+  constructor(caption = null) {
+    super("stub-llm");
+    this.caption = caption;
+  }
+
+  async generateCaption() {
+    return this.caption ? { caption: this.caption, provider: "groq", model: "stub" } : null;
+  }
+}
 
 jest.setTimeout(30000);
 
@@ -97,6 +111,10 @@ describe("opportunity job", () => {
   /** Backdates a post's updatedAt, as if it had sat untouched since. */
   const lastTouched = (post, at) =>
     Post.collection.updateOne({ _id: post._id }, { $set: { updatedAt: at } });
+
+  // The run now drafts too (#24.3): by default the AI writes nothing, so these tests are about the triggers alone.
+  beforeEach(() => llmAdapterRegistry.register("ai-service", new StubLlm()));
+  afterEach(() => llmAdapterRegistry.resetDefaults());
 
   beforeAll(async () => {
     await setupTestDB();
@@ -319,6 +337,59 @@ describe("opportunity job", () => {
     expect(byId[later.id]).toBe("pending");
   });
 
+  it("drafts, scores and readies what the triggers found, in the same run (#24.3)", async () => {
+    llmAdapterRegistry.register("ai-service", new StubLlm("Christmas Eve loaves, baked fresh this morning."));
+    const ws = await business("Hourly Bakery");
+    const result = await runForWorkspace(ws, now, { draft: true });
+    expect(result.created).toBeGreaterThan(0);
+    expect(result.ready).toBeGreaterThan(0);
+    const ready = (await opportunitiesOf(ws)).filter((o) => o.status === "ready");
+    expect(ready.length).toBe(result.ready);
+    for (const o of ready) {
+      expect(await Post.findById(o.linkedDraftId).lean()).toMatchObject({ status: "draft", origin: "opportunity", channel: o.targetChannel });
+    }
+  });
+
+  it("only drafts when OPPORTUNITY_DRAFTING_ENABLED is \"true\"", async () => {
+    llmAdapterRegistry.register("ai-service", new StubLlm("Christmas Eve loaves, baked fresh this morning."));
+    const saved = process.env.OPPORTUNITY_DRAFTING_ENABLED;
+    const restore = keepFullRunsToThisSuite();
+    try {
+      delete process.env.OPPORTUNITY_DRAFTING_ENABLED;
+      const off = await business("Switched-off Bakery");
+      const quiet = await runOpportunityTriggers({ now });
+      expect(quiet).toMatchObject({ drafted: 0, ready: 0, suppressed: 0 });
+      expect(quiet.created).toBeGreaterThan(0);
+      expect((await opportunitiesOf(off)).every((o) => o.status === "pending" && !o.draft)).toBe(true);
+      expect(await Post.countDocuments({ workspaceId: off.id, origin: "opportunity" })).toBe(0);
+
+      process.env.OPPORTUNITY_DRAFTING_ENABLED = "true";
+      const on = await runOpportunityTriggers({ now });
+      expect(on.ready).toBeGreaterThan(0);
+      expect((await opportunitiesOf(off)).some((o) => o.status === "ready")).toBe(true);
+    } finally {
+      restore();
+      if (saved === undefined) delete process.env.OPPORTUNITY_DRAFTING_ENABLED;
+      else process.env.OPPORTUNITY_DRAFTING_ENABLED = saved;
+    }
+  });
+
+  it("retires a ready gap nudge too, once the gap has closed", async () => {
+    llmAdapterRegistry.register("ai-service", new StubLlm("Back with fresh bread today."));
+    const ws = await business("Ready Gap Bakery", { country: "Atlantis" });
+    await published(ws, 9);
+    await runForWorkspace(ws, now, { draft: true });
+    const [gap] = (await opportunitiesOf(ws)).filter((o) => o.triggerType === "posting_gap");
+    expect(gap.status).toBe("ready");
+
+    await published(ws, 0, { channel: "instagram" });
+    await upcoming(ws, "scheduled", { scheduledAt: new Date(now.getTime() + 3 * DAY) });
+    await runForWorkspace(ws, new Date(now.getTime() + HOUR), { draft: true });
+    expect((await opportunityModel.Opportunity.findById(gap._id).lean()).status).toBe("expired");
+    // Its suggested draft was never touched, so it's gone too.
+    expect(await Post.findById(gap.linkedDraftId).lean()).toBeNull();
+  });
+
   it("leaves archived workspaces out of a full run", async () => {
     const ws = await business("Closed Bakery");
     await workspaceModel.Workspace.updateOne({ _id: ws.id }, { status: "archived" });
@@ -365,6 +436,9 @@ describe("opportunity job", () => {
         created: expect.any(Number),
         duplicates: expect.any(Number),
         expired: expect.any(Number),
+        drafted: expect.any(Number),
+        ready: expect.any(Number),
+        suppressed: expect.any(Number),
         failed: 0,
       });
     });

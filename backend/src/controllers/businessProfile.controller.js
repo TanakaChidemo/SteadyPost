@@ -4,6 +4,7 @@ const workspaceModel = require("../models/workspace.model");
 const { profileFieldsSchema } = require("../validation/businessProfile");
 const { can, refusalMessage } = require("../auth/permissions");
 const { validTimeZone } = require("../services/opportunities/localDate");
+const { toMinutes } = require("../services/opportunities/quietHours");
 
 // The profile's name is the workspace's name, so it's read from and saved to
 // the workspace.
@@ -81,6 +82,17 @@ async function updateNotificationSettings(req, res) {
     const value = req.body[group];
     if (value !== undefined && !(value && typeof value === "object" && !Array.isArray(value))) {
       return res.status(400).json({ error: `${group} must be an object` });
+    }
+  }
+  // The notification budget (F11, #24.3) relies on these being what they say.
+  const { dailyCap } = req.body;
+  if (dailyCap !== undefined && !(Number.isInteger(dailyCap) && dailyCap >= 1 && dailyCap <= 50)) {
+    return res.status(400).json({ error: "dailyCap must be a whole number from 1 to 50" });
+  }
+  for (const end of ["start", "end"]) {
+    const value = req.body.quietHours?.[end];
+    if (value !== undefined && toMinutes(value) === null) {
+      return res.status(400).json({ error: `quietHours.${end} must be a 24-hour time, e.g. 22:00` });
     }
   }
   // Opportunity dates and quiet hours are worked out in this zone (F11), so it must be a real IANA zone.

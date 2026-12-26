@@ -19,6 +19,14 @@ const { PostMetrics } = require("../../models/postMetrics.model");
 const logger = require("../../config/logger");
 const { DAY_MS, validTimeZone } = require("./localDate");
 const triggers = require("./triggers");
+const pipeline = require("./pipeline");
+
+// Drafting (#24.3) makes suggested draft posts and AI calls, so it's off unless switched on.
+const draftingEnabled = () => process.env.OPPORTUNITY_DRAFTING_ENABLED === "true";
+// Cloud Scheduler gives a run 300 s. Drafting can take ~16 s an AI call, so no new
+// workspace starts drafting after this long; finding opportunities carries on.
+const DRAFTING_TIME_BUDGET_MS = 200 * 1000;
+const NO_DRAFTING = { drafted: 0, ready: 0, suppressed: 0 };
 
 /**
  * "Is a post on its way out?", for the posting-gap nudge: one due in the next
@@ -128,35 +136,41 @@ function pickChannel(connected, data) {
 }
 
 /**
- * Runs the triggers for one workspace and stores what's new. Returns
- * { created, duplicates, expired } (expired: gap nudges retired as out of date), plus skipped: true for a workspace that hasn't
+ * Runs the triggers for one workspace and stores what's new, then drafts,
+ * screens and scores its pending opportunities and readies the best (#24.3).
+ * Returns { created, duplicates, expired, drafted, ready, suppressed }
+ * (expired: gap nudges retired as out of date), plus skipped: true for a workspace that hasn't
  * finished onboarding (there's no business to suggest posts for yet) or has
  * no connected account (nothing suggested could be published).
  */
-async function runForWorkspace(workspace, now) {
+async function runForWorkspace(workspace, now, { draft = draftingEnabled() } = {}) {
   const [profile, settings, connected] = await Promise.all([
     businessProfileModel.findByWorkspaceId(workspace.id),
     notificationSettingsModel.findByWorkspaceId(workspace.id),
     connectedChannels(workspace.id),
   ]);
   if (!businessProfileModel.isOnboardingComplete(profile) || connected.size === 0) {
-    return { created: 0, duplicates: 0, expired: 0, skipped: true };
+    return { created: 0, duplicates: 0, expired: 0, drafted: 0, ready: 0, suppressed: 0, skipped: true };
   }
   const data = await loadWorkspaceData(workspace, { profile, settings }, now);
 
   const candidates = findCandidates(workspace, data, now);
 
-  // A gap nudge still waiting to go out is out of date once that gap has closed (or a newer one replaced it).
+  // A gap nudge not sent yet is out of date once that gap has closed (or a newer one replaced it).
   const currentGap = candidates.find((c) => c.triggerType === triggers.TRIGGERS.GAP)?.dedupeKey || null;
   const retired = await opportunityModel.Opportunity.updateMany(
-    { workspaceId: workspace.id, triggerType: triggers.TRIGGERS.GAP, status: "pending", dedupeKey: { $ne: currentGap } },
+    {
+      workspaceId: workspace.id,
+      triggerType: triggers.TRIGGERS.GAP,
+      status: { $in: ["pending", "ready"] },
+      dedupeKey: { $ne: currentGap },
+    },
     { $set: { status: "expired" } }
   );
 
   const expired = retired.modifiedCount || 0;
-  if (!candidates.length) return { created: 0, duplicates: 0, expired };
 
-  const recipientUserId = await recipientFor(workspace, data.settings);
+  const recipientUserId = candidates.length ? await recipientFor(workspace, data.settings) : null;
   const fallbackChannel = pickChannel(connected, data);
 
   let created = 0;
@@ -178,12 +192,16 @@ async function runForWorkspace(workspace, now) {
     if (saved) created += 1;
     else duplicates += 1;
   }
-  return { created, duplicates, expired };
+
+  if (!draft) return { created, duplicates, expired, ...NO_DRAFTING };
+  await pipeline.removeUnusedDrafts(workspace.id);
+  const drafting = await pipeline.processWorkspace(workspace, { profile, settings }, now);
+  return { created, duplicates, expired, ...drafting };
 }
 
 /**
  * One full run. Returns a summary:
- * { workspaces, skipped, created, duplicates, expired, failed }.
+ * { workspaces, skipped, created, duplicates, expired, drafted, ready, suppressed, failed }.
  */
 async function runOpportunityTriggers({ now = new Date() } = {}) {
   // The duplicate check is the unique dedupe index. Mongoose builds it in the background after
@@ -191,18 +209,25 @@ async function runOpportunityTriggers({ now = new Date() } = {}) {
   // rather than storing duplicates.
   await opportunityModel.Opportunity.init();
 
-  const summary = { workspaces: 0, skipped: 0, created: 0, duplicates: 0, expired: 0, failed: 0 };
+  const summary = {
+    workspaces: 0, skipped: 0, created: 0, duplicates: 0, expired: 0, drafted: 0, ready: 0, suppressed: 0, failed: 0,
+  };
   summary.expired = await opportunityModel.expirePending(now);
 
-  const workspaces = await workspaceModel.find({ status: { $ne: "archived" } });
+  // A different order each run, so when drafting runs out of time it isn't always the same workspaces that miss out.
+  const workspaces = shuffle(await workspaceModel.find({ status: { $ne: "archived" } }));
+  const draftUntil = Date.now() + DRAFTING_TIME_BUDGET_MS;
   for (const workspace of workspaces) {
     summary.workspaces += 1;
     try {
-      const result = await runForWorkspace(workspace, now);
+      const result = await runForWorkspace(workspace, now, { draft: draftingEnabled() && Date.now() < draftUntil });
       if (result.skipped) summary.skipped += 1;
       summary.created += result.created;
       summary.duplicates += result.duplicates;
       summary.expired += result.expired;
+      summary.drafted += result.drafted;
+      summary.ready += result.ready;
+      summary.suppressed += result.suppressed;
     } catch (err) {
       summary.failed += 1;
       logger.error({ err, workspaceId: workspace.id }, "Opportunity triggers failed for a workspace");
@@ -210,6 +235,15 @@ async function runOpportunityTriggers({ now = new Date() } = {}) {
   }
   logger.info(summary, "Opportunity triggers ran");
   return summary;
+}
+
+function shuffle(items) {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
 }
 
 module.exports = { runOpportunityTriggers, runForWorkspace, findCandidates, recipientFor, pickChannel };

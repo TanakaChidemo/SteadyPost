@@ -28,9 +28,11 @@ const opportunitySchema = new mongoose.Schema(
     // Trigger type + source + date, e.g. "calendar_moment:holiday:christmas_day:2026-12-25".
     // Unique per workspace, so a repeated run never makes the same opportunity twice.
     dedupeKey: { type: String, default: undefined },
+    // pending → ready (drafted, screened, scored, chosen; waiting to be sent, #24.3) → sent (#24.4).
+    // suppressed: never sent (see suppressedReason). expired: its moment passed first.
     status: {
       type: String,
-      enum: ["pending", "sent", "expired", "suppressed"],
+      enum: ["pending", "ready", "sent", "expired", "suppressed"],
       default: "pending",
       index: true,
     },
@@ -38,6 +40,51 @@ const opportunitySchema = new mongoose.Schema(
     snoozedUntil: { type: Date, default: null },
     targetChannel: { type: String, default: null }, // e.g. "facebook"; null lets #24.3 choose
     recipientUserId: { type: String, default: null, ref: "User" },
+
+    // Drafting, screening and scoring (F11, #24.3).
+    // guardrails: a draft the brand-safety checks flagged (sensitivityFlag is set too);
+    // low_score: below the workspace's threshold; no_draft: the AI couldn't write one.
+    suppressedReason: { type: String, enum: ["guardrails", "low_score", "no_draft", null], default: null },
+    // The generated draft, kept even when it isn't used, so a suppression can be looked into.
+    draft: {
+      type: new mongoose.Schema(
+        {
+          body: { type: String, default: "" },
+          provider: { type: String, default: null },
+          model: { type: String, default: null },
+          generatedAt: { type: Date, default: null },
+          // What the guardrails said: passed, and the categories of anything they flagged.
+          guardrails: {
+            passed: { type: Boolean, default: null },
+            categories: { type: [String], default: [] },
+            messages: { type: [String], default: [] },
+          },
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
+    draftAttempts: { type: Number, default: 0 },
+    // How relevanceScore was worked out (see services/opportunities/scoring.js).
+    scoreBreakdown: {
+      type: new mongoose.Schema(
+        {
+          weight: Number,
+          fit: Number,
+          engagement: Number,
+          threshold: Number,
+          predictionSource: { type: String, default: null },
+          // #19's recommended time for the post, for #24.4 to schedule an Owner's approval at.
+          recommendedSlot: { type: Date, default: null },
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
+    // A ready opportunity isn't sent before this: now, or when the quiet hours end.
+    sendAfter: { type: Date, default: null },
+    // Every time it went out, a snoozed re-send included: each one counts against the daily cap.
+    sendLog: { type: [Date], default: [] },
   },
   { timestamps: true }
 );
@@ -48,6 +95,7 @@ opportunitySchema.index(
   { unique: true, partialFilterExpression: { dedupeKey: { $type: "string" } } }
 );
 opportunitySchema.index({ status: 1, expiresAt: 1 });
+opportunitySchema.index({ workspaceId: 1, status: 1, sendAfter: 1 });
 
 const Opportunity = mongoose.models.Opportunity || mongoose.model("Opportunity", opportunitySchema);
 
@@ -93,10 +141,10 @@ async function createIfNew(data) {
   }
 }
 
-/** Pending opportunities whose expiresAt has passed become expired. Returns how many. */
+/** Pending and ready (not yet sent) opportunities whose expiresAt has passed become expired. Returns how many. */
 async function expirePending(now = new Date()) {
   const res = await Opportunity.updateMany(
-    { status: "pending", expiresAt: { $ne: null, $lte: now } },
+    { status: { $in: ["pending", "ready"] }, expiresAt: { $ne: null, $lte: now } },
     { $set: { status: "expired" } }
   );
   return res.modifiedCount || 0;

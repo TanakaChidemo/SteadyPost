@@ -1,5 +1,6 @@
 const opportunityModel = require("../models/opportunity.model");
 const postModel = require("../models/post.model");
+const feedback = require("../services/opportunities/feedback");
 
 async function list(req, res) {
   const { response } = req.query;
@@ -24,12 +25,9 @@ async function respond(req, res) {
     return res.status(404).json({ error: "Opportunity not found" });
   }
 
-  const updated = await opportunityModel.recordResponse(item.id, {
-    response,
-    feedbackNote,
-  });
-
-  return res.json(updated);
+  // Also moves the trigger type's weight for the workspace (F11, #24.3).
+  const { opportunity } = await feedback.recordResponse(req.workspaceId, item.id, { response, feedbackNote });
+  return res.json(opportunity);
 }
 
 async function convertToDraft(req, res) {
