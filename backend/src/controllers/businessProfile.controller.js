@@ -77,6 +77,12 @@ async function updateNotificationSettings(req, res) {
   if (postingGapDays !== undefined && !(Number.isInteger(postingGapDays) && postingGapDays >= 1 && postingGapDays <= 60)) {
     return res.status(400).json({ error: "postingGapDays must be a whole number from 1 to 60" });
   }
+  for (const group of ["quietHours", "channels"]) {
+    const value = req.body[group];
+    if (value !== undefined && !(value && typeof value === "object" && !Array.isArray(value))) {
+      return res.status(400).json({ error: `${group} must be an object` });
+    }
+  }
   // Opportunity dates and quiet hours are worked out in this zone (F11), so it must be a real IANA zone.
   const timeZone = req.body.quietHours?.timeZone;
   if (timeZone !== undefined && (typeof timeZone !== "string" || validTimeZone(timeZone) !== timeZone)) {
@@ -89,8 +95,16 @@ async function updateNotificationSettings(req, res) {
     }
   }
 
-  const updated = await notificationSettingsModel.upsert(req.workspaceId, payload);
-  return res.json(updated);
+  try {
+    const updated = await notificationSettingsModel.upsert(req.workspaceId, payload);
+    return res.json(updated);
+  } catch (err) {
+    // A value of the wrong type or out of range (e.g. sensitivityLevel "max") is the caller's mistake, not a 500.
+    if (err.name === "ValidationError" || err.name === "CastError") {
+      return res.status(400).json({ error: err.message });
+    }
+    throw err;
+  }
 }
 
 module.exports = {

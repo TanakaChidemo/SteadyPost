@@ -83,7 +83,8 @@ export function BusinessProfileModal() {
   const [quietEnd, setQuietEnd] = useState("08:00");
   // The business's time zone: quiet hours and opportunity dates (F11) are worked out in it.
   // Saved settings without one (or the old UTC default) take this device's zone.
-  const [timeZone, setTimeZone] = useState("UTC"); // set from the device once the settings load
+  const [timeZone, setTimeZone] = useState("UTC"); // set once the settings load: the saved zone, else the device's
+  const [deviceTimeZone, setDeviceTimeZone] = useState("UTC"); // read in the load effect, not while rendering
 
   // Guardrail Settings (F09)
   const [bannedClaimsInput, setBannedClaimsInput] = useState("");
@@ -114,8 +115,9 @@ export function BusinessProfileModal() {
       api.website.getConnection().catch(() => null),
     ])
       .then(([prof, notif, connection]) => {
-        if (mounted) setTimeZone(browserTimezone());
         if (!mounted) return;
+        const deviceZone = browserTimezone();
+        setDeviceTimeZone(deviceZone);
         setWebsiteName(connection?.fields?.name || null);
         if (prof) {
           setSavedWebsiteUrl(normaliseWebsiteUrl(prof.websiteUrl || ""));
@@ -147,7 +149,9 @@ export function BusinessProfileModal() {
           setQuietStart(notif.quietHours?.start || "22:00");
           setQuietEnd(notif.quietHours?.end || "08:00");
           const savedZone = notif.quietHours?.timeZone;
-          setTimeZone(savedZone && savedZone !== "UTC" ? savedZone : browserTimezone());
+          setTimeZone(savedZone && savedZone !== "UTC" ? savedZone : deviceZone);
+        } else {
+          setTimeZone(deviceZone);
         }
       })
       .finally(() => {
@@ -517,15 +521,15 @@ export function BusinessProfileModal() {
 
                   <p className="mt-2 text-[11px] text-muted">
                     Times are in {timeZone}.
-                    {timeZone !== browserTimezone() && (
+                    {timeZone !== deviceTimeZone && (
                       <>
                         {" "}
                         <button
                           type="button"
-                          onClick={() => setTimeZone(browserTimezone())}
+                          onClick={() => setTimeZone(deviceTimeZone)}
                           className="underline hover:text-fg"
                         >
-                          Use this device&apos;s time zone ({browserTimezone()})
+                          Use this device&apos;s time zone ({deviceTimeZone})
                         </button>
                       </>
                     )}

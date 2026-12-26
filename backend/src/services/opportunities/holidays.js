@@ -143,9 +143,9 @@ const normalise = (text) =>
   String(text || "")
     .toLowerCase()
     .replace(/[.]/g, "")
-    .replace(/^the\s+/, "")
     .replace(/\s+/g, " ")
-    .trim();
+    .trim()
+    .replace(/^the /, "");
 
 const ALIASES = new Map(Object.entries(COUNTRIES).flatMap(([code, c]) => c.aliases.map((a) => [a, code])));
 

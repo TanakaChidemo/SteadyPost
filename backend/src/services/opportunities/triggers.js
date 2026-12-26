@@ -125,11 +125,12 @@ function performanceSpikes({ posts, latestMetrics, now }) {
  * - "empty_week": something was published recently, but nothing is scheduled
  *   in the next 7 days. At most once per week (Monday to Sunday, local time).
  *
- * lastPublishedAt and nextScheduledAt are Dates or null; nextScheduledAt is
- * the next post due in the coming 7 days.
+ * lastPublishedAt is a Date or null. hasUpcomingPost is true when a post is
+ * on its way out: due in the next 7 days, waiting for approval, approved
+ * without a time, or being published now.
  */
-function postingGap({ lastPublishedAt, nextScheduledAt, workspaceCreatedAt, gapDays = DEFAULT_GAP_DAYS, timeZone, now }) {
-  if (nextScheduledAt) return null;
+function postingGap({ lastPublishedAt, hasUpcomingPost = false, workspaceCreatedAt, gapDays = DEFAULT_GAP_DAYS, timeZone, now }) {
+  if (hasUpcomingPost) return null;
   const days = Number.isInteger(gapDays) && gapDays > 0 ? gapDays : DEFAULT_GAP_DAYS;
   const since = lastPublishedAt || workspaceCreatedAt;
   if (!since) return null;

@@ -20,9 +20,33 @@ const logger = require("../../config/logger");
 const { DAY_MS, validTimeZone } = require("./localDate");
 const triggers = require("./triggers");
 
-// Posts due to go out, for "is anything coming up?". A post waiting for the
-// owner's approval counts: the nudge then would be "approve it", not "post something".
-const UPCOMING_STATUSES = ["pending_approval", "approved", "scheduled", "publishing"];
+/**
+ * "Is a post on its way out?", for the posting-gap nudge: one due in the next
+ * 7 days; one waiting for the owner's approval or approved without a time
+ * (approval makes a post with a time "scheduled", one without "approved");
+ * or one being published right now. Any of these means the nudge would be
+ * "approve it" or nothing, not "post something".
+ *
+ * Only recent ones count without a time: a post left unapproved for weeks, or
+ * stuck in "publishing", shouldn't silence the nudge for good.
+ */
+const UNSCHEDULED_FRESH_DAYS = 7;
+const PUBLISHING_FRESH_HOURS = 24;
+
+function upcomingPostQuery(workspaceId, now, upcomingEnd) {
+  return {
+    workspaceId,
+    $or: [
+      { status: { $in: ["pending_approval", "approved", "scheduled"] }, scheduledAt: { $gte: now, $lte: upcomingEnd } },
+      {
+        status: { $in: ["pending_approval", "approved"] },
+        scheduledAt: null,
+        updatedAt: { $gte: new Date(now.getTime() - UNSCHEDULED_FRESH_DAYS * DAY_MS) },
+      },
+      { status: "publishing", updatedAt: { $gte: new Date(now.getTime() - PUBLISHING_FRESH_HOURS * 3600 * 1000) } },
+    ],
+  };
+}
 
 /** Who gets this workspace's nudges: the first chosen recipient who's still an active member, else the owner. */
 async function recipientFor(workspace, settings) {
@@ -40,7 +64,7 @@ async function recipientFor(workspace, settings) {
 async function loadWorkspaceData(workspace, { profile, settings }, now) {
   const windowStart = new Date(now.getTime() - triggers.SPIKE_WINDOW_DAYS * DAY_MS);
   const upcomingEnd = new Date(now.getTime() + triggers.UPCOMING_DAYS * DAY_MS);
-  const [recentPosts, lastPublished, nextScheduled] = await Promise.all([
+  const [recentPosts, lastPublished, upcoming] = await Promise.all([
     Post.find(
       { workspaceId: workspace.id, status: "published", publishedAt: { $gte: windowStart } },
       { channel: 1, publishedAt: 1, content: 1 }
@@ -48,17 +72,13 @@ async function loadWorkspaceData(workspace, { profile, settings }, now) {
     Post.findOne({ workspaceId: workspace.id, status: "published", publishedAt: { $ne: null } }, { publishedAt: 1, channel: 1 })
       .sort({ publishedAt: -1 })
       .lean(),
-    Post.findOne(
-      { workspaceId: workspace.id, status: { $in: UPCOMING_STATUSES }, scheduledAt: { $gte: now, $lte: upcomingEnd } },
-      { scheduledAt: 1 }
-    )
-      .sort({ scheduledAt: 1 })
-      .lean(),
+    Post.exists(upcomingPostQuery(workspace.id, now, upcomingEnd)),
   ]);
 
   const latestMetrics = new Map();
   if (recentPosts.length) {
-    const metrics = await PostMetrics.find({ postId: { $in: recentPosts.map((p) => p._id) } })
+    // Sandbox numbers (simulated: true) are made up, so they can't show a real spike.
+    const metrics = await PostMetrics.find({ postId: { $in: recentPosts.map((p) => p._id) }, simulated: { $ne: true } })
       .sort({ captureTime: -1 })
       .lean();
     for (const m of metrics) if (!latestMetrics.has(m.postId)) latestMetrics.set(m.postId, m);
@@ -70,7 +90,7 @@ async function loadWorkspaceData(workspace, { profile, settings }, now) {
     posts: recentPosts.map((p) => ({ ...p, id: p._id })),
     latestMetrics,
     lastPublished,
-    nextScheduledAt: nextScheduled?.scheduledAt || null,
+    hasUpcomingPost: Boolean(upcoming),
   };
 }
 
@@ -82,7 +102,7 @@ function findCandidates(workspace, data, now) {
     ...triggers.performanceSpikes({ posts: data.posts, latestMetrics: data.latestMetrics, now }),
     triggers.postingGap({
       lastPublishedAt: data.lastPublished?.publishedAt || null,
-      nextScheduledAt: data.nextScheduledAt,
+      hasUpcomingPost: data.hasUpcomingPost,
       workspaceCreatedAt: workspace.createdAt || null,
       gapDays: data.settings?.postingGapDays,
       timeZone,
@@ -109,7 +129,7 @@ function pickChannel(connected, data) {
 
 /**
  * Runs the triggers for one workspace and stores what's new. Returns
- * { created, duplicates }, plus skipped: true for a workspace that hasn't
+ * { created, duplicates, expired } (expired: gap nudges retired as out of date), plus skipped: true for a workspace that hasn't
  * finished onboarding (there's no business to suggest posts for yet) or has
  * no connected account (nothing suggested could be published).
  */
@@ -120,7 +140,7 @@ async function runForWorkspace(workspace, now) {
     connectedChannels(workspace.id),
   ]);
   if (!businessProfileModel.isOnboardingComplete(profile) || connected.size === 0) {
-    return { created: 0, duplicates: 0, skipped: true };
+    return { created: 0, duplicates: 0, expired: 0, skipped: true };
   }
   const data = await loadWorkspaceData(workspace, { profile, settings }, now);
 
@@ -128,12 +148,13 @@ async function runForWorkspace(workspace, now) {
 
   // A gap nudge still waiting to go out is out of date once that gap has closed (or a newer one replaced it).
   const currentGap = candidates.find((c) => c.triggerType === triggers.TRIGGERS.GAP)?.dedupeKey || null;
-  await opportunityModel.Opportunity.updateMany(
+  const retired = await opportunityModel.Opportunity.updateMany(
     { workspaceId: workspace.id, triggerType: triggers.TRIGGERS.GAP, status: "pending", dedupeKey: { $ne: currentGap } },
     { $set: { status: "expired" } }
   );
 
-  if (!candidates.length) return { created: 0, duplicates: 0 };
+  const expired = retired.modifiedCount || 0;
+  if (!candidates.length) return { created: 0, duplicates: 0, expired };
 
   const recipientUserId = await recipientFor(workspace, data.settings);
   const fallbackChannel = pickChannel(connected, data);
@@ -141,6 +162,8 @@ async function runForWorkspace(workspace, now) {
   let created = 0;
   let duplicates = 0;
   for (const c of candidates) {
+    // A spike's follow-up goes where the spike was, if that's still connected.
+    const spikeChannel = normalizeChannel(c.targetChannel);
     if (c.expiresAt && c.expiresAt <= now) continue;
     const saved = await opportunityModel.createIfNew({
       workspaceId: workspace.id,
@@ -149,14 +172,13 @@ async function runForWorkspace(workspace, now) {
       sourceReference: c.sourceReference,
       status: "pending",
       expiresAt: c.expiresAt,
-      // A spike's follow-up goes where the spike was, if that's still connected.
-      targetChannel: (c.targetChannel && connected.has(normalizeChannel(c.targetChannel)) ? c.targetChannel : null) || fallbackChannel,
+      targetChannel: (spikeChannel && connected.has(spikeChannel) ? spikeChannel : null) || fallbackChannel,
       recipientUserId,
     });
     if (saved) created += 1;
     else duplicates += 1;
   }
-  return { created, duplicates };
+  return { created, duplicates, expired };
 }
 
 /**
@@ -180,6 +202,7 @@ async function runOpportunityTriggers({ now = new Date() } = {}) {
       if (result.skipped) summary.skipped += 1;
       summary.created += result.created;
       summary.duplicates += result.duplicates;
+      summary.expired += result.expired;
     } catch (err) {
       summary.failed += 1;
       logger.error({ err, workspaceId: workspace.id }, "Opportunity triggers failed for a workspace");

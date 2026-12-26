@@ -25,7 +25,6 @@ describe("opportunity job", () => {
   const DAY = 24 * HOUR;
   // Five days before Christmas, so the UK list has Christmas Eve and Christmas Day ahead.
   const now = new Date("2026-12-20T12:00:00Z");
-  const suiteStart = new Date();
   const userIds = [];
   const workspaceIds = [];
   let owner, editor;
@@ -70,6 +69,35 @@ describe("opportunity job", () => {
 
   const opportunitiesOf = (ws) => opportunityModel.Opportunity.find({ workspaceId: ws.id }).lean();
 
+  /**
+   * A full run (and the endpoint) goes over every workspace in the database.
+   * Tests point at a throwaway one, but in case one is ever shared, keep full
+   * runs to the workspaces this suite made, so nothing else is expired or added.
+   */
+  function keepFullRunsToThisSuite() {
+    const realFind = workspaceModel.find;
+    const spies = [
+      jest.spyOn(workspaceModel, "find").mockImplementation((query = {}) =>
+        realFind({ ...query, _id: { $in: workspaceIds } })
+      ),
+      jest.spyOn(opportunityModel, "expirePending").mockImplementation(async (at = new Date()) => {
+        const res = await opportunityModel.Opportunity.updateMany(
+          { workspaceId: { $in: workspaceIds }, status: "pending", expiresAt: { $ne: null, $lte: at } },
+          { $set: { status: "expired" } }
+        );
+        return res.modifiedCount || 0;
+      }),
+    ];
+    return () => spies.forEach((spy) => spy.mockRestore());
+  }
+
+  const upcoming = (ws, status, extra = {}) =>
+    Post.create({ workspaceId: ws.id, authorId: owner.id, channel: "instagram", status, content: { body: "On its way" }, ...extra });
+
+  /** Backdates a post's updatedAt, as if it had sat untouched since. */
+  const lastTouched = (post, at) =>
+    Post.collection.updateOne({ _id: post._id }, { $set: { updatedAt: at } });
+
   beforeAll(async () => {
     await setupTestDB();
     await opportunityModel.Opportunity.init(); // the unique dedupe index
@@ -78,9 +106,9 @@ describe("opportunity job", () => {
   });
 
   afterAll(async () => {
+    // If the database never connected there's nothing to tidy, and waiting on it would only time out.
+    if (mongoose.connection.readyState !== 1) return;
     await opportunityModel.Opportunity.deleteMany({ workspaceId: { $in: workspaceIds } });
-    // The endpoint test runs over every workspace in the test database: tidy up what it made.
-    await opportunityModel.Opportunity.deleteMany({ createdAt: { $gte: suiteStart } });
     const posts = await Post.find({ workspaceId: { $in: workspaceIds } }, { _id: 1 }).lean();
     await PostMetrics.deleteMany({ postId: { $in: posts.map((p) => p._id) } });
     await Post.deleteMany({ workspaceId: { $in: workspaceIds } });
@@ -183,15 +211,67 @@ describe("opportunity job", () => {
     expect(spike.targetChannel).toBe("instagram");
   });
 
-  it("counts a post waiting for approval as coming up", async () => {
-    const ws = await business("Waiting Bakery", { country: "Atlantis" });
-    await published(ws, 9);
-    await Post.create({
-      workspaceId: ws.id, authorId: owner.id, channel: "instagram", status: "pending_approval",
-      scheduledAt: new Date(now.getTime() + 2 * DAY), content: { body: "Weekend bake" },
-    });
+  it("stores the spike's channel in its standard form", async () => {
+    const ws = await business("Alias Bakery", { connected: ["instagram", "gbp"] });
+    for (const [i, likes] of [40, 10, 10, 12, 8].entries()) {
+      const post = await published(ws, i + 1, { channel: "instagram" });
+      // Older posts may have stored a channel the old way.
+      if (i === 0) await Post.collection.updateOne({ _id: post._id }, { $set: { channel: "Google_Business" } });
+      await PostMetrics.create({ postId: post.id, likes, captureTime: new Date(now.getTime() - 3 * HOUR) });
+    }
     await runForWorkspace(ws, now);
-    expect((await opportunitiesOf(ws)).filter((o) => o.triggerType === "posting_gap")).toHaveLength(0);
+    const spike = (await opportunitiesOf(ws)).find((o) => o.triggerType === "performance_spike");
+    expect(spike.targetChannel).toBe("gbp");
+  });
+
+  it("ignores simulated (sandbox) metrics when looking for a spike", async () => {
+    const ws = await business("Sandbox Bakery");
+    for (const [i, likes] of [40, 10, 10, 12, 8].entries()) {
+      const post = await published(ws, i + 1, { channel: "instagram" });
+      await PostMetrics.create({
+        postId: post.id, likes, simulated: i === 0, captureTime: new Date(now.getTime() - 3 * HOUR),
+      });
+    }
+    await runForWorkspace(ws, now);
+    // Without the made-up 40, only four posts have real numbers: too few to call anything a spike.
+    expect((await opportunitiesOf(ws)).filter((o) => o.triggerType === "performance_spike")).toHaveLength(0);
+  });
+
+  describe("what counts as a post on its way out", () => {
+    const gapsOf = async (ws) => (await opportunitiesOf(ws)).filter((o) => o.triggerType === "posting_gap");
+    // Each case: nothing published for 9 days (a gap nudge is due) and one post in the given state.
+    const cases = [
+      ["waiting for approval, with a time", "pending_approval", { scheduledAt: new Date(now.getTime() + 2 * 24 * 3600 * 1000) }],
+      ["waiting for approval, without a time", "pending_approval", { scheduledAt: null }],
+      ["approved, without a time", "approved", { scheduledAt: null }],
+      ["being published", "publishing", { scheduledAt: new Date(now.getTime() - 60 * 1000) }],
+    ];
+    it.each(cases)("counts a post %s", async (label, status, extra) => {
+      const ws = await business(`Upcoming ${label}`, { country: "Atlantis" });
+      await published(ws, 9);
+      await upcoming(ws, status, extra);
+      await runForWorkspace(ws, now);
+      expect(await gapsOf(ws)).toHaveLength(0);
+    });
+
+    it("doesn't let a post left unapproved for weeks, or stuck publishing, silence the nudge", async () => {
+      const ws = await business("Forgotten Bakery", { country: "Atlantis" });
+      await published(ws, 30);
+      const unapproved = await upcoming(ws, "pending_approval", { scheduledAt: null });
+      await lastTouched(unapproved, new Date(now.getTime() - 8 * DAY));
+      const stuck = await upcoming(ws, "publishing", { scheduledAt: new Date(now.getTime() - 3 * DAY) });
+      await lastTouched(stuck, new Date(now.getTime() - 2 * DAY));
+      await runForWorkspace(ws, now);
+      expect(await gapsOf(ws)).toHaveLength(1);
+    });
+
+    it("doesn't count a scheduled post more than 7 days away", async () => {
+      const ws = await business("Far Bakery", { country: "Atlantis" });
+      await published(ws, 9);
+      await upcoming(ws, "scheduled", { scheduledAt: new Date(now.getTime() + 10 * DAY) });
+      await runForWorkspace(ws, now);
+      expect(await gapsOf(ws)).toHaveLength(1);
+    });
   });
 
   it("retires a pending gap nudge once the gap has closed", async () => {
@@ -206,7 +286,8 @@ describe("opportunity job", () => {
       workspaceId: ws.id, authorId: owner.id, channel: "instagram", status: "scheduled",
       scheduledAt: new Date(now.getTime() + 3 * DAY), content: { body: "Next week" },
     });
-    await runForWorkspace(ws, new Date(now.getTime() + HOUR));
+    const result = await runForWorkspace(ws, new Date(now.getTime() + HOUR));
+    expect(result.expired).toBe(1); // counted in the run's summary
     const after = await opportunityModel.Opportunity.findById(gap._id).lean();
     expect(after.status).toBe("expired");
   });
@@ -241,7 +322,8 @@ describe("opportunity job", () => {
   it("leaves archived workspaces out of a full run", async () => {
     const ws = await business("Closed Bakery");
     await workspaceModel.Workspace.updateOne({ _id: ws.id }, { status: "archived" });
-    const summary = await runOpportunityTriggers({ now });
+    const restore = keepFullRunsToThisSuite();
+    const summary = await runOpportunityTriggers({ now }).finally(restore);
     expect(summary.failed).toBe(0);
     expect(await opportunitiesOf(ws)).toHaveLength(0);
   });
@@ -249,9 +331,12 @@ describe("opportunity job", () => {
   describe("internal endpoint", () => {
     const run = () => request(app).post("/api/v1/internal/opportunities/run");
     const saved = process.env.OPPORTUNITY_JOB_SECRET;
+    let restore;
     beforeEach(() => {
       process.env.OPPORTUNITY_JOB_SECRET = "test_job_secret";
+      restore = keepFullRunsToThisSuite();
     });
+    afterEach(() => restore());
     afterAll(() => {
       if (saved === undefined) delete process.env.OPPORTUNITY_JOB_SECRET;
       else process.env.OPPORTUNITY_JOB_SECRET = saved;
@@ -311,6 +396,25 @@ describe("opportunity job", () => {
       expect(res.body.quietHours).toMatchObject({ enabled: true, start: "21:00", end: "07:00", timeZone: "Africa/Harare" });
       expect(res.body.dailyCap).toBe(4);
       expect((await put({ quietHours: { timeZone: "Mars/Olympus" } })).status).toBe(400);
+    });
+
+    it("refuses quiet hours or channels that aren't an object, or a value of the wrong kind, and keeps what was saved", async () => {
+      const ws = await business("Strict Bakery");
+      const put = (body) =>
+        request(app)
+          .put("/api/v1/business-profile/notifications")
+          .set({ Authorization: `Bearer ${createToken(owner)}`, "X-Workspace-Id": ws.id })
+          .send(body);
+      expect((await put({ quietHours: { enabled: true, timeZone: "Africa/Harare" }, channels: { telegram: true } })).status).toBe(200);
+      for (const bad of [{ quietHours: null }, { quietHours: "bad" }, { channels: [] }, { channels: false }]) {
+        expect((await put(bad)).status).toBe(400);
+      }
+      expect((await put({ sensitivityLevel: "max" })).status).toBe(400);
+      expect((await put({ quietHours: { enabled: "maybe" } })).status).toBe(400);
+      const kept = await notificationSettingsModel.findByWorkspaceId(ws.id);
+      expect(kept.quietHours).toMatchObject({ enabled: true, timeZone: "Africa/Harare" });
+      expect(kept.channels.telegram).toBe(true);
+      expect(kept.sensitivityLevel).toBe("medium");
     });
   });
 });

@@ -34,15 +34,22 @@ async function findByWorkspaceId(workspaceId) {
 }
 
 // Nested settings are saved field by field, so a form that sends only some of
-// them (e.g. quietHours without timeZone) doesn't wipe the others.
-const NESTED = ["quietHours", "channels"];
+// them (e.g. quietHours without timeZone) doesn't wipe the others. Only the
+// schema's own fields are saved, and a nested setting that isn't an object
+// is ignored rather than replacing the whole group (the controller rejects it).
+const NESTED = {
+  quietHours: ["enabled", "start", "end", "timeZone"],
+  channels: ["telegram", "email", "inApp"],
+};
+const isPlainObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
 async function upsert(workspaceId, settingsData) {
   const setPayload = {};
   for (const [key, value] of Object.entries(settingsData || {})) {
-    if (NESTED.includes(key) && value && typeof value === "object" && !Array.isArray(value)) {
-      for (const [field, fieldValue] of Object.entries(value)) {
-        if (fieldValue !== undefined) setPayload[`${key}.${field}`] = fieldValue;
+    if (NESTED[key]) {
+      if (!isPlainObject(value)) continue;
+      for (const field of NESTED[key]) {
+        if (value[field] !== undefined) setPayload[`${key}.${field}`] = value[field];
       }
     } else if (value !== undefined) {
       setPayload[key] = value;
@@ -51,7 +58,7 @@ async function upsert(workspaceId, settingsData) {
   const updated = await NotificationSettings.findOneAndUpdate(
     { workspaceId },
     { $set: setPayload },
-    { new: true, upsert: true, setDefaultsOnInsert: true }
+    { new: true, upsert: true, setDefaultsOnInsert: true, runValidators: true }
   ).lean();
   return withId(updated);
 }

@@ -46,6 +46,7 @@ describe("holiday dates", () => {
     expect(holidays.countryCode("United Kingdom")).toBe("GB");
     expect(holidays.countryCode(" u.k. ")).toBe("GB");
     expect(holidays.countryCode("The United States")).toBe("US");
+    expect(holidays.countryCode("  The  United States  ")).toBe("US");
     expect(holidays.countryCode("zimbabwe")).toBe("ZW");
     expect(holidays.countryCode("Atlantis")).toBeNull();
     expect(holidays.countryCode("")).toBeNull();
@@ -183,7 +184,7 @@ describe("performance spike", () => {
 describe("posting gap", () => {
   const now = new Date("2026-12-20T12:00:00Z"); // a Sunday
   const daysAgo = (n) => new Date(now.getTime() - n * DAY);
-  const base = { nextScheduledAt: null, workspaceCreatedAt: daysAgo(100), gapDays: 7, timeZone: "UTC", now };
+  const base = { hasUpcomingPost: false, workspaceCreatedAt: daysAgo(100), gapDays: 7, timeZone: "UTC", now };
 
   it("fires after 7 days with nothing published and nothing coming up", () => {
     const gap = postingGap({ ...base, lastPublishedAt: daysAgo(7) });
@@ -196,10 +197,16 @@ describe("posting gap", () => {
   });
 
   it("fires again only after another full gap, never more often", () => {
-    const day8 = postingGap({ ...base, lastPublishedAt: daysAgo(8) });
-    expect(day8.dedupeKey).toBe("posting_gap:no_recent_post:2026-12-12:1");
-    const day14 = postingGap({ ...base, lastPublishedAt: daysAgo(14) });
-    expect(day14.dedupeKey).toBe("posting_gap:no_recent_post:2026-12-06:2");
+    // The same last post, checked on later days: one key through days 7 to 13, the next round from day 14.
+    const lastPublishedAt = daysAgo(7);
+    const on = (days) => postingGap({ ...base, lastPublishedAt, now: new Date(now.getTime() + days * DAY) }).dedupeKey;
+    const first = "posting_gap:no_recent_post:2026-12-13:1";
+    expect(on(0)).toBe(first);
+    expect(on(1)).toBe(first);
+    expect(on(6)).toBe(first);
+    expect(on(7)).toBe("posting_gap:no_recent_post:2026-12-13:2");
+    expect(on(13)).toBe("posting_gap:no_recent_post:2026-12-13:2");
+    expect(on(14)).toBe("posting_gap:no_recent_post:2026-12-13:3");
   });
 
   it("follows the workspace's own number of days", () => {
@@ -208,7 +215,7 @@ describe("posting gap", () => {
   });
 
   it("doesn't fire when a post is coming up in the next 7 days", () => {
-    expect(postingGap({ ...base, lastPublishedAt: daysAgo(30), nextScheduledAt: new Date(now.getTime() + 2 * DAY) })).toBeNull();
+    expect(postingGap({ ...base, lastPublishedAt: daysAgo(30), hasUpcomingPost: true })).toBeNull();
   });
 
   it("nudges about an empty week once per week when the last post was recent", () => {
