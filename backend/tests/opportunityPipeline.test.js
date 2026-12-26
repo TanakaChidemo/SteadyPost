@@ -205,6 +205,17 @@ describe("opportunity drafting, screening, scoring and budget", () => {
       expect(await reload(o)).toMatchObject({ status: "suppressed", suppressedReason: "no_draft", draftAttempts: 3 });
     });
 
+    it("doesn't use a caption too long for its channel: X would cut it off", async () => {
+      const b = await business("Wordy Bakery");
+      llm.reply = () => ({ caption: "Fresh bread. ".repeat(30), provider: "groq", model: "m" }); // 390 characters
+      const o = await opportunity(b.ws, { targetChannel: "twitter" });
+      expect(await run(b)).toEqual({ drafted: 0, ready: 0, suppressed: 0 });
+      expect(await reload(o)).toMatchObject({ status: "pending", draft: null, draftAttempts: 1 });
+
+      llm.reply = () => ({ caption: "Fresh rye, out of the oven at 8.", provider: "groq", model: "m" });
+      expect((await run(b)).ready).toBe(1);
+    });
+
     it("suppresses a draft predicted to do too poorly", async () => {
       const b = await business("Quiet Bakery");
       predictor.normalizedScore = 20; // 1 × 0.9 × 0.2 = 0.18

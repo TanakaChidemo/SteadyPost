@@ -1164,7 +1164,7 @@ paths:
                   created: { type: integer, description: New pending opportunities }
                   duplicates: { type: integer, description: Found again, already stored }
                   expired: { type: integer, description: Unsent opportunities that ran out or whose gap closed }
-                  drafted: { type: integer, description: Drafted, passed the guardrails and the threshold, waiting for room (#24.3) }
+                  drafted: { type: integer, description: Drafted this run and passed the guardrails and the threshold; may also be counted in ready (#24.3) }
                   ready: { type: integer, description: Readied to send, each with a suggested draft post (#24.3) }
                   suppressed: { type: integer, description: Never to be sent - flagged by the guardrails, scored too low, or no AI draft (#24.3) }
                   failed: { type: integer, description: Workspaces whose run failed (logged) }

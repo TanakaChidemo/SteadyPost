@@ -131,13 +131,26 @@ describe("feedback rule", () => {
 });
 
 describe("draft topic", () => {
-  it("describes the moment without inviting made-up deals", () => {
+  it("names the occasion and its date, without the trigger's countdown or made-up deals", () => {
     const topic = topicFor(
       { triggerType: "calendar_moment", sourceReference: { snippet: "Christmas Day, 2026-12-25 (in 5 days)" } },
       { offer: "Sourdough and pastries" }
     );
-    expect(topic).toMatch(/Christmas Day, 2026-12-25/);
+    expect(topic).toMatch(/Christmas Day \(25 December 2026\)/);
+    expect(topic).not.toMatch(/in 5 days/);
+    expect(topic).toMatch(/Don't say how many days away/);
     expect(topic).toMatch(/without inventing deals/);
     expect(topic).toMatch(/Sourdough and pastries/);
+  });
+
+  it("builds a spike's follow-up on the post itself, never on its scores", () => {
+    const opportunity = {
+      triggerType: "performance_spike",
+      sourceReference: { snippet: "Scored 40 against a typical 10 (4.0×): Rye loaf Our new rye loaf is here" },
+    };
+    const topic = topicFor(opportunity, {}, { sourcePost: { content: { title: "Untitled Post", body: "Our new rye loaf is here" } } });
+    expect(topic).toMatch(/"Our new rye loaf is here"/);
+    expect(topic).not.toMatch(/Scored|typical|4\.0/);
+    expect(topic).not.toMatch(/Untitled Post/);
   });
 });

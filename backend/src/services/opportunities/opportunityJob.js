@@ -193,10 +193,17 @@ async function runForWorkspace(workspace, now, { draft = draftingEnabled() } = {
     else duplicates += 1;
   }
 
-  if (!draft) return { created, duplicates, expired, ...NO_DRAFTING };
+  // Always, so drafts left by expired opportunities go even after drafting is switched off.
   await pipeline.removeUnusedDrafts(workspace.id);
-  const drafting = await pipeline.processWorkspace(workspace, { profile, settings }, now);
-  return { created, duplicates, expired, ...drafting };
+  if (!draft) return { created, duplicates, expired, ...NO_DRAFTING };
+  try {
+    const drafting = await pipeline.processWorkspace(workspace, { profile, settings }, now);
+    return { created, duplicates, expired, ...drafting };
+  } catch (err) {
+    // What the triggers stored still counts; drafting picks up again next run.
+    logger.error({ err, workspaceId: workspace.id }, "Opportunity drafting failed for a workspace");
+    return { created, duplicates, expired, ...NO_DRAFTING, draftingFailed: true };
+  }
 }
 
 /**
@@ -222,6 +229,7 @@ async function runOpportunityTriggers({ now = new Date() } = {}) {
     try {
       const result = await runForWorkspace(workspace, now, { draft: draftingEnabled() && Date.now() < draftUntil });
       if (result.skipped) summary.skipped += 1;
+      if (result.draftingFailed) summary.failed += 1;
       summary.created += result.created;
       summary.duplicates += result.duplicates;
       summary.expired += result.expired;

@@ -374,6 +374,30 @@ describe("opportunity job", () => {
     }
   });
 
+  it("keeps what the triggers found when drafting fails, and counts the workspace as failed", async () => {
+    const pipelineModule = require("../src/services/opportunities/pipeline");
+    const spy = jest.spyOn(pipelineModule, "processWorkspace").mockRejectedValue(new Error("boom"));
+    try {
+      const ws = await business("Wobbly Bakery");
+      const result = await runForWorkspace(ws, now, { draft: true });
+      expect(result).toMatchObject({ draftingFailed: true, ready: 0 });
+      expect(result.created).toBeGreaterThan(0);
+      expect((await opportunitiesOf(ws)).length).toBe(result.created);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("still removes an expired opportunity's untouched draft after drafting is switched off", async () => {
+    llmAdapterRegistry.register("ai-service", new StubLlm("Christmas Eve loaves, baked fresh this morning."));
+    const ws = await business("Paused Bakery");
+    await runForWorkspace(ws, now, { draft: true });
+    const ready = (await opportunitiesOf(ws)).find((o) => o.status === "ready");
+    await opportunityModel.expirePending(new Date(ready.expiresAt.getTime() + 1));
+    await runForWorkspace(ws, new Date(ready.expiresAt.getTime() + HOUR), { draft: false });
+    expect(await Post.findById(ready.linkedDraftId).lean()).toBeNull();
+  });
+
   it("retires a ready gap nudge too, once the gap has closed", async () => {
     llmAdapterRegistry.register("ai-service", new StubLlm("Back with fresh bread today."));
     const ws = await business("Ready Gap Bakery", { country: "Atlantis" });

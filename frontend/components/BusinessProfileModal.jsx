@@ -492,6 +492,7 @@ export function BusinessProfileModal() {
                   </label>
                   <input
                     type="number"
+                    required
                     min={1}
                     max={50}
                     value={dailyCap}
@@ -541,6 +542,7 @@ export function BusinessProfileModal() {
                         <label className="block text-[11px] text-muted mb-1">Starts</label>
                         <input
                           type="time"
+                          required
                           value={quietStart}
                           onChange={(e) => setQuietStart(e.target.value)}
                           className="w-full px-2.5 py-1.5 rounded-lg bg-canvas border border-line text-xs text-fg"
@@ -550,6 +552,7 @@ export function BusinessProfileModal() {
                         <label className="block text-[11px] text-muted mb-1">Ends</label>
                         <input
                           type="time"
+                          required
                           value={quietEnd}
                           onChange={(e) => setQuietEnd(e.target.value)}
                           className="w-full px-2.5 py-1.5 rounded-lg bg-canvas border border-line text-xs text-fg"
