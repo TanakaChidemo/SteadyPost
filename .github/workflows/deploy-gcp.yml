@@ -122,6 +122,7 @@ jobs:
             TELEGRAM_BOT_TOKEN=${{ secrets.TELEGRAM_BOT_TOKEN }}
             TELEGRAM_WEBHOOK_SECRET=${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
             TELEGRAM_BOT_USERNAME=${{ vars.TELEGRAM_BOT_USERNAME }}
+            OPPORTUNITY_JOB_SECRET=${{ secrets.OPPORTUNITY_JOB_SECRET }}
 
       # 3. Frontend Service
       - name: Build & Push Frontend

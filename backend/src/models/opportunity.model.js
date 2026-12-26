@@ -23,9 +23,31 @@ const opportunitySchema = new mongoose.Schema(
     },
     responseTime: { type: Date, default: null },
     feedbackNote: { type: String, default: null },
+
+    // Set by the triggers (F11, #24.2). Opportunities made before #24.2 have none of these.
+    // Trigger type + source + date, e.g. "calendar_moment:holiday:christmas_day:2026-12-25".
+    // Unique per workspace, so a repeated run never makes the same opportunity twice.
+    dedupeKey: { type: String, default: undefined },
+    status: {
+      type: String,
+      enum: ["pending", "sent", "expired", "suppressed"],
+      default: "pending",
+      index: true,
+    },
+    expiresAt: { type: Date, default: null },
+    snoozedUntil: { type: Date, default: null },
+    targetChannel: { type: String, default: null }, // e.g. "facebook"; null lets #24.3 choose
+    recipientUserId: { type: String, default: null, ref: "User" },
   },
   { timestamps: true }
 );
+
+// Only opportunities that have a dedupeKey are checked, so older ones without one don't collide.
+opportunitySchema.index(
+  { workspaceId: 1, dedupeKey: 1 },
+  { unique: true, partialFilterExpression: { dedupeKey: { $type: "string" } } }
+);
+opportunitySchema.index({ status: 1, expiresAt: 1 });
 
 const Opportunity = mongoose.models.Opportunity || mongoose.model("Opportunity", opportunitySchema);
 
@@ -56,4 +78,28 @@ async function recordResponse(id, { response, feedbackNote, linkedDraftId }) {
   return withId(await Opportunity.findByIdAndUpdate(id, updates, { new: true }).lean());
 }
 
-module.exports = { Opportunity, findByWorkspaceId, findById, create, recordResponse };
+/**
+ * Stores the opportunity unless one with the same workspace and dedupeKey
+ * exists. Returns it if it's new, or null if it was already there.
+ */
+async function createIfNew(data) {
+  if (!data.workspaceId || !data.dedupeKey) throw new Error("createIfNew needs workspaceId and dedupeKey");
+  try {
+    const doc = await Opportunity.create(data);
+    return withId(doc.toObject());
+  } catch (err) {
+    if (err?.code === 11000) return null; // made by an earlier or concurrent run
+    throw err;
+  }
+}
+
+/** Pending opportunities whose expiresAt has passed become expired. Returns how many. */
+async function expirePending(now = new Date()) {
+  const res = await Opportunity.updateMany(
+    { status: "pending", expiresAt: { $ne: null, $lte: now } },
+    { $set: { status: "expired" } }
+  );
+  return res.modifiedCount || 0;
+}
+
+module.exports = { Opportunity, findByWorkspaceId, findById, create, createIfNew, expirePending, recordResponse };

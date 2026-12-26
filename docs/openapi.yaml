@@ -1133,6 +1133,38 @@ paths:
         "200": { description: Update handled }
         "401": { description: Missing or wrong secret header }
 
+  /internal/opportunities/run:
+    post:
+      tags: [Internal]
+      summary: One run of the opportunity triggers (F11, #24.2), called hourly by Cloud Scheduler
+      description: >
+        Finds calendar moments, performance spikes and posting gaps for every
+        active, onboarded workspace and stores each new one once, as a pending
+        opportunity. Safe to repeat: a duplicate-check key per workspace means
+        a repeated run adds nothing. Requires the X-SteadyPost-Job-Secret header
+        to match OPPORTUNITY_JOB_SECRET; not for signed-in users.
+      parameters:
+        - name: X-SteadyPost-Job-Secret
+          in: header
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: What the run did
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  workspaces: { type: integer, description: Workspaces looked at }
+                  skipped: { type: integer, description: Not yet onboarded }
+                  created: { type: integer, description: New pending opportunities }
+                  duplicates: { type: integer, description: Found again, already stored }
+                  expired: { type: integer, description: Pending opportunities that ran out }
+                  failed: { type: integer, description: Workspaces whose run failed (logged) }
+        "401": { description: Missing or wrong secret header }
+        "503": { description: OPPORTUNITY_JOB_SECRET isn't set on this server }
+
 components:
   securitySchemes:
     bearerAuth:
