@@ -206,6 +206,22 @@ export function BusinessProfileModal() {
       addToast("error", SOCIAL_PROFILE_MESSAGE);
       return;
     }
+    // Checked here too: the browser only checks the open tab's fields, and the
+    // profile is saved first, so a refusal later would leave half of it saved.
+    if (canManage) {
+      const cap = Number(dailyCap);
+      const problem =
+        !Number.isInteger(cap) || cap < 1 || cap > 50
+          ? "The daily notification cap must be a whole number from 1 to 50."
+          : quietHoursEnabled && (!quietStart || !quietEnd)
+            ? "Quiet hours need a start and an end time."
+            : null;
+      if (problem) {
+        setActiveTab("notifications");
+        addToast("error", problem);
+        return;
+      }
+    }
 
     try {
       setSaving(true);
@@ -238,8 +254,8 @@ export function BusinessProfileModal() {
           dailyCap: Number(dailyCap),
           quietHours: {
             enabled: quietHoursEnabled,
-            start: quietStart,
-            end: quietEnd,
+            // Hidden while quiet hours are off, so the saved times are left alone.
+            ...(quietHoursEnabled && { start: quietStart, end: quietEnd }),
             timeZone,
           },
         });

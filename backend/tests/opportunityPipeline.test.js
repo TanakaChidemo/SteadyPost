@@ -18,6 +18,7 @@ const {
   resetPredictionAdapters,
 } = require("../src/services/prediction/predictionAdapterRegistry");
 const pipeline = require("../src/services/opportunities/pipeline");
+const feedback = require("../src/services/opportunities/feedback");
 const { claimDue, unclaim } = require("../src/services/opportunities/budget");
 
 jest.setTimeout(30000);
@@ -216,6 +217,15 @@ describe("opportunity drafting, screening, scoring and budget", () => {
       expect((await run(b)).ready).toBe(1);
     });
 
+    it("holds an older google_business opportunity to the Google Business limit", async () => {
+      const b = await business("Listed Bakery");
+      llm.reply = () => ({ caption: "Fresh bread. ".repeat(130), provider: "groq", model: "m" }); // 1,690 characters, over 1,500
+      const o = await opportunity(b.ws, { targetChannel: "google_business" });
+      expect(await run(b)).toEqual({ drafted: 0, ready: 0, suppressed: 0 });
+      expect(llm.calls[0].platform).toBe("gbp");
+      expect(await reload(o)).toMatchObject({ status: "pending", draft: null });
+    });
+
     it("suppresses a draft predicted to do too poorly", async () => {
       const b = await business("Quiet Bakery");
       predictor.normalizedScore = 20; // 1 × 0.9 × 0.2 = 0.18
@@ -271,7 +281,15 @@ describe("opportunity drafting, screening, scoring and budget", () => {
       const o = await opportunity(b.ws);
       expect(await run(b)).toEqual({ drafted: 1, ready: 0, suppressed: 0 });
       expect((await reload(o)).status).toBe("pending"); // drafted, and still due tomorrow
+      // The weight and sensitivity move before it's readied: the breakdown follows the score.
+      await notificationSettingsModel.upsert(b.ws.id, { "triggerWeights.calendar_moment": 0.8, sensitivityLevel: "high" });
       expect(await run(b, new Date(now.getTime() + DAY))).toMatchObject({ ready: 1 });
+      const after = await reload(o);
+      expect(after).toMatchObject({
+        relevanceScore: 0.504, // 0.8 × 0.9 × 0.7
+        scoreBreakdown: { weight: 0.8, fit: 0.9, engagement: 0.7, threshold: 0.4 },
+      });
+      expect(after.scoreBreakdown.recommendedSlot).toBeInstanceOf(Date);
     });
   });
 
@@ -379,6 +397,28 @@ describe("opportunity drafting, screening, scoring and budget", () => {
       expect(await claimDue(b.ws.id, now)).toHaveLength(1);
     });
 
+    it("frees the place on the day it was counted, even if the time zone changed since", async () => {
+      const b = await business("Moving Bakery", { settings: { dailyCap: 1 } });
+      await readyOnes(b, 1);
+      const [claimed] = await claimDue(b.ws.id, now); // the 4th in UTC, already the 5th in Auckland
+      await notificationSettingsModel.upsert(b.ws.id, { quietHours: { timeZone: "Pacific/Auckland" } });
+      expect(await unclaim(claimed)).toBe(true);
+      expect(await settingsOf(b.ws)).toMatchObject({ sendDay: "2027-01-04", sendsToday: 0 });
+    });
+
+    it("uses the settings another call made first", async () => {
+      const b = await business("Racing Bakery", { settings: { dailyCap: 7 } });
+      const { NotificationSettings } = notificationSettingsModel;
+      const spy = jest.spyOn(NotificationSettings, "findOneAndUpdate").mockImplementationOnce(() => ({
+        lean: () => Promise.reject(Object.assign(new Error("E11000 duplicate key"), { code: 11000 })),
+      }));
+      try {
+        expect(await notificationSettingsModel.ensure(b.ws.id)).toMatchObject({ workspaceId: b.ws.id, dailyCap: 7 });
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
     it("doesn't hand out one that has expired", async () => {
       const b = await business("Stale Bakery");
       await opportunity(b.ws, { status: "ready", sendAfter: now, expiresAt: new Date(now.getTime() - HOUR) });
@@ -437,6 +477,36 @@ describe("opportunity drafting, screening, scoring and budget", () => {
       expect(await reload(next)).toMatchObject({ status: "suppressed", suppressedReason: "low_score" });
     });
 
+    it("refuses a response it doesn't know, and saves nothing", async () => {
+      const b = await business("Muddled Bakery");
+      const o = await opportunity(b.ws, { status: "sent" });
+      for (const bad of ["maybe", { $ne: null }, ["approved"], 5]) expect((await respond(b, o, bad)).status).toBe(400);
+      expect((await reload(o)).ownerResponse).toBeNull();
+    });
+
+    it("says not found if the opportunity goes while it's being answered", async () => {
+      const b = await business("Vanishing Bakery");
+      const o = await opportunity(b.ws, { status: "sent" });
+      const spy = jest.spyOn(feedback, "recordResponse").mockResolvedValueOnce(null);
+      try {
+        expect((await respond(b, o, "approved")).status).toBe(404);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it("counts turning one into a draft as an approval", async () => {
+      const b = await business("Converting Bakery", { settings: { triggerWeights: { calendar_moment: 0.5 } } });
+      const o = await opportunity(b.ws, { status: "sent" });
+      const res = await request(app)
+        .post(`/api/v1/opportunities/${o.id}/convert-draft`)
+        .set({ Authorization: `Bearer ${createToken(owner)}`, "X-Workspace-Id": b.ws.id })
+        .send({ body: "Bread for two" });
+      expect(res.status).toBe(201);
+      expect(await reload(o)).toMatchObject({ ownerResponse: "approved", linkedDraftId: res.body.post.id });
+      expect((await weights(b)).calendar_moment).toBe(0.55);
+    });
+
     it("can't be set through the settings endpoint", async () => {
       const b = await business("Sneaky Bakery");
       await request(app)
@@ -481,6 +551,27 @@ describe("opportunity drafting, screening, scoring and budget", () => {
       expect(await mongoose.connection.collection("smartlinks").countDocuments({ postId: u.linkedDraftId })).toBe(0);
       expect(await Post.findById(e.linkedDraftId).lean()).toMatchObject({ content: { body: "My own words" } });
       expect((await reload(untouched)).status).toBe("expired");
+    });
+
+    it("keeps a draft someone worked on without changing its text", async () => {
+      const b = await business("Photo Bakery");
+      const edits = [{ mediaUrls: ["https://example.com/loaf.jpg"] }, { scheduledAt: "2027-01-06T09:00:00.000Z" }];
+      const made = [];
+      for (let i = 0; i < edits.length; i += 1) made.push(await opportunity(b.ws, { expiresAt: new Date(now.getTime() + HOUR) }));
+      await run(b);
+      const postIds = [];
+      for (const [i, o] of made.entries()) {
+        const { linkedDraftId } = await reload(o);
+        postIds.push(linkedDraftId);
+        const res = await request(app)
+          .put(`/api/v1/posts/${linkedDraftId}`)
+          .set({ Authorization: `Bearer ${createToken(owner)}`, "X-Workspace-Id": b.ws.id })
+          .send(edits[i]);
+        expect(res.status).toBe(200);
+      }
+      await opportunityModel.expirePending(new Date(now.getTime() + 2 * HOUR));
+      await pipeline.removeUnusedDrafts(b.ws.id);
+      expect(await Post.countDocuments({ _id: { $in: postIds } })).toBe(2);
     });
   });
 });

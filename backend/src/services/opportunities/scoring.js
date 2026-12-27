@@ -78,11 +78,19 @@ const BUSINESS_TO_BUSINESS = new RegExp(
   "i"
 );
 
-function audienceOf(profile) {
-  const type = `${profile?.businessType || ""} ${profile?.offer || ""}`;
-  if (CONSUMER.test(type)) return "consumer";
-  if (BUSINESS_TO_BUSINESS.test(type)) return "business";
+function audienceIn(text) {
+  if (CONSUMER.test(text || "")) return "consumer";
+  if (BUSINESS_TO_BUSINESS.test(text || "")) return "business";
   return "unknown";
+}
+
+/**
+ * Who the business sells to. The offer only counts when the type doesn't say:
+ * it often names the customers ("POS software for restaurants").
+ */
+function audienceOf(profile) {
+  const byType = audienceIn(profile?.businessType);
+  return byType === "unknown" ? audienceIn(profile?.offer) : byType;
 }
 
 /** The holiday id from a calendar opportunity's entityId, e.g. "GB:christmas_day" → "christmas_day". */

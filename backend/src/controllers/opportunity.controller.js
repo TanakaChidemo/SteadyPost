@@ -19,6 +19,9 @@ async function getById(req, res) {
 async function respond(req, res) {
   const { response, feedbackNote } = req.body;
   if (!response) return res.status(400).json({ error: "Response is required" });
+  if (!opportunityModel.OWNER_RESPONSES.includes(response)) {
+    return res.status(400).json({ error: `Response must be one of: ${opportunityModel.OWNER_RESPONSES.join(", ")}` });
+  }
 
   const item = await opportunityModel.findById(req.params.id);
   if (!item || item.workspaceId !== req.workspaceId) {
@@ -26,8 +29,9 @@ async function respond(req, res) {
   }
 
   // Also moves the trigger type's weight for the workspace (F11, #24.3).
-  const { opportunity } = await feedback.recordResponse(req.workspaceId, item.id, { response, feedbackNote });
-  return res.json(opportunity);
+  const recorded = await feedback.recordResponse(req.workspaceId, item.id, { response, feedbackNote });
+  if (!recorded) return res.status(404).json({ error: "Opportunity not found" }); // deleted since it was read
+  return res.json(recorded.opportunity);
 }
 
 async function convertToDraft(req, res) {
@@ -58,7 +62,8 @@ async function convertToDraft(req, res) {
     versions: [{ body: body || item.sourceReference?.snippet || "", editedAt: new Date(), editedBy: req.user.id }],
   });
 
-  await opportunityModel.recordResponse(item.id, {
+  // An approval, so it moves the trigger type's weight too (F11, #24.3).
+  await feedback.recordResponse(req.workspaceId, item.id, {
     response: "approved",
     linkedDraftId: post.id,
   });

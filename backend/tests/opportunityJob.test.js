@@ -96,7 +96,7 @@ describe("opportunity job", () => {
       ),
       jest.spyOn(opportunityModel, "expirePending").mockImplementation(async (at = new Date()) => {
         const res = await opportunityModel.Opportunity.updateMany(
-          { workspaceId: { $in: workspaceIds }, status: "pending", expiresAt: { $ne: null, $lte: at } },
+          { workspaceId: { $in: workspaceIds }, status: { $in: ["pending", "ready"] }, expiresAt: { $ne: null, $lte: at } },
           { $set: { status: "expired" } }
         );
         return res.modifiedCount || 0;
@@ -431,7 +431,7 @@ describe("opportunity job", () => {
       process.env.OPPORTUNITY_JOB_SECRET = "test_job_secret";
       restore = keepFullRunsToThisSuite();
     });
-    afterEach(() => restore());
+    afterEach(() => restore?.());
     afterAll(() => {
       if (saved === undefined) delete process.env.OPPORTUNITY_JOB_SECRET;
       else process.env.OPPORTUNITY_JOB_SECRET = saved;

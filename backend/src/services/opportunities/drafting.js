@@ -13,6 +13,7 @@
 const { getLlmAdapter } = require("../llm/llmAdapterRegistry");
 const performanceFeedbackService = require("../performanceFeedback.service");
 const { PLATFORM_SPECS } = require("../contentAdaptation.service");
+const { normalizeChannelFilter } = require("../prediction/channelNormalizer");
 const { Post } = require("../../models/post.model");
 const logger = require("../../config/logger");
 const { TRIGGERS } = require("./triggers");
@@ -63,7 +64,7 @@ function topicFor(opportunity, profile, { sourcePost = null } = {}) {
  * stay in the body, where the caption put them.
  */
 async function writeDraft(opportunity, { profile, workspaceId }) {
-  const platform = opportunity.targetChannel;
+  const platform = normalizeChannelFilter(opportunity.targetChannel); // "google_business" → "gbp", as PLATFORM_SPECS has it
   const performanceContext = await performanceFeedbackService
     .buildPerformanceContext(workspaceId, { channel: platform })
     .catch(() => null);

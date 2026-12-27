@@ -80,12 +80,17 @@ async function create(data) {
 
 /** The workspace's settings, made with the defaults if it has none yet. */
 async function ensure(workspaceId) {
-  const doc = await NotificationSettings.findOneAndUpdate(
-    { workspaceId },
-    { $setOnInsert: { workspaceId } },
-    { new: true, upsert: true, setDefaultsOnInsert: true }
-  ).lean();
-  return withId(doc);
+  try {
+    const doc = await NotificationSettings.findOneAndUpdate(
+      { workspaceId },
+      { $setOnInsert: { workspaceId } },
+      { new: true, upsert: true, setDefaultsOnInsert: true }
+    ).lean();
+    return withId(doc);
+  } catch (err) {
+    if (err?.code === 11000) return findByWorkspaceId(workspaceId); // a concurrent call made them first
+    throw err;
+  }
 }
 
 /**

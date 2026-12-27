@@ -81,6 +81,14 @@ describe("relevance score", () => {
     expect(scoring.businessFit({ ...calendar("christmas_day"), targetChannel: null }, bakery)).toBe(0); // nowhere to post
   });
 
+  it("goes by the business type first, and the offer only when the type doesn't say", () => {
+    expect(scoring.audienceOf({ businessType: "SaaS", offer: "POS software for restaurants and coffee shops" })).toBe("business");
+    expect(scoring.audienceOf({ businessType: "Bakery", offer: "Wholesale bread" })).toBe("consumer");
+    expect(scoring.audienceOf({ businessType: "Family business", offer: "Handmade candles" })).toBe("consumer");
+    expect(scoring.audienceOf({ businessType: "", offer: "Bookkeeping" })).toBe("business");
+    expect(scoring.audienceOf(null)).toBe("unknown");
+  });
+
   it("reads #19's normalised prediction, or counts a draft as average without one", () => {
     expect(scoring.engagementOf({ normalizedScore: 75 })).toBe(0.75);
     expect(scoring.engagementOf({ normalizedScore: 140 })).toBe(1);

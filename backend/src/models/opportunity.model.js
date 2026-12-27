@@ -1,6 +1,8 @@
 const mongoose = require("mongoose");
 const { newId, withId } = require("../utils/id");
 
+const OWNER_RESPONSES = ["approved", "edited", "skipped", "snoozed", "not_relevant", "ignored"];
+
 const opportunitySchema = new mongoose.Schema(
   {
     _id: { type: String, default: () => newId("opp") },
@@ -17,7 +19,7 @@ const opportunitySchema = new mongoose.Schema(
     sentTime: { type: Date, default: null },
     ownerResponse: {
       type: String,
-      enum: ["approved", "edited", "skipped", "snoozed", "not_relevant", "ignored", null],
+      enum: [...OWNER_RESPONSES, null],
       default: null,
       index: true,
     },
@@ -150,4 +152,4 @@ async function expirePending(now = new Date()) {
   return res.modifiedCount || 0;
 }
 
-module.exports = { Opportunity, findByWorkspaceId, findById, create, createIfNew, expirePending, recordResponse };
+module.exports = { Opportunity, OWNER_RESPONSES, findByWorkspaceId, findById, create, createIfNew, expirePending, recordResponse };

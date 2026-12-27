@@ -156,7 +156,8 @@ async function deleteDraftPost(filter) {
 }
 
 /** Step 5 for one opportunity: its draft Post, then ready. Returns true if it became ready. */
-async function makeReady(opportunity, { workspace, settings, score, now }) {
+async function makeReady(opportunity, { workspace, settings, parts, threshold, now }) {
+  const { score, weight, fit, engagement } = parts;
   const sendAfter = nextSendTime(settings?.quietHours, now);
   // Quiet until after its moment has passed: it would never go out, so don't make a draft for it.
   if (opportunity.expiresAt && sendAfter >= opportunity.expiresAt) return false;
@@ -182,7 +183,16 @@ async function makeReady(opportunity, { workspace, settings, score, now }) {
 
   const updated = await Opportunity.updateOne(
     { _id: opportunity._id, status: "pending" },
-    { $set: { status: "ready", linkedDraftId: post.id, sendAfter, relevanceScore: score } }
+    {
+      $set: {
+        status: "ready",
+        linkedDraftId: post.id,
+        sendAfter,
+        relevanceScore: score,
+        // Kept in step with the score, which may have moved since it was drafted.
+        scoreBreakdown: { ...opportunity.scoreBreakdown, weight, fit, engagement, threshold },
+      },
+    }
   );
   if (updated.modifiedCount !== 1) {
     // Something else moved it on (an overlapping run, or it expired) since it was read.
@@ -254,14 +264,15 @@ async function processWorkspace(workspace, { profile, settings }, now = new Date
       const weight = scoring.weightFor(settings, o.triggerType);
       const fit = scoring.businessFit(o, profile);
       const engagement = o.scoreBreakdown?.engagement ?? scoring.NEUTRAL_ENGAGEMENT;
-      return { o, score: scoring.relevance({ weight, fit, engagement }).score, expiresAt: o.expiresAt };
+      const parts = scoring.relevance({ weight, fit, engagement });
+      return { o, parts, score: parts.score, expiresAt: o.expiresAt };
     })
     .filter((c) => c.score >= threshold)
     .sort(byScoreThenExpiry);
 
   for (const c of candidates) {
     if (summary.ready >= Math.min(READY_PER_RUN, room)) break;
-    if (await makeReady(c.o, { workspace, settings, score: c.score, now })) summary.ready += 1;
+    if (await makeReady(c.o, { workspace, settings, parts: c.parts, threshold, now })) summary.ready += 1;
   }
   return summary;
 }
@@ -269,7 +280,8 @@ async function processWorkspace(workspace, { profile, settings }, now = new Date
 /**
  * An opportunity that expired before it was sent leaves its suggested draft
  * Post behind. Removes those drafts, but only while they're untouched: still
- * a draft, with the text as it was generated.
+ * a draft, with the text as it was generated, and never updated since it was
+ * made (adding photos, accounts or a time leaves the text as it was).
  */
 async function removeUnusedDrafts(workspaceId) {
   const left = await Opportunity.find(
@@ -277,7 +289,15 @@ async function removeUnusedDrafts(workspaceId) {
     { linkedDraftId: 1, draft: 1 }
   ).lean();
   for (const o of left) {
-    await deleteDraftPost({ _id: o.linkedDraftId, workspaceId, status: "draft", origin: "opportunity", "content.body": o.draft.body });
+    await deleteDraftPost({
+      _id: o.linkedDraftId,
+      workspaceId,
+      status: "draft",
+      origin: "opportunity",
+      "content.body": o.draft.body,
+      $expr: { $eq: ["$createdAt", "$updatedAt"] },
+    });
+    // Cleared even when the draft was kept: it's the user's own post now, and this doesn't look at it again.
     await Opportunity.updateOne({ _id: o._id }, { $set: { linkedDraftId: null } });
   }
 }

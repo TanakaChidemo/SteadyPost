@@ -58,8 +58,8 @@ async function claimDue(workspaceId, now = new Date()) {
       await notificationSettingsModel.releaseSend(workspaceId, { day });
       continue;
     }
-    // What it was before, so unclaim() can put it back exactly.
-    claimed.push({ ...withId(taken), claim: { snoozedUntil: o.snoozedUntil || null, sentTime: o.sentTime || null } });
+    // What it was before and the day it was counted on, so unclaim() can put it back exactly.
+    claimed.push({ ...withId(taken), claim: { day, snoozedUntil: o.snoozedUntil || null, sentTime: o.sentTime || null } });
   }
   return claimed;
 }
@@ -71,7 +71,7 @@ async function claimDue(workspaceId, now = new Date()) {
  */
 async function unclaim(claimed) {
   const at = claimed.sentTime;
-  const before = claimed.claim || {};
+  const before = claimed.claim;
   const restore = before.snoozedUntil
     ? { snoozedUntil: before.snoozedUntil, sentTime: before.sentTime }
     : { status: "ready", sentTime: null };
@@ -80,8 +80,8 @@ async function unclaim(claimed) {
     { $set: restore, $pull: { sendLog: at } }
   );
   if (res.modifiedCount !== 1) return false;
-  const settings = await notificationSettingsModel.ensure(claimed.workspaceId);
-  await notificationSettingsModel.releaseSend(claimed.workspaceId, { day: budgetDay(settings, at) });
+  // The day it was counted on, even if the business's time zone has changed since.
+  await notificationSettingsModel.releaseSend(claimed.workspaceId, { day: before.day });
   return true;
 }
 
