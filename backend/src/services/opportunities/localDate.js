@@ -75,14 +75,29 @@ function offsetMs(date, timeZone) {
   return asUtc - Math.floor(date.getTime() / 1000) * 1000;
 }
 
-/** The last moment of ymd in `timeZone`, as a Date. */
-function endOfLocalDay(ymd, timeZone) {
+/** The moment the clock in `timeZone` reads ymd at `minutes` past midnight (plus `extraMs`), as a Date. */
+function zonedTime(ymd, minutes, timeZone, extraMs = 0) {
   const tz = validTimeZone(timeZone);
   const { y, m, d } = parseYmd(ymd);
-  const wall = Date.UTC(y, m - 1, d, 23, 59, 59, 999);
+  const wall = Date.UTC(y, m - 1, d) + minutes * 60 * 1000 + extraMs;
   let guess = wall - offsetMs(new Date(wall), tz);
   guess = wall - offsetMs(new Date(guess), tz); // again, in case the offset changes that day
   return new Date(guess);
 }
 
-module.exports = { DAY_MS, validTimeZone, localYmd, addDays, daysBetween, weekday, endOfLocalDay };
+/** The last moment of ymd in `timeZone`, as a Date. */
+function endOfLocalDay(ymd, timeZone) {
+  return zonedTime(ymd, 23 * 60 + 59, timeZone, 59 * 1000 + 999);
+}
+
+/** Minutes past local midnight in `timeZone` at `date` (0–1439). */
+function localMinutes(date, timeZone) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", { timeZone: validTimeZone(timeZone), hourCycle: "h23", hour: "2-digit", minute: "2-digit" })
+      .formatToParts(date)
+      .map((p) => [p.type, p.value])
+  );
+  return Number(parts.hour) * 60 + Number(parts.minute);
+}
+
+module.exports = { DAY_MS, validTimeZone, localYmd, addDays, daysBetween, weekday, endOfLocalDay, zonedTime, localMinutes };
