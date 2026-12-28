@@ -124,6 +124,7 @@ jobs:
             TELEGRAM_BOT_USERNAME=${{ vars.TELEGRAM_BOT_USERNAME }}
             OPPORTUNITY_JOB_SECRET=${{ secrets.OPPORTUNITY_JOB_SECRET }}
             OPPORTUNITY_DRAFTING_ENABLED=${{ vars.OPPORTUNITY_DRAFTING_ENABLED || 'false' }}
+            OPPORTUNITY_SENDING_ENABLED=${{ vars.OPPORTUNITY_SENDING_ENABLED || 'false' }}
 
       # 3. Frontend Service
       - name: Build & Push Frontend

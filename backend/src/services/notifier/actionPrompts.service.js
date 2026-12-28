@@ -39,7 +39,8 @@ const handlers = new Map();
  * `actions` maps each action to the permission it needs, e.g.
  * { approve: "opportunity.respond", skip: "opportunity.respond" }.
  * `handle({ prompt, action, user, membership, workspace })` makes the
- * decision and returns { text, outcome? }: `text` is shown to the person.
+ * decision and returns { text, outcome?, link? }: `text` is shown to the
+ * person, and `link` ({ label, url }) replaces the message's buttons.
  * To refuse, throw an error with a `status` below 500 and a plain message.
  */
 function registerHandler(kind, { actions, handle }) {
@@ -59,7 +60,7 @@ function unregisterHandler(kind) {
  * { prompt, tokens }, one token per action, in order. Only someone who may
  * take every action offered gets one.
  */
-async function issue({ workspaceId, userId, kind, ref = null, actions, expiresAt, channel = "telegram" }) {
+async function issue({ workspaceId, userId, kind, ref = null, actions, expiresAt, contentHash = null, channel = "telegram" }) {
   const handler = handlers.get(kind);
   if (!handler) throw new PromptError(400, "UNKNOWN_KIND", `No handler is registered for ${kind} messages.`);
   if (!Array.isArray(actions) || !actions.length) throw new PromptError(400, "NO_ACTIONS", "A prompt needs at least one action.");
@@ -78,6 +79,7 @@ async function issue({ workspaceId, userId, kind, ref = null, actions, expiresAt
     ref: ref === null ? null : String(ref),
     actions,
     channel,
+    contentHash,
     expiresAt: expiresAt || new Date(Date.now() + DEFAULT_LIFETIME_MS),
   });
 }
@@ -104,8 +106,8 @@ const DONE_TEXT = "Already done.";
 /**
  * Uses the button with `token`, tapped by `user` (the SteadyPost user linked
  * to the Telegram account that tapped). Never throws for a refusal: returns
- * { text, closed } where `text` is the answer to show and `closed` says the
- * message is decided (or dead) and its buttons can be removed.
+ * { text, closed, code, link? } where `text` is the answer to show and `closed`
+ * says the message is decided (or dead) and its buttons can be removed.
  */
 async function tap({ token, user }) {
   try {
@@ -138,7 +140,7 @@ async function decide(token, user) {
     const { handler, membership, workspace } = await checkUsable(prompt, action, user);
     const result = (await handler.handle({ prompt, action, user, membership, workspace })) || {};
     await actionPromptModel.recordOutcome(prompt.id, result.outcome || action);
-    return { text: result.text || "Done.", closed: true, code: "DONE" };
+    return { text: result.text || "Done.", closed: true, code: "DONE", link: result.link || null };
   } catch (err) {
     await actionPromptModel.release(prompt.id, err.code || "error");
     throw err;

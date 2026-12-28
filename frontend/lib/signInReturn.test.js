@@ -13,8 +13,8 @@ describe("safeReturnPath", () => {
     }
   });
 
-  it("ignores the landing page, the callback and missing values", () => {
-    for (const path of ["/", "/auth/callback?accessToken=x", "", null, undefined]) {
+  it("ignores the landing page, the sign-in pages and missing values", () => {
+    for (const path of ["/", "/auth/callback?accessToken=x", "/auth/link", "", null, undefined]) {
       assert.equal(safeReturnPath(path), null, String(path));
     }
   });

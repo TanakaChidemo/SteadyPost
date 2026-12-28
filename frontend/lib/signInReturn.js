@@ -3,11 +3,11 @@
 const KEY = "signInReturnTo";
 const DEFAULT = "/dashboard";
 
-/** A same-site path to go back to, or null. Never another site, nor the callback itself. */
+/** A same-site path to go back to, or null. Never another site, nor a sign-in page itself. */
 export function safeReturnPath(path) {
   if (typeof path !== "string" || !path.startsWith("/")) return null;
   if (path.startsWith("//") || path.startsWith("/\\")) return null;
-  if (path === "/" || path.startsWith("/auth/callback")) return null;
+  if (path === "/" || path.startsWith("/auth/")) return null;
   return path;
 }
 

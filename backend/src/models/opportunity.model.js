@@ -24,6 +24,8 @@ const opportunitySchema = new mongoose.Schema(
       index: true,
     },
     responseTime: { type: Date, default: null },
+    // When the draft was opened to edit (#24.4). ownerResponse moves on to "approved" if it's approved after.
+    editedAt: { type: Date, default: null },
     feedbackNote: { type: String, default: null },
 
     // Set by the triggers (F11, #24.2). Opportunities made before #24.2 have none of these.
@@ -87,6 +89,9 @@ const opportunitySchema = new mongoose.Schema(
     sendAfter: { type: Date, default: null },
     // Every time it went out, a snoozed re-send included: each one counts against the daily cap.
     sendLog: { type: [Date], default: [] },
+    // An editor submitted the draft: when the owner may be messaged about it (now, or when
+    // the quiet hours end). Null once they have been, or when there's nothing to send (#24.4).
+    approvalNudgeDue: { type: Date, default: null },
   },
   { timestamps: true }
 );
@@ -112,20 +117,14 @@ async function findById(id) {
   return withId(await Opportunity.findById(id).lean());
 }
 
+/** The opportunity, only if it belongs to the workspace. */
+async function findByIdForWorkspace(id, workspaceId) {
+  return withId(await Opportunity.findOne({ _id: id, workspaceId }).lean());
+}
+
 async function create(data) {
   const doc = await Opportunity.create(data);
   return withId(doc.toObject());
-}
-
-async function recordResponse(id, { response, feedbackNote, linkedDraftId }) {
-  const updates = {
-    ownerResponse: response,
-    responseTime: new Date(),
-  };
-  if (feedbackNote) updates.feedbackNote = feedbackNote;
-  if (linkedDraftId) updates.linkedDraftId = linkedDraftId;
-
-  return withId(await Opportunity.findByIdAndUpdate(id, updates, { new: true }).lean());
 }
 
 /**
@@ -152,4 +151,13 @@ async function expirePending(now = new Date()) {
   return res.modifiedCount || 0;
 }
 
-module.exports = { Opportunity, OWNER_RESPONSES, findByWorkspaceId, findById, create, createIfNew, expirePending, recordResponse };
+module.exports = {
+  Opportunity,
+  OWNER_RESPONSES,
+  findByWorkspaceId,
+  findById,
+  findByIdForWorkspace,
+  create,
+  createIfNew,
+  expirePending,
+};

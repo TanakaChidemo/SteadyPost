@@ -12,6 +12,7 @@ const router = express.Router();
 // Local auth
 router.post("/register", authController.register);
 router.post("/login", authController.login);
+router.post("/sign-in-link", authController.signInWithLink);
 router.get("/me", requireAuth, authController.me);
 router.post("/refresh", authController.refresh);
 router.post("/logout", requireAuth, authController.logout);

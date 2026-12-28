@@ -10,6 +10,7 @@ const notificationSettingsModel = require("../models/notificationSettings.model"
 const socialAccountModel = require("../models/socialAccount.model");
 const { recordDetectedState } = require("./channelSetup.controller");
 const { isGbpListingVerified } = require("../utils/gbpValidation");
+const signInLinks = require("../services/signInLink.service");
 const logger = require("../config/logger");
 
 const JWT_ACCESS_SECRET = process.env.JWT_ACCESS_SECRET || "changeme_access_secret";
@@ -147,6 +148,26 @@ async function login(req, res) {
     user: { id: user.id, email: user.email, name: user.name, role: user.role, activeWorkspaceId: user.activeWorkspaceId },
     accessToken: signAccessToken(user),
     refreshToken: signRefreshToken(user),
+  });
+}
+
+/**
+ * POST /auth/sign-in-link: signs in with a single-use link from Telegram
+ * (F11, #24.4) and says which business and page to open.
+ */
+async function signInWithLink(req, res) {
+  const result = await signInLinks.redeem(req.body?.token);
+  if (!result) {
+    // Not 401: the app would try to refresh a session that has nothing to do with it.
+    return res.status(410).json({ error: "This link has expired or has already been used. Sign in to carry on.", code: "LINK_UNUSABLE" });
+  }
+  const { user, workspaceId, path } = result;
+  return res.json({
+    user: { id: user.id, email: user.email, name: user.name, role: user.role, activeWorkspaceId: user.activeWorkspaceId },
+    accessToken: signAccessToken(user),
+    refreshToken: signRefreshToken(user),
+    workspaceId,
+    path,
   });
 }
 
@@ -562,6 +583,7 @@ async function notImplemented(req, res) {
 module.exports = {
   register,
   login,
+  signInWithLink,
   me,
   refresh,
   logout,

@@ -216,6 +216,14 @@ Native organic social posts cannot embed forms, and Google Business Profile depr
 - **Ground-truth feedback loop (#19 / #22):** Verified clicks, form submissions, and click-to-Telegram/call conversions on **published** posts reconcile `PredictionRecord.actualScore` via `metricsRecorder.reconcileSmartLinkConversion(postId)`, feeding real conversion outcomes into F06 prediction accuracy without polluting forecasts for unpublished drafts.
 - **RBAC & tenant isolation (F10):** Workspace endpoints (`/api/v1/inquiries`, `/api/v1/smart-links`, `/api/v1/posts/:id/smart-link`) enforce `inquiry.read` (owner & editor only — customer contact PII is hidden from viewers), `inquiry.manage` (owner & editor), and `inquiry.delete` (owner only) strictly scoped to the active workspace.
 
+### Proactive opportunity assistant (#24, F11)
+An hourly run (`POST /internal/opportunities/run`) turns a business's own data into a few Telegram nudges, each with a draft and one-tap buttons. The code is in `backend/src/services/opportunities/`:
+- **Find → draft → budget:** `triggers.js` finds moments, `pipeline.js` drafts, screens and scores them, and `budget.js` lets out only what the daily cap and quiet hours allow.
+- **Send:** `sender.js` sends what's due through the `Notifier` (`services/notifier/`). Drafting and sending each have a switch, off by default (`OPPORTUNITY_DRAFTING_ENABLED`, `OPPORTUNITY_SENDING_ENABLED`). A nudge Telegram refuses is tried again; one that may have arrived is never sent twice.
+- **Buttons:** `buttons.js` acts through the F10 `approval.service` with the tapper's real role. An owner's Approve approves and schedules the post at the recommended time; an editor's only submits it, and the owner gets their own message to approve. A button approves exactly the draft its message showed: if the draft changed since, the tap is refused.
+- **Edit:** gives the person who tapped a link that signs them in (`signInLink.service.js`): single use, 15 minutes, and only while their Telegram is linked and they're on the team.
+- **Learning:** an opportunity becomes `approved` only when its post is approved, from any channel (`feedback.recordPostApproved`), which raises that trigger's weight; "Not relevant" lowers it.
+
 ## AI microservice boundary
 
 The AI service is deliberately isolated from the core backend:

@@ -135,6 +135,8 @@ export const api = {
     login: (data) => apiClient.post("/auth/login", data).then((r) => r.data),
     register: (data) => apiClient.post("/auth/register", data).then((r) => r.data),
     me: () => apiClient.get("/auth/me").then((r) => r.data),
+    // A single-use link from Telegram (F11, #24.4).
+    signInWithLink: (token) => apiClient.post("/auth/sign-in-link", { token }).then((r) => r.data),
     // accessToken here is the User Access Token the Facebook JS SDK hands
     // back from FB.login() with a Business Login config_id — not our own JWT.
     listMetaPages: (accessToken) =>

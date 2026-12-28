@@ -2,7 +2,8 @@
  * Handles the updates Telegram sends to the webhook (F11, #24.1):
  *
  * - `/start <code>` links the account (linking.service).
- * - A button tap is decided through actionPrompts.service.
+ * - A button tap is decided through actionPrompts.service, and the message is
+ *   edited to show the result, without its buttons.
  * - Anyone not linked gets "link your account first" and nothing else.
  * - A linked user's typed message goes to the text handler, if one is set
  *   (#27, two-way chat); otherwise they're told the bot only takes taps.
@@ -12,6 +13,8 @@ const linking = require("./linking.service");
 const actionPrompts = require("../notifier/actionPrompts.service");
 const { tokenFromCallbackData } = require("../notifier/telegramChannel");
 const logger = require("../../config/logger");
+// Registers what F11's buttons do, for the webhook and the local poller alike (#24.4).
+require("../opportunities/buttons");
 
 const REPLIES = {
   linkFirst:
@@ -74,15 +77,39 @@ async function handleCallbackQuery(query) {
   if (!user) return telegramClient.answerCallbackQuery(query.id, REPLIES.linkFirst);
 
   const result = await actionPrompts.tap({ token: tokenFromCallbackData(query.data), user });
-  await telegramClient.answerCallbackQuery(query.id, result.text);
+  // Telegram refuses an answer that comes too late (a slow approval); the message still shows the result.
+  await telegramClient.answerCallbackQuery(query.id, result.text).catch((err) => {
+    logger.warn({ err: err.message }, "Couldn't answer a Telegram button tap");
+  });
 
   // Once a message is decided its buttons go, so nobody taps a dead one.
   const msg = query.message;
-  if (result.closed && msg?.chat?.id && msg.message_id) {
-    await telegramClient.removeButtons(msg.chat.id, msg.message_id).catch((err) => {
-      logger.warn({ err: err.message }, "Couldn't remove Telegram buttons");
-    });
+  if (result.closed && msg?.chat?.id && msg.message_id) await showResult(msg, result);
+}
+
+/** Telegram only takes https addresses on a button; any other (local development) goes in the text. */
+const linkAsText = (link) => (link && !link.url.startsWith("https://") ? `\n\n${link.label}: ${link.url}` : "");
+const linkAsButton = (link) => (link && link.url.startsWith("https://") ? [[{ label: link.label, url: link.url }]] : []);
+
+/** Adds the result under the message's text and takes its buttons off (or swaps them for a link). */
+async function showResult(msg, { text, code, link }) {
+  const chatId = msg.chat.id;
+  const added = `\n\n➡️ ${text}${linkAsText(link)}`;
+  // A second tap knows nothing new, and must not write over the first one's result.
+  if (msg.text && code !== "ALREADY_DONE") {
+    try {
+      const original = msg.text.slice(0, telegramClient.MAX_TEXT - added.length);
+      await telegramClient.editMessage(chatId, msg.message_id, original + added, linkAsButton(link));
+      return;
+    } catch (err) {
+      logger.warn({ err: err.message }, "Couldn't edit a Telegram message");
+    }
   }
+  await telegramClient.removeButtons(chatId, msg.message_id).catch((err) => {
+    logger.warn({ err: err.message }, "Couldn't remove Telegram buttons");
+  });
+  // The link only exists in this result, so it still has to reach the person.
+  if (link) await telegramClient.sendMessage(chatId, `${text}${linkAsText(link)}`, linkAsButton(link));
 }
 
 async function handleUpdate(update) {

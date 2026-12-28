@@ -1,7 +1,8 @@
 /**
  * The hourly opportunity run (F11, #24.2): for every active workspace that
  * has finished onboarding, runs the three triggers and stores each new
- * opportunity once, as `pending`. #24.3 drafts, scores and sends them.
+ * opportunity once, as `pending`. Then drafts and scores them (#24.3) and
+ * sends the ones that are due (#24.4), each only if it's switched on.
  *
  * Safe to run again at any time: every opportunity has a dedupeKey that's
  * unique per workspace, so a repeated or overlapping run adds nothing.
@@ -20,6 +21,7 @@ const logger = require("../../config/logger");
 const { DAY_MS, validTimeZone } = require("./localDate");
 const triggers = require("./triggers");
 const pipeline = require("./pipeline");
+const sender = require("./sender");
 
 // Drafting (#24.3) makes suggested draft posts and AI calls, so it's off unless switched on.
 const draftingEnabled = () => process.env.OPPORTUNITY_DRAFTING_ENABLED === "true";
@@ -27,6 +29,7 @@ const draftingEnabled = () => process.env.OPPORTUNITY_DRAFTING_ENABLED === "true
 // workspace starts drafting after this long; finding opportunities carries on.
 const DRAFTING_TIME_BUDGET_MS = 200 * 1000;
 const NO_DRAFTING = { drafted: 0, ready: 0, suppressed: 0 };
+const NO_SENDING = { sent: 0, sendFailed: 0, approvalsSent: 0 };
 
 /**
  * "Is a post on its way out?", for the posting-gap nudge: one due in the next
@@ -138,19 +141,20 @@ function pickChannel(connected, data) {
 /**
  * Runs the triggers for one workspace and stores what's new, then drafts,
  * screens and scores its pending opportunities and readies the best (#24.3).
- * Returns { created, duplicates, expired, drafted, ready, suppressed }
+ * Then sends what's due (#24.4). Returns { created, duplicates, expired,
+ * drafted, ready, suppressed, sent, sendFailed, approvalsSent }
  * (expired: gap nudges retired as out of date), plus skipped: true for a workspace that hasn't
  * finished onboarding (there's no business to suggest posts for yet) or has
  * no connected account (nothing suggested could be published).
  */
-async function runForWorkspace(workspace, now, { draft = draftingEnabled() } = {}) {
+async function runForWorkspace(workspace, now, { draft = draftingEnabled(), send = sender.sendingEnabled() } = {}) {
   const [profile, settings, connected] = await Promise.all([
     businessProfileModel.findByWorkspaceId(workspace.id),
     notificationSettingsModel.findByWorkspaceId(workspace.id),
     connectedChannels(workspace.id),
   ]);
   if (!businessProfileModel.isOnboardingComplete(profile) || connected.size === 0) {
-    return { created: 0, duplicates: 0, expired: 0, drafted: 0, ready: 0, suppressed: 0, skipped: true };
+    return { created: 0, duplicates: 0, expired: 0, drafted: 0, ready: 0, suppressed: 0, ...NO_SENDING, skipped: true };
   }
   const data = await loadWorkspaceData(workspace, { profile, settings }, now);
 
@@ -195,20 +199,31 @@ async function runForWorkspace(workspace, now, { draft = draftingEnabled() } = {
 
   // Always, so drafts left by expired opportunities go even after drafting is switched off.
   await pipeline.removeUnusedDrafts(workspace.id);
-  if (!draft) return { created, duplicates, expired, ...NO_DRAFTING };
-  try {
-    const drafting = await pipeline.processWorkspace(workspace, { profile, settings }, now);
-    return { created, duplicates, expired, ...drafting };
-  } catch (err) {
-    // What the triggers stored still counts; drafting picks up again next run.
-    logger.error({ err, workspaceId: workspace.id }, "Opportunity drafting failed for a workspace");
-    return { created, duplicates, expired, ...NO_DRAFTING, draftingFailed: true };
+  const result = { created, duplicates, expired, ...NO_DRAFTING, ...NO_SENDING };
+  if (draft) {
+    try {
+      Object.assign(result, await pipeline.processWorkspace(workspace, { profile, settings }, now));
+    } catch (err) {
+      // What the triggers stored still counts; drafting picks up again next run.
+      logger.error({ err, workspaceId: workspace.id }, "Opportunity drafting failed for a workspace");
+      result.draftingFailed = true;
+    }
   }
+  if (send) {
+    try {
+      result.approvalsSent = await sender.sendDueApprovals(workspace, now);
+      Object.assign(result, await sender.sendDue(workspace, now));
+    } catch (err) {
+      logger.error({ err, workspaceId: workspace.id }, "Sending opportunity nudges failed for a workspace");
+      result.sendingFailed = true;
+    }
+  }
+  return result;
 }
 
 /**
  * One full run. Returns a summary:
- * { workspaces, skipped, created, duplicates, expired, drafted, ready, suppressed, failed }.
+ * { workspaces, skipped, created, duplicates, expired, drafted, ready, suppressed, sent, sendFailed, approvalsSent, failed }.
  */
 async function runOpportunityTriggers({ now = new Date() } = {}) {
   // The duplicate check is the unique dedupe index. Mongoose builds it in the background after
@@ -217,7 +232,7 @@ async function runOpportunityTriggers({ now = new Date() } = {}) {
   await opportunityModel.Opportunity.init();
 
   const summary = {
-    workspaces: 0, skipped: 0, created: 0, duplicates: 0, expired: 0, drafted: 0, ready: 0, suppressed: 0, failed: 0,
+    workspaces: 0, skipped: 0, created: 0, duplicates: 0, expired: 0, drafted: 0, ready: 0, suppressed: 0, ...NO_SENDING, failed: 0,
   };
   summary.expired = await opportunityModel.expirePending(now);
 
@@ -229,13 +244,16 @@ async function runOpportunityTriggers({ now = new Date() } = {}) {
     try {
       const result = await runForWorkspace(workspace, now, { draft: draftingEnabled() && Date.now() < draftUntil });
       if (result.skipped) summary.skipped += 1;
-      if (result.draftingFailed) summary.failed += 1;
+      if (result.draftingFailed || result.sendingFailed) summary.failed += 1;
       summary.created += result.created;
       summary.duplicates += result.duplicates;
       summary.expired += result.expired;
       summary.drafted += result.drafted;
       summary.ready += result.ready;
       summary.suppressed += result.suppressed;
+      summary.sent += result.sent;
+      summary.sendFailed += result.sendFailed;
+      summary.approvalsSent += result.approvalsSent;
     } catch (err) {
       summary.failed += 1;
       logger.error({ err, workspaceId: workspace.id }, "Opportunity triggers failed for a workspace");
