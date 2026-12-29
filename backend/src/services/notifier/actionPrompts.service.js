@@ -60,7 +60,17 @@ function unregisterHandler(kind) {
  * { prompt, tokens }, one token per action, in order. Only someone who may
  * take every action offered gets one.
  */
-async function issue({ workspaceId, userId, kind, ref = null, actions, expiresAt, contentHash = null, channel = "telegram" }) {
+async function issue({
+  workspaceId,
+  userId,
+  kind,
+  ref = null,
+  actions,
+  expiresAt,
+  contentHash = null,
+  shownAccountId = null,
+  channel = "telegram",
+}) {
   const handler = handlers.get(kind);
   if (!handler) throw new PromptError(400, "UNKNOWN_KIND", `No handler is registered for ${kind} messages.`);
   if (!Array.isArray(actions) || !actions.length) throw new PromptError(400, "NO_ACTIONS", "A prompt needs at least one action.");
@@ -80,6 +90,7 @@ async function issue({ workspaceId, userId, kind, ref = null, actions, expiresAt
     actions,
     channel,
     contentHash,
+    shownAccountId,
     expiresAt: expiresAt || new Date(Date.now() + DEFAULT_LIFETIME_MS),
   });
 }

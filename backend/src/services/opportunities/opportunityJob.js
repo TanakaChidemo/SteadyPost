@@ -22,6 +22,8 @@ const { DAY_MS, validTimeZone } = require("./localDate");
 const triggers = require("./triggers");
 const pipeline = require("./pipeline");
 const sender = require("./sender");
+// Registers what the buttons do: without it no message with buttons can be sent (scripts/run-opportunities.js doesn't load the bot).
+require("./buttons");
 
 // Drafting (#24.3) makes suggested draft posts and AI calls, so it's off unless switched on.
 const draftingEnabled = () => process.env.OPPORTUNITY_DRAFTING_ENABLED === "true";

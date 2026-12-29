@@ -32,7 +32,7 @@ const COMMENT = "Decided in Telegram";
 /** For something no later tap can fix: closes the message. */
 const dead = (text) => new PromptError(410, "UNAVAILABLE", text);
 
-const ANSWERED = ["approved", "skipped", "not_relevant"];
+const ANSWERED = ["approved", "skipped", "not_relevant", "ignored"];
 
 async function loadOpportunity(prompt) {
   const opportunity = await opportunityModel.findByIdForWorkspace(prompt.ref, prompt.workspaceId);
@@ -73,8 +73,8 @@ async function submit({ post, user, membership, workspace }) {
 const isFlagged = (post) => post.aiMetadata?.guardrails?.passed === false;
 
 /** Approves the suggested post and schedules it. Only for someone who may review posts. */
-async function approve({ opportunity, post, user, membership, workspace }) {
-  const target = await publishTarget(post);
+async function approve({ prompt, opportunity, post, user, membership, workspace }) {
+  const target = await publishTarget(post, { shownAccountId: prompt.shownAccountId });
   if (target.problem) throw new PromptError(409, "NOT_READY", target.problem.text);
 
   // A draft that was submitted by a tap that failed after that is already waiting for approval.
@@ -132,7 +132,7 @@ async function handleNudge({ prompt, action, user, membership, workspace }) {
   switch (action) {
     case "approve": {
       const post = await loadShownPost(opportunity, prompt, ["draft", "pending_approval"]);
-      const context = { opportunity, post, user, membership, workspace };
+      const context = { prompt, opportunity, post, user, membership, workspace };
       return can(membership.role, "post.review") ? approve(context) : submitForApproval(context);
     }
     case "edit": {
@@ -142,7 +142,7 @@ async function handleNudge({ prompt, action, user, membership, workspace }) {
       return { text: `Ready to edit. ${LINK_NOTE}`, link };
     }
     case "snooze": {
-      const until = await snooze(opportunity);
+      const { until } = await snooze(opportunity);
       const settings = await notificationSettingsModel.findByWorkspaceId(workspace.id);
       return { text: `Snoozed. I'll send it again after ${formatWhen(until, settings?.quietHours?.timeZone)}.` };
     }
@@ -158,7 +158,7 @@ async function handleNudge({ prompt, action, user, membership, workspace }) {
 async function handleApproval({ prompt, action, user, membership, workspace }) {
   const opportunity = await loadOpportunity(prompt);
   const post = await loadShownPost(opportunity, prompt, ["pending_approval"]);
-  if (action === "approve") return approve({ opportunity, post, user, membership, workspace });
+  if (action === "approve") return approve({ prompt, opportunity, post, user, membership, workspace });
   if (action === "open") {
     return { text: `Ready to open. ${LINK_NOTE}`, link: await openLink({ label: "Open the post", post, user, workspace }) };
   }

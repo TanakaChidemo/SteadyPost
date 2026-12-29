@@ -1,7 +1,7 @@
 /**
  * The Notifier (F11, #24.1): the one way F11 sends someone a message.
  *
- *   send(userId, { workspaceId, text, kind, ref, expiresAt, contentHash }, buttons)
+ *   send(userId, { workspaceId, text, kind, ref, expiresAt, contentHash, shownAccountId }, buttons)
  *
  * - Every message opens with the business's name, so someone with several
  *   businesses always knows which one it's about.
@@ -47,7 +47,7 @@ const canReach = (user) => CHANNELS.some((c) => c.canReach(user));
  * when the message isn't allowed (not on the team, unknown action, ...).
  */
 async function send(userId, message = {}, buttons = []) {
-  const { workspaceId, text, kind, ref = null, expiresAt, contentHash = null } = message;
+  const { workspaceId, text, kind, ref = null, expiresAt, contentHash = null, shownAccountId = null } = message;
   if (!workspaceId || !text) throw new actionPrompts.PromptError(400, "INVALID_MESSAGE", "A message needs a workspace and text.");
 
   const [user, workspace, membership] = await Promise.all([
@@ -74,6 +74,7 @@ async function send(userId, message = {}, buttons = []) {
       actions: choices.map((b) => b.action),
       expiresAt,
       contentHash,
+      shownAccountId,
       channel: channel.name,
     });
     promptId = issued.prompt.id;

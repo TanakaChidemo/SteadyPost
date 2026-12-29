@@ -16,10 +16,11 @@ class SnoozeError extends Error {
 
 /**
  * Puts the opportunity off for 4 hours, or less if it runs out sooner.
- * Returns when it's due again. claimDue() then sends it like any other: it
+ * Returns { until, recorded }: when it's due again, and what feedback.recordResponse()
+ * returned (null if the opportunity is gone). claimDue() then sends it like any other: it
  * waits for quiet hours to end and counts against the daily cap.
  */
-async function snooze(opportunity, now = new Date()) {
+async function snooze(opportunity, { feedbackNote, now = new Date() } = {}) {
   const latest = opportunity.expiresAt ? new Date(opportunity.expiresAt).getTime() - LAST_RUN_MARGIN_MS : Infinity;
   const until = new Date(Math.min(now.getTime() + SNOOZE_MS, latest));
   if (until <= now) throw new SnoozeError("This runs out too soon to snooze.");
@@ -30,8 +31,8 @@ async function snooze(opportunity, now = new Date()) {
     { _id: opportunity.id, workspaceId: opportunity.workspaceId, status: opportunity.status },
     { $set: { [field]: until } }
   );
-  await feedback.recordResponse(opportunity.workspaceId, opportunity.id, { response: "snoozed" });
-  return until;
+  const recorded = await feedback.recordResponse(opportunity.workspaceId, opportunity.id, { response: "snoozed", feedbackNote });
+  return { until, recorded };
 }
 
 module.exports = { SNOOZE_MS, snooze };

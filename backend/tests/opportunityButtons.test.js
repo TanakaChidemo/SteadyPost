@@ -27,6 +27,7 @@ const guardrailsService = require("../src/services/guardrails/guardrailsService"
 const predictionService = require("../src/services/prediction/predictionService");
 const sender = require("../src/services/opportunities/sender");
 const { publishTime, reasonFor } = require("../src/services/opportunities/suggestedPost");
+const { cutText } = require("../src/utils/cutText");
 const { WEBHOOK_PATH } = require("../src/services/telegram/webhook.service");
 
 jest.setTimeout(30000);
@@ -165,6 +166,23 @@ describe("opportunity buttons", () => {
     await workspaceModel.Workspace.deleteMany({ _id: { $in: workspaceIds } });
     await mongoose.connection.collection("users").deleteMany({ _id: { $in: userIds } });
     await teardownTestDB();
+  });
+
+  it("are registered by the job itself, so the command-line run can send them", async () => {
+    let actionPrompts;
+    jest.isolateModules(() => {
+      require("../src/services/opportunities/opportunityJob");
+      actionPrompts = require("../src/services/notifier/actionPrompts.service");
+    });
+    for (const kind of Object.values(sender.KINDS)) {
+      // UNKNOWN_KIND if nothing had registered it.
+      await expect(actionPrompts.issue({ workspaceId: "w", userId: "u", kind, actions: ["nope"] })).rejects.toMatchObject({ code: "UNKNOWN_ACTION" });
+    }
+  });
+
+  it("never cuts a message halfway through an emoji", () => {
+    expect(cutText("ab🥖cd", 3)).toBe("ab");
+    expect(cutText("ab🥖cd", 4)).toBe("ab🥖");
   });
 
   describe("sending", () => {
@@ -344,6 +362,36 @@ describe("opportunity buttons", () => {
       expect(await sender.sendDueApprovals(b.ws, approvalNudgeDue)).toBe(0);
     });
 
+    it("holds a refused request that comes due again in quiet hours", async () => {
+      const b = await business({ recipient: eddie });
+      const o = await nudge(b);
+      fail = (method, p) =>
+        method === "sendMessage" && p.chat_id === String(rosie.telegramId)
+          ? new Response(JSON.stringify({ ok: false, description: "Too Many Requests" }), { status: 429 })
+          : null;
+      await tap(eddie, "Send for approval");
+      fail = null;
+      const { approvalNudgeDue } = await opp(o);
+      expect(approvalNudgeDue.getTime()).toBeLessThanOrEqual(Date.now()); // still due
+
+      const hhmm = (t) => new Date(t).toISOString().slice(11, 16);
+      await notificationSettingsModel.upsert(b.ws.id, {
+        quietHours: { enabled: true, start: hhmm(Date.now() - 2 * HOUR), end: hhmm(Date.now() + 2 * HOUR), timeZone: "UTC" },
+      });
+      expect(await sender.sendDueApprovals(b.ws)).toBe(0);
+      expect((await opp(o)).approvalNudgeDue).toEqual(approvalNudgeDue); // kept for later
+      expect(await sender.sendDueApprovals(b.ws, new Date(Date.now() + 3 * HOUR))).toBe(1);
+    });
+
+    it("refuses one marked ignored in the app", async () => {
+      const b = await business();
+      const o = await nudge(b);
+      await opportunityModel.Opportunity.updateOne({ _id: o.id }, { ownerResponse: "ignored" });
+      await tap(rosie, "Approve");
+      expect(answers().at(-1)).toMatch(/answered already/);
+      expect((await postOf(o)).status).toBe("draft");
+    });
+
     it("refuses a draft that isn't what the message showed", async () => {
       const b = await business();
       const o = await nudge(b);
@@ -376,9 +424,46 @@ describe("opportunity buttons", () => {
       expect(answers().at(-1)).toMatch(/isn't connected any more/);
       expect((await postOf(o)).status).toBe("draft");
       expect(edits()).toEqual([]); // the buttons stay
-      await socialAccountModel.create({ workspaceId: b.ws.id, platform: "facebook", externalAccountId: "again", displayName: "Rosie's Page" });
+      await socialAccountModel.create({ workspaceId: b.ws.id, platform: "facebook", externalAccountId: b.page.externalAccountId, displayName: "Rosie's Page" });
       await tap(rosie, "Approve");
       expect((await postOf(o)).status).toBe("scheduled");
+    });
+
+    describe("only publishes to the account the message named", () => {
+      const otherPage = (b) =>
+        socialAccountModel.create({ workspaceId: b.ws.id, platform: "facebook", externalAccountId: `other_${b.ws.id}`, displayName: "Other Page" });
+
+      it("when another has been connected since", async () => {
+        const b = await business();
+        const o = await nudge(b);
+        await otherPage(b);
+        await tap(rosie, "Approve");
+        expect(answers().at(-1)).toMatch(/on Facebook \(Rosie's Page\)/);
+        expect(await postOf(o)).toMatchObject({ status: "scheduled", socialAccountId: b.page.id });
+      });
+
+      it("when another has replaced it", async () => {
+        const b = await business();
+        const o = await nudge(b);
+        await otherPage(b);
+        await socialAccountModel.deleteOne({ _id: b.page.id });
+        await tap(rosie, "Approve");
+        expect(answers().at(-1)).toMatch(/isn't connected any more/);
+        expect((await postOf(o)).status).toBe("draft");
+        expect(mockEnqueue).not.toHaveBeenCalled();
+      });
+
+      it("on the Owner's approval request too", async () => {
+        const b = await business({ recipient: eddie });
+        const o = await nudge(b);
+        await tap(eddie, "Send for approval");
+        await otherPage(b);
+        await socialAccountModel.deleteOne({ _id: b.page.id });
+        await tap(rosie, "Approve");
+        expect(answers().at(-1)).toMatch(/isn't connected any more/);
+        expect((await postOf(o)).status).toBe("pending_approval");
+        expect(mockEnqueue).not.toHaveBeenCalled();
+      });
     });
   });
 

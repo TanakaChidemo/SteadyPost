@@ -21,9 +21,10 @@ const notifier = require("../notifier");
 const { TelegramApiError } = require("../telegram/telegramClient");
 const { can } = require("../../auth/permissions");
 const { withId } = require("../../utils/id");
+const { cutText } = require("../../utils/cutText");
 const logger = require("../../config/logger");
 const { claimDue, unclaim } = require("./budget");
-const { nextSendTime } = require("./quietHours");
+const { isQuiet, nextSendTime } = require("./quietHours");
 const { channelLabel, fingerprint, publishTarget, publishTime, whereAndWhen, reasonFor } = require("./suggestedPost");
 
 const { Opportunity } = opportunityModel;
@@ -45,9 +46,7 @@ const buttonsExpiry = (opportunity, now) => {
 /** Whether a failed send certainly didn't arrive, so trying again can't send it twice. */
 const certainlyNotSent = (err) => !(err instanceof TelegramApiError) || (err.status >= 400 && err.status < 500);
 
-// Never cut through the middle of an emoji: Telegram refuses the broken half.
-const shownBody = (body) =>
-  body.length > MAX_BODY ? `${body.slice(0, MAX_BODY).replace(/[\uD800-\uDBFF]$/, "")}…` : body;
+const shownBody = (body) => (body.length > MAX_BODY ? `${cutText(body, MAX_BODY)}…` : body);
 
 /** Nobody has changed the suggested draft since it was made (see pipeline.removeUnusedDrafts). */
 const isUntouched = (post) =>
@@ -93,6 +92,7 @@ function nudgeMessage({ opportunity, post, target, membership, owner, now, timeZ
       kind: KINDS.NUDGE,
       ref: opportunity.id,
       contentHash: fingerprint(post),
+      shownAccountId: target.account?.externalAccountId,
       expiresAt: buttonsExpiry(opportunity, now),
       text: `${reasonFor(opportunity, { now, timeZone })}\n\nSuggested ${channelLabel(post.channel)} post:\n\n${shownBody(body)}\n\n${closing}`,
     },
@@ -190,6 +190,7 @@ async function sendApprovalNudge(opportunityId, workspace, { now, timeZone }) {
         kind: KINDS.APPROVAL,
         ref: taken.id,
         contentHash: fingerprint(post),
+        shownAccountId: target.account?.externalAccountId,
         expiresAt: buttonsExpiry(taken, now),
         text: `${submitter?.name || "Your team"} sent you a suggested ${channelLabel(post.channel)} post to approve:\n\n${shownBody(body)}\n\n${closing}`,
       },
@@ -222,6 +223,8 @@ async function sendDueApprovals(workspace, now = new Date()) {
   const due = await Opportunity.find({ workspaceId: workspace.id, approvalNudgeDue: { $ne: null, $lte: now } }, { _id: 1 }).lean();
   if (!due.length) return 0;
   const settings = await notificationSettingsModel.findByWorkspaceId(workspace.id);
+  // One that was refused, or due before the quiet hours were changed, can come due inside them.
+  if (isQuiet(settings?.quietHours, now)) return 0;
   let sent = 0;
   for (const o of due) {
     if (await sendApprovalNudge(o._id, workspace, { now, timeZone: settings?.quietHours?.timeZone })) sent += 1;

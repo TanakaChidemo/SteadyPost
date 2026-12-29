@@ -19,6 +19,8 @@ const actionPromptSchema = new mongoose.Schema(
     ref: { type: String, default: null }, // what it's about, e.g. an opportunity id
     // A fingerprint of what the message showed, so a tap can't approve something that changed since (#24.4).
     contentHash: { type: String, default: null },
+    // The account the message said it would go out from (its externalAccountId), so a tap can't publish to another one.
+    shownAccountId: { type: String, default: null },
     buttons: [
       {
         _id: false,

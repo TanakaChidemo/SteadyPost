@@ -12,6 +12,7 @@ const telegramClient = require("./telegramClient");
 const linking = require("./linking.service");
 const actionPrompts = require("../notifier/actionPrompts.service");
 const { tokenFromCallbackData } = require("../notifier/telegramChannel");
+const { cutText } = require("../../utils/cutText");
 const logger = require("../../config/logger");
 // Registers what F11's buttons do, for the webhook and the local poller alike (#24.4).
 require("../opportunities/buttons");
@@ -98,7 +99,7 @@ async function showResult(msg, { text, code, link }) {
   // A second tap knows nothing new, and must not write over the first one's result.
   if (msg.text && code !== "ALREADY_DONE") {
     try {
-      const original = msg.text.slice(0, telegramClient.MAX_TEXT - added.length);
+      const original = cutText(msg.text, telegramClient.MAX_TEXT - added.length);
       await telegramClient.editMessage(chatId, msg.message_id, original + added, linkAsButton(link));
       return;
     } catch (err) {

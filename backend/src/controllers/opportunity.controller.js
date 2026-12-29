@@ -29,17 +29,18 @@ async function respond(req, res) {
   const item = await opportunityModel.findByIdForWorkspace(req.params.id, req.workspaceId);
   if (!item) return res.status(404).json({ error: "Opportunity not found" });
 
+  let recorded;
   if (response === "snoozed") {
     try {
-      await snooze(item);
+      ({ recorded } = await snooze(item, { feedbackNote }));
     } catch (err) {
       if (err.status === 409) return res.status(409).json({ error: err.message, code: err.code });
       throw err;
     }
+  } else {
+    // Also moves the trigger type's weight for the workspace (F11, #24.3).
+    recorded = await feedback.recordResponse(req.workspaceId, item.id, { response, feedbackNote });
   }
-
-  // Also moves the trigger type's weight for the workspace (F11, #24.3).
-  const recorded = await feedback.recordResponse(req.workspaceId, item.id, { response, feedbackNote });
   if (!recorded) return res.status(404).json({ error: "Opportunity not found" }); // deleted since it was read
   return res.json(recorded.opportunity);
 }

@@ -32,8 +32,12 @@ function fingerprint(post) {
  * The connected account the post would go out from: { account }, or
  * { problem: { code, text } } when a tap can't publish it. An account is always
  * chosen here: without one, publishing falls back to a simulator and says it worked.
+ *
+ * A tap passes `shownAccountId`, the externalAccountId its message named: only that
+ * account will do, however many others are connected since. Connecting the same one
+ * again counts as the same account.
  */
-async function publishTarget(post) {
+async function publishTarget(post, { shownAccountId } = {}) {
   const label = channelLabel(post.channel);
   const channel = normalizeChannel(post.channel);
   const connected = (await socialAccountModel.list({ workspaceId: post.workspaceId })).filter(
@@ -44,7 +48,8 @@ async function publishTarget(post) {
     return { problem: { code: "SEVERAL_ACCOUNTS", text: "This post is for several accounts, so approve it in SteadyPost." } };
   }
   const wanted = post.socialAccountId || targets[0] || null;
-  const account = wanted ? connected.find((a) => a.id === wanted) : connected[0];
+  const allowed = shownAccountId === undefined ? connected : connected.filter((a) => a.externalAccountId === shownAccountId);
+  const account = wanted ? allowed.find((a) => a.id === wanted) : allowed[0];
   if (!account) {
     return { problem: { code: "NO_ACCOUNT", text: `The ${label} account for this post isn't connected any more. Connect it in SteadyPost first.` } };
   }
