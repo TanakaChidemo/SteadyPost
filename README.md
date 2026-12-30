@@ -79,9 +79,11 @@ docs/           Architecture, OpenAPI spec
    cp ai-service/.env.example ai-service/.env
    cp frontend/.env.local.example frontend/.env.local
    ```
-3. Put a real MongoDB URI in `backend/.env` (`MONGODB_URI=...`). Copying
-   the example is not enough — the backend exits if this is unset. Groq
-   (`GROQ_API_KEY` in `ai-service/.env`) is optional.
+3. Put a real MongoDB URI in `backend/.env` (`MONGODB_URI=...`), or set
+   `MONGODB_URI=memory` to run an ephemeral in-memory MongoDB instance via
+   `mongodb-memory-server` for local testing. Copying the example is not
+   enough — the backend exits if this is unset. Groq (`GROQ_API_KEY` in
+   `ai-service/.env`) is optional.
 4. Start everything:
    ```bash
    docker compose up --build
