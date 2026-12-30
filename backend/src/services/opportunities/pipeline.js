@@ -18,7 +18,7 @@
  *    draft Post and a sendAfter (now, or the end of the quiet hours). The rest
  *    keep their draft and wait for a later run.
  *
- * Nothing here sends anything: #24.4 takes ready ones through claimDue().
+ * Nothing here sends anything: ./sender takes ready ones through claimDue() (#24.4).
  */
 const opportunityModel = require("../../models/opportunity.model");
 const postModel = require("../../models/post.model");
@@ -37,6 +37,9 @@ const MAX_DRAFT_ATTEMPTS = 3;
 const DEFAULT_DAILY_CAP = 5;
 
 const { Opportunity } = opportunityModel;
+
+/** Not answered in the app already: claimDue() never sends an answered one, so it needs no draft and no place. */
+const UNANSWERED = { ownerResponse: { $in: [null, "snoozed"] } };
 
 function dailyCapOf(settings) {
   const cap = settings?.dailyCap;
@@ -220,6 +223,7 @@ async function processWorkspace(workspace, { profile, settings }, now = new Date
   const pending = await Opportunity.find({
     workspaceId: workspace.id,
     status: "pending",
+    ...UNANSWERED,
     $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }],
   }).lean();
   if (!pending.length) return summary;
@@ -248,13 +252,14 @@ async function processWorkspace(workspace, { profile, settings }, now = new Date
 
   // 5. Choose the best drafted ones, within the day's budget.
   const today = localYmd(now, timeZone);
-  const readyNow = await Opportunity.countDocuments({ workspaceId: workspace.id, status: "ready" });
+  const readyNow = await Opportunity.countDocuments({ workspaceId: workspace.id, status: "ready", ...UNANSWERED });
   const room = Math.max(0, dailyCapOf(settings) - sentOn(settings, today) - readyNow);
   if (!room) return summary;
 
   const drafted = await Opportunity.find({
     workspaceId: workspace.id,
     status: "pending",
+    ...UNANSWERED,
     "draft.guardrails.passed": true,
     $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }],
   }).lean();

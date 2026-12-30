@@ -193,7 +193,8 @@ foreach ($k in @(
   "TELEGRAM_WEBHOOK_SECRET",
   "TELEGRAM_BOT_USERNAME",
   "OPPORTUNITY_JOB_SECRET",
-  "OPPORTUNITY_DRAFTING_ENABLED"
+  "OPPORTUNITY_DRAFTING_ENABLED",
+  "OPPORTUNITY_SENDING_ENABLED"
 )) {
   if ($backendEnv.ContainsKey($k)) {
     $escaped = $backendEnv[$k].Replace('"', '\"')

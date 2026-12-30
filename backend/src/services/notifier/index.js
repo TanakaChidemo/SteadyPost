@@ -1,7 +1,7 @@
 /**
  * The Notifier (F11, #24.1): the one way F11 sends someone a message.
  *
- *   send(userId, { workspaceId, text, kind, ref, expiresAt }, buttons)
+ *   send(userId, { workspaceId, text, kind, ref, expiresAt, contentHash, shownAccountId }, buttons)
  *
  * - Every message opens with the business's name, so someone with several
  *   businesses always knows which one it's about.
@@ -22,6 +22,7 @@ const membershipModel = require("../../models/membership.model");
 const actionPromptModel = require("../../models/actionPrompt.model");
 const actionPrompts = require("./actionPrompts.service");
 const telegramChannel = require("./telegramChannel");
+const logger = require("../../config/logger");
 
 const CHANNELS = [telegramChannel];
 const BUTTONS_PER_ROW = 2;
@@ -37,13 +38,16 @@ function rows(buttons) {
   return out;
 }
 
+/** Whether the person has linked a channel we can message them on. */
+const canReach = (user) => CHANNELS.some((c) => c.canReach(user));
+
 /**
  * Returns { sent: true, channel, promptId } or { sent: false, reason } when
  * the person has no channel to reach them on (reason "no_channel"). Throws
  * when the message isn't allowed (not on the team, unknown action, ...).
  */
 async function send(userId, message = {}, buttons = []) {
-  const { workspaceId, text, kind, ref = null, expiresAt } = message;
+  const { workspaceId, text, kind, ref = null, expiresAt, contentHash = null, shownAccountId = null } = message;
   if (!workspaceId || !text) throw new actionPrompts.PromptError(400, "INVALID_MESSAGE", "A message needs a workspace and text.");
 
   const [user, workspace, membership] = await Promise.all([
@@ -69,6 +73,8 @@ async function send(userId, message = {}, buttons = []) {
       ref,
       actions: choices.map((b) => b.action),
       expiresAt,
+      contentHash,
+      shownAccountId,
       channel: channel.name,
     });
     promptId = issued.prompt.id;
@@ -78,8 +84,13 @@ async function send(userId, message = {}, buttons = []) {
   let t = 0;
   const rendered = buttons.map((b) => (b.action ? { label: b.label, token: tokens[t++] } : { label: b.label, url: b.url }));
   const { messageRef } = await channel.send(user, withVentureName(workspace.name, text), rows(rendered));
-  if (promptId && messageRef) await actionPromptModel.setMessageRef(promptId, messageRef);
+  if (promptId && messageRef) {
+    // The message is out: failing here would make the caller think it wasn't, and send it twice.
+    await actionPromptModel.setMessageRef(promptId, messageRef).catch((err) => {
+      logger.warn({ err: err.message, promptId }, "Couldn't save where a message was sent");
+    });
+  }
   return { sent: true, channel: channel.name, promptId };
 }
 
-module.exports = { send, withVentureName };
+module.exports = { send, canReach, withVentureName };

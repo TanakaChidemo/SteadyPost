@@ -446,7 +446,7 @@ describe("opportunity drafting, screening, scoring and budget", () => {
       expect((await weights(b)).calendar_moment).toBe(0.8);
       await respond(b, two, "not_relevant");
       expect((await weights(b)).calendar_moment).toBe(0.64);
-      await respond(b, two, "approved"); // changed their mind
+      await feedback.recordResponse(b.ws.id, two.id, { response: "approved" }); // its post was approved after all
       expect((await weights(b)).calendar_moment).toBe(0.69);
       await respond(b, one, "skipped");
       expect(await weights(b)).toMatchObject({ calendar_moment: 0.69, performance_spike: 1, posting_gap: 1 });
@@ -462,7 +462,7 @@ describe("opportunity drafting, screening, scoring and budget", () => {
       const c = await business("Ceiling Bakery", { settings: { triggerWeights: { performance_spike: 0.97 } } });
       const spikes = [];
       for (let i = 0; i < 2; i += 1) spikes.push(await opportunity(c.ws, { triggerType: "performance_spike", status: "sent" }));
-      await Promise.all(spikes.map((o) => respond(c, o, "approved")));
+      await Promise.all(spikes.map((o) => feedback.recordResponse(c.ws.id, o.id, { response: "approved" })));
       expect((await weights(c)).performance_spike).toBe(1);
     });
 
@@ -489,13 +489,40 @@ describe("opportunity drafting, screening, scoring and budget", () => {
       const o = await opportunity(b.ws, { status: "sent" });
       const spy = jest.spyOn(feedback, "recordResponse").mockResolvedValueOnce(null);
       try {
-        expect((await respond(b, o, "approved")).status).toBe(404);
+        expect((await respond(b, o, "skipped")).status).toBe(404);
       } finally {
         spy.mockRestore();
       }
     });
 
-    it("counts turning one into a draft as an approval", async () => {
+    it("neither drafts one already answered in the app, nor lets it hold a place under the cap", async () => {
+      const b = await business("Answered Bakery", { settings: { dailyCap: 1 } });
+      const pending = await opportunity(b.ws);
+      const readied = await opportunity(b.ws, { status: "ready", sendAfter: now });
+      for (const o of [pending, readied]) await respond(b, o, "skipped");
+      const fresh = await opportunity(b.ws);
+      expect(await run(b)).toMatchObject({ ready: 1 });
+      expect((await reload(pending)).draft).toBeNull();
+      expect((await reload(fresh)).status).toBe("ready");
+    });
+
+    it("won't take \"approved\" as an answer: only approving the post counts", async () => {
+      const b = await business("Shortcut Bakery", { settings: { triggerWeights: { calendar_moment: 0.5 } } });
+      const o = await opportunity(b.ws, { status: "sent" });
+      expect((await respond(b, o, "approved")).status).toBe(400);
+      expect((await reload(o)).ownerResponse).toBeNull();
+      expect((await weights(b)).calendar_moment).toBe(0.5);
+    });
+
+    it("doesn't find another business's opportunity", async () => {
+      const b = await business("Mine Bakery");
+      const other = await business("Theirs Bakery");
+      const o = await opportunity(other.ws, { status: "sent" });
+      expect((await respond(b, o, "skipped")).status).toBe(404);
+      expect((await reload(o)).ownerResponse).toBeNull();
+    });
+
+    it("counts turning one into a draft as an edit, and as an approval only once the post is approved", async () => {
       const b = await business("Converting Bakery", { settings: { triggerWeights: { calendar_moment: 0.5 } } });
       const o = await opportunity(b.ws, { status: "sent" });
       const res = await request(app)
@@ -503,7 +530,19 @@ describe("opportunity drafting, screening, scoring and budget", () => {
         .set({ Authorization: `Bearer ${createToken(owner)}`, "X-Workspace-Id": b.ws.id })
         .send({ body: "Bread for two" });
       expect(res.status).toBe(201);
-      expect(await reload(o)).toMatchObject({ ownerResponse: "approved", linkedDraftId: res.body.post.id });
+      expect(await reload(o)).toMatchObject({ ownerResponse: "edited", linkedDraftId: res.body.post.id });
+      expect((await weights(b)).calendar_moment).toBe(0.5);
+
+      const act = (step) =>
+        request(app)
+          .post(`/api/v1/posts/${res.body.post.id}/${step}`)
+          .set({ Authorization: `Bearer ${createToken(owner)}`, "X-Workspace-Id": b.ws.id });
+      expect((await act("submit-approval")).status).toBe(200);
+      expect((await weights(b)).calendar_moment).toBe(0.5);
+      expect((await act("approve")).status).toBe(200);
+      const after = await reload(o);
+      expect(after.ownerResponse).toBe("approved");
+      expect(after.editedAt).toBeInstanceOf(Date); // still known to have been edited first
       expect((await weights(b)).calendar_moment).toBe(0.55);
     });
 

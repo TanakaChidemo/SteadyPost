@@ -5,6 +5,8 @@ const { enqueuePublishJob } = require("../queue");
 const { validateAccountWorkspaceOwnership } = require("../utils/workspaceValidation");
 const { validateGbpOptions } = require("../utils/gbpValidation");
 const guardrailsService = require("./guardrails/guardrailsService");
+const feedback = require("./opportunities/feedback");
+const logger = require("../config/logger");
 
 /**
  * The approval workflow (F10), shared by every channel that can act on a post:
@@ -49,16 +51,25 @@ function nextStatus(action, post) {
  * approval link was sent). If the post has moved on since, nothing happens,
  * so a stale or repeated tap can't approve something different.
  *
+ * `publishing`, only for "approve", sets when the post goes out and from which
+ * account ({ scheduledAt, socialAccountId }) in the same update as the approval,
+ * for a one-tap approval that decides both (F11, #24.4).
+ *
  * Throws ApprovalError (status 400/403/404/409) instead of changing anything.
  */
-async function applyApprovalAction({ workspaceId, postId, actorId, role, action, comment = "", expectedStatus }) {
+async function applyApprovalAction({ workspaceId, postId, actorId, role, action, comment = "", expectedStatus, publishing = null }) {
   const rule = ACTIONS[action];
   if (!rule) throw new ApprovalError(400, "UNKNOWN_ACTION", `Unknown approval action: ${action}`);
 
-  const post = await postModel.findById(postId);
-  if (!post || post.workspaceId !== workspaceId) {
+  const stored = await postModel.findById(postId);
+  if (!stored || stored.workspaceId !== workspaceId) {
     throw new ApprovalError(404, "NOT_FOUND", "Post not found");
   }
+  const deciding =
+    action === "approve" && publishing
+      ? { scheduledAt: publishing.scheduledAt, socialAccountId: publishing.socialAccountId }
+      : {};
+  const post = { ...stored, ...deciding };
   if (!can(role, rule.permission)) {
     throw new ApprovalError(403, "FORBIDDEN", refusalMessage(rule.permission));
   }
@@ -96,7 +107,7 @@ async function applyApprovalAction({ workspaceId, postId, actorId, role, action,
   // F09: a post goes to the approver with a fresh brand guardrail check, so a
   // word banned (or an image prompt ruled out) since the draft was saved is
   // caught now rather than hidden behind the draft's older report.
-  const changes = { status: nextStatus(action, post) };
+  const changes = { ...deciding, status: nextStatus(action, post) };
   let guardrails = null;
   if (action === "submit") {
     guardrails = await guardrailsService.auditDraft({
@@ -133,6 +144,14 @@ async function applyApprovalAction({ workspaceId, postId, actorId, role, action,
       },
       { delay: Math.max(0, new Date(updated.scheduledAt).getTime() - Date.now()) }
     );
+  }
+
+  // F11: a suggested post counts as approved only now, whoever approved it and wherever.
+  // The approval stands even if this can't be recorded.
+  if (action === "approve") {
+    await feedback.recordPostApproved(updated).catch((err) => {
+      logger.error({ err, postId: updated.id }, "Couldn't record the approval on its opportunity");
+    });
   }
 
   const guardrailsWarning =

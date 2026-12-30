@@ -374,6 +374,31 @@ describe("opportunity job", () => {
     }
   });
 
+  it("only sends when OPPORTUNITY_SENDING_ENABLED is \"true\", and counts what went out (#24.4)", async () => {
+    const sender = require("../src/services/opportunities/sender");
+    const sendDue = jest.spyOn(sender, "sendDue").mockResolvedValue({ sent: 2, sendFailed: 1 });
+    const sendDueApprovals = jest.spyOn(sender, "sendDueApprovals").mockResolvedValue(1);
+    const saved = process.env.OPPORTUNITY_SENDING_ENABLED;
+    try {
+      const ws = await business("Quiet Bakery");
+      delete process.env.OPPORTUNITY_SENDING_ENABLED;
+      expect(await runForWorkspace(ws, now)).toMatchObject({ sent: 0, sendFailed: 0, approvalsSent: 0 });
+      expect(sendDue).not.toHaveBeenCalled();
+      expect(sendDueApprovals).not.toHaveBeenCalled();
+
+      process.env.OPPORTUNITY_SENDING_ENABLED = "true";
+      expect(await runForWorkspace(ws, now)).toMatchObject({ sent: 2, sendFailed: 1, approvalsSent: 1 });
+
+      sendDue.mockRejectedValue(new Error("boom"));
+      expect(await runForWorkspace(ws, now)).toMatchObject({ sent: 0, sendingFailed: true });
+    } finally {
+      sendDue.mockRestore();
+      sendDueApprovals.mockRestore();
+      if (saved === undefined) delete process.env.OPPORTUNITY_SENDING_ENABLED;
+      else process.env.OPPORTUNITY_SENDING_ENABLED = saved;
+    }
+  });
+
   it("keeps what the triggers found when drafting fails, and counts the workspace as failed", async () => {
     const pipelineModule = require("../src/services/opportunities/pipeline");
     const spy = jest.spyOn(pipelineModule, "processWorkspace").mockRejectedValue(new Error("boom"));
@@ -463,6 +488,9 @@ describe("opportunity job", () => {
         drafted: expect.any(Number),
         ready: expect.any(Number),
         suppressed: expect.any(Number),
+        sent: 0,
+        sendFailed: 0,
+        approvalsSent: 0,
         failed: 0,
       });
     });

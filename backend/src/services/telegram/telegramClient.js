@@ -67,20 +67,31 @@ async function getBotUsername() {
   return cachedUsername;
 }
 
+const inlineKeyboard = (buttons) => ({
+  inline_keyboard: buttons.map((row) =>
+    row.map((b) => (b.url ? { text: b.label, url: b.url } : { text: b.label, callback_data: b.callbackData }))
+  ),
+});
+
 /**
  * `buttons` is rows of { label, callbackData } or { label, url }. Plain text
  * only (no parse_mode), so business names and drafts need no escaping.
  */
 async function sendMessage(chatId, text, buttons = []) {
   const payload = { chat_id: chatId, text: String(text).slice(0, MAX_TEXT), disable_web_page_preview: true };
-  if (buttons.length) {
-    payload.reply_markup = {
-      inline_keyboard: buttons.map((row) =>
-        row.map((b) => (b.url ? { text: b.label, url: b.url } : { text: b.label, callback_data: b.callbackData }))
-      ),
-    };
-  }
+  if (buttons.length) payload.reply_markup = inlineKeyboard(buttons);
   return call("sendMessage", payload);
+}
+
+/** Replaces a message's text and its buttons (none given: they're removed). */
+async function editMessage(chatId, messageId, text, buttons = []) {
+  return call("editMessageText", {
+    chat_id: chatId,
+    message_id: messageId,
+    text: String(text).slice(0, MAX_TEXT),
+    disable_web_page_preview: true,
+    reply_markup: inlineKeyboard(buttons),
+  });
 }
 
 /** Answers a button tap; `text` shows as a short notice in the chat. */
@@ -110,11 +121,13 @@ async function deleteWebhook() {
 }
 
 module.exports = {
+  MAX_TEXT,
   TelegramApiError,
   isConfigured,
   call,
   getBotUsername,
   sendMessage,
+  editMessage,
   answerCallbackQuery,
   removeButtons,
   setWebhook,

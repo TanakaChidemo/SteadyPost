@@ -1133,6 +1133,27 @@ paths:
         "200": { description: Update handled }
         "401": { description: Missing or wrong secret header }
 
+  /auth/sign-in-link:
+    post:
+      tags: [Auth]
+      summary: Sign in with a single-use link from Telegram (F11, #24.4)
+      description: >
+        Telegram's Edit button gives the person who tapped it a link that works
+        once, for 15 minutes, while their Telegram is linked and they're on the
+        team. Answers like /auth/login, plus the business and page to open.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string }
+      responses:
+        "200": { description: "Signed in: user, accessToken, refreshToken, workspaceId and path" }
+        "410": { description: The link is unknown, used, expired or no longer allowed }
+
   /internal/opportunities/run:
     post:
       tags: [Internal]
@@ -1143,8 +1164,9 @@ paths:
         opportunity. Safe to repeat: a duplicate-check key per workspace means
         a repeated run adds nothing. When OPPORTUNITY_DRAFTING_ENABLED is "true"
         it also drafts, screens and scores pending opportunities and readies the
-        best within each workspace's daily cap (#24.3); nothing is sent from
-        here. Requires the X-SteadyPost-Job-Secret header to match
+        best within each workspace's daily cap (#24.3). When
+        OPPORTUNITY_SENDING_ENABLED is "true" it then sends the ones that are due
+        on Telegram, with buttons (#24.4). Requires the X-SteadyPost-Job-Secret header to match
         OPPORTUNITY_JOB_SECRET; not for signed-in users.
       parameters:
         - name: X-SteadyPost-Job-Secret
@@ -1167,6 +1189,9 @@ paths:
                   drafted: { type: integer, description: Drafted this run and passed the guardrails and the threshold; may also be counted in ready (#24.3) }
                   ready: { type: integer, description: Readied to send, each with a suggested draft post (#24.3) }
                   suppressed: { type: integer, description: Never to be sent - flagged by the guardrails, scored too low, or no AI draft (#24.3) }
+                  sent: { type: integer, description: Nudges sent on Telegram, snoozed ones sent again included (#24.4) }
+                  sendFailed: { type: integer, description: Nudges Telegram didn't accept (logged) (#24.4) }
+                  approvalsSent: { type: integer, description: Approval requests sent to owners that had waited, e.g. for quiet hours to end (#24.4) }
                   failed: { type: integer, description: Workspaces whose run failed (logged) }
         "401": { description: Missing or wrong secret header }
         "503": { description: OPPORTUNITY_JOB_SECRET isn't set on this server }

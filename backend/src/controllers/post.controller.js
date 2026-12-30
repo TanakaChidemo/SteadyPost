@@ -13,6 +13,7 @@ const { resolveAccountCredentials } = require("../queue/publishProcessor");
 const { getAdapter } = require("../services/publishers/adapterRegistry");
 const guardrailsService = require("../services/guardrails/guardrailsService");
 const approvalService = require("../services/approval.service");
+const opportunityFeedback = require("../services/opportunities/feedback");
 const userModel = require("../models/user.model");
 const { validateAccountWorkspaceOwnership } = require("../utils/workspaceValidation");
 const { isGbpAccount, isGbpListingVerified, getGbpUnverifiedError, validateGbpOptions } = require("../utils/gbpValidation");
@@ -403,6 +404,10 @@ async function publishNow(req, res) {
       actorId: req.user.id,
       action: "approve",
       comment: "Published directly by the owner",
+    });
+    // F11: it may be a suggested post, which this approves.
+    await opportunityFeedback.recordPostApproved(post).catch((err) => {
+      req.log?.error?.({ err: err.message, postId: post.id }, "Couldn't record the approval on its opportunity");
     });
   }
 
