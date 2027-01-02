@@ -1,7 +1,10 @@
 const BaseAdapter = require("./BaseAdapter");
+const { validateInstagramPost } = require("../../utils/instagramValidation");
 
 const GRAPH_API_VERSION = process.env.META_GRAPH_API_VERSION || "v20.0";
 const GRAPH_API_BASE = `https://graph.facebook.com/${GRAPH_API_VERSION}`;
+const DEFAULT_IG_POLL_INTERVAL_MS = 1500;
+const DEFAULT_IG_MAX_POLL_ATTEMPTS = 10;
 
 function parseDataUrl(dataUrl) {
   const match = /^data:([^;]+);base64,(.+)$/.exec(dataUrl || "");
@@ -16,23 +19,38 @@ function graphFailure(message, body) {
   return err;
 }
 
-/** A plain explanation of why Facebook wouldn't return a post's metrics. */
-function metricsUnavailableReason(graphError, fallbackMessage) {
+/** A plain explanation of why Meta wouldn't return a post's metrics. */
+function metricsUnavailableReason(graphError, fallbackMessage, platform = "facebook") {
+  const label = platform === "instagram" ? "Instagram" : "Facebook";
   const code = graphError?.code;
   const message = String(graphError?.message || "");
   if (code === 190) {
-    return "The Page's Facebook connection has expired. Reconnect it on the Social Accounts page.";
+    return `The ${label} connection has expired. Reconnect it on the Social Accounts page.`;
   }
   if (code === 10 || code === 200 || /permission/i.test(message)) {
-    const permission = /pages_read_user_content/.test(message) ? "the pages_read_user_content permission" : "more permissions";
-    return `Facebook won't share this post's metrics until the app has ${permission} (requested at sign-in, then approved in Meta's App Review).`;
+    const permissionMatch = message.match(/'([a-z0-9_]+)'/i);
+    const permission = permissionMatch
+      ? `the ${permissionMatch[1]} permission`
+      : /pages_read_user_content/.test(message)
+        ? "the pages_read_user_content permission"
+        : /instagram_manage_insights/.test(message)
+          ? "the instagram_manage_insights permission"
+          : "more permissions";
+    return `${label} won't share this post's metrics until the app has ${permission} (requested at sign-in, then approved in Meta's App Review).`;
   }
-  return `Facebook didn't return metrics: ${(message || fallbackMessage || "unknown error").slice(0, 200)}`;
+  return `${label} didn't return metrics: ${(message || fallbackMessage || "unknown error").slice(0, 200)}`;
 }
 
 class MetaAdapter extends BaseAdapter {
-  constructor(platform = "facebook") {
+  constructor(platform = "facebook", { igPollIntervalMs = DEFAULT_IG_POLL_INTERVAL_MS, igMaxPollAttempts = DEFAULT_IG_MAX_POLL_ATTEMPTS } = {}) {
     super(platform);
+    this.igPollIntervalMs = igPollIntervalMs;
+    this.igMaxPollAttempts = igMaxPollAttempts;
+  }
+
+  _sleep(ms) {
+    if (!ms || ms <= 0) return Promise.resolve();
+    return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
   isLiveAccount(account) {
@@ -166,9 +184,60 @@ class MetaAdapter extends BaseAdapter {
     };
   }
 
+  async _createInstagramContainer({ igAccountId, payload, postId }) {
+    const containerRes = await fetch(`${GRAPH_API_BASE}/${encodeURIComponent(igAccountId)}/media`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+    const container = await containerRes.json();
+    if (!containerRes.ok || !container?.id) {
+      const reason = container?.error?.message || JSON.stringify(container);
+      throw graphFailure(`Instagram container creation failed for post ${postId}: ${reason}`, container);
+    }
+    return container;
+  }
+
+  async _waitForInstagramContainer({ containerId, accessToken, postId }) {
+    let lastStatus = "UNKNOWN";
+
+    for (let attempt = 1; attempt <= this.igMaxPollAttempts; attempt += 1) {
+      const statusUrl = `${GRAPH_API_BASE}/${encodeURIComponent(containerId)}?fields=status_code,status&access_token=${encodeURIComponent(accessToken)}`;
+      const statusRes = await fetch(statusUrl);
+      const statusData = await statusRes.json();
+
+      if (!statusRes.ok) {
+        const reason = statusData?.error?.message || JSON.stringify(statusData);
+        throw graphFailure(`Instagram container status check failed for post ${postId}: ${reason}`, statusData);
+      }
+
+      const code = String(statusData.status_code || "").toUpperCase();
+      lastStatus = code || "UNKNOWN";
+
+      if (code === "FINISHED" || code === "PUBLISHED") {
+        return statusData;
+      }
+
+      if (code === "ERROR" || code === "EXPIRED") {
+        const detail = statusData.status ? `: ${statusData.status}` : "";
+        throw new Error(`Instagram media processing failed (${code})${detail}`);
+      }
+
+      if (attempt < this.igMaxPollAttempts) {
+        await this._sleep(this.igPollIntervalMs);
+      }
+    }
+
+    throw new Error(
+      `Instagram media container ${containerId} was not ready after ${this.igMaxPollAttempts} checks (last status: ${lastStatus}).`
+    );
+  }
+
   async _publishInstagram({ account, content, mediaUrls, postId, hashtags = [] }) {
-    if (mediaUrls.length === 0) {
-      throw new Error(`Instagram requires at least one media asset (post ${postId})`);
+    const validationErr = validateInstagramPost({ mediaUrls, isLive: true });
+    if (validationErr) {
+      throw new Error(validationErr);
     }
 
     let finalContent = content || "";
@@ -181,59 +250,112 @@ class MetaAdapter extends BaseAdapter {
       }
     }
 
-    // Step 1: create media container
-    const containerRes = await fetch(`${GRAPH_API_BASE}/${account.externalAccountId}/media`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        image_url: mediaUrls[0],
-        caption: finalContent,
-        access_token: account.accessToken,
-      }),
-    });
+    let creationId;
+    const isCarousel = mediaUrls.length > 1;
 
-    const container = await containerRes.json();
-    if (!containerRes.ok) {
-      throw new Error(`IG container creation failed for post ${postId}: ${JSON.stringify(container)}`);
+    if (!isCarousel) {
+      // Single-photo Instagram post
+      const container = await this._createInstagramContainer({
+        igAccountId: account.externalAccountId,
+        postId,
+        payload: {
+          image_url: mediaUrls[0],
+          caption: finalContent,
+          access_token: account.accessToken,
+        },
+      });
+      await this._waitForInstagramContainer({
+        containerId: container.id,
+        accessToken: account.accessToken,
+        postId,
+      });
+      creationId = container.id;
+    } else {
+      // Multi-photo Instagram carousel: create child items, wait for each, then create parent container
+      const childIds = [];
+      for (const mediaUrl of mediaUrls) {
+        const child = await this._createInstagramContainer({
+          igAccountId: account.externalAccountId,
+          postId,
+          payload: {
+            image_url: mediaUrl,
+            is_carousel_item: true,
+            access_token: account.accessToken,
+          },
+        });
+        await this._waitForInstagramContainer({
+          containerId: child.id,
+          accessToken: account.accessToken,
+          postId,
+        });
+        childIds.push(child.id);
+      }
+
+      const parent = await this._createInstagramContainer({
+        igAccountId: account.externalAccountId,
+        postId,
+        payload: {
+          media_type: "CAROUSEL",
+          children: childIds,
+          caption: finalContent,
+          access_token: account.accessToken,
+        },
+      });
+      await this._waitForInstagramContainer({
+        containerId: parent.id,
+        accessToken: account.accessToken,
+        postId,
+      });
+      creationId = parent.id;
     }
 
-    // Step 2: publish container
+    // Final step: publish ready container
     const publishRes = await fetch(
-      `${GRAPH_API_BASE}/${account.externalAccountId}/media_publish`,
+      `${GRAPH_API_BASE}/${encodeURIComponent(account.externalAccountId)}/media_publish`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          creation_id: container.id,
+          creation_id: creationId,
           access_token: account.accessToken,
         }),
       }
     );
 
     const published = await publishRes.json();
-    if (!publishRes.ok) {
-      throw new Error(`IG publish failed for post ${postId}: ${JSON.stringify(published)}`);
+    if (!publishRes.ok || !published?.id) {
+      const reason = published?.error?.message || JSON.stringify(published);
+      throw graphFailure(`Instagram publish failed for post ${postId}: ${reason}`, published);
     }
 
     return {
       platform: "instagram",
       externalId: published.id,
+      isCarousel,
+      mediaCount: mediaUrls.length,
       raw: published,
       publishedAt: new Date().toISOString(),
     };
   }
 
   /**
-   * A published Facebook post's permalink. Feed posts have `permalink_url`;
-   * a single photo is published as a photo object, whose address is `link`.
+   * A published Facebook or Instagram post's permalink.
+   * - Facebook feed posts have `permalink_url`; single photos have `link`.
+   * - Instagram media objects expose `permalink`.
    */
   async getPermalink({ externalPostId, account, platform }) {
     const targetPlatform = platform || this.platform;
-    if (targetPlatform !== "facebook" || !externalPostId || !this.isLiveAccount(account)) {
+    if (
+      !["facebook", "instagram"].includes(targetPlatform) ||
+      !externalPostId ||
+      !this.isLiveAccount(account)
+    ) {
       return null;
     }
 
-    for (const field of ["permalink_url", "link"]) {
+    const fields = targetPlatform === "instagram" ? ["permalink"] : ["permalink_url", "link"];
+
+    for (const field of fields) {
       const url = `${GRAPH_API_BASE}/${encodeURIComponent(externalPostId)}?fields=${field}&access_token=${encodeURIComponent(account.accessToken)}`;
       try {
         const res = await fetch(url);
@@ -242,7 +364,10 @@ class MetaAdapter extends BaseAdapter {
           return data[field];
         }
       } catch (err) {
-        this.logger.warn({ err: err.message, externalPostId, field }, "Facebook permalink lookup failed");
+        this.logger.warn(
+          { err: err.message, externalPostId, field, platform: targetPlatform },
+          "Meta permalink lookup failed"
+        );
       }
     }
     return null;
@@ -295,23 +420,55 @@ class MetaAdapter extends BaseAdapter {
       }
 
       if (targetPlatform === "instagram") {
-        const url = `${GRAPH_API_BASE}/${externalPostId}?fields=like_count,comments_count&access_token=${encodeURIComponent(account.accessToken)}`;
+        const url = `${GRAPH_API_BASE}/${encodeURIComponent(externalPostId)}?fields=like_count,comments_count&access_token=${encodeURIComponent(account.accessToken)}`;
         const res = await fetch(url);
         const data = await res.json();
         if (!res.ok) {
           throw graphFailure(`IG metrics fetch failed: ${JSON.stringify(data)}`, data);
         }
 
-        const likes = data.like_count || 0;
-        const comments = data.comments_count || 0;
-        const reach = (likes + comments) * 5;
-        const clicks = Math.round(likes * 0.3);
+        const likes = typeof data.like_count === "number" ? data.like_count : 0;
+        const comments = typeof data.comments_count === "number" ? data.comments_count : 0;
 
-        return { reach, likes, comments, shares: 0, clicks, raw: data, simulated: false };
+        // Try Instagram Insights for real reach & shares; leave as null (unavailable)
+        // when not returned rather than fabricating estimates from likes/comments.
+        let reach = null;
+        let shares = null;
+        let insightsRaw = null;
+        try {
+          const insightsUrl = `${GRAPH_API_BASE}/${encodeURIComponent(externalPostId)}/insights?metric=reach,shares&access_token=${encodeURIComponent(account.accessToken)}`;
+          const insightsRes = await fetch(insightsUrl);
+          const insightsData = await insightsRes.json();
+          if (insightsRes.ok && Array.isArray(insightsData?.data)) {
+            insightsRaw = insightsData;
+            for (const item of insightsData.data) {
+              const val = item?.values?.[0]?.value;
+              if (typeof val === "number") {
+                if (item.name === "reach") reach = val;
+                if (item.name === "shares") shares = val;
+              }
+            }
+          }
+        } catch (insightsErr) {
+          this.logger.debug(
+            { err: insightsErr.message, externalPostId },
+            "Instagram insights unavailable; keeping likes and comments only"
+          );
+        }
+
+        return {
+          reach,
+          likes,
+          comments,
+          shares,
+          clicks: null,
+          raw: insightsRaw ? { media: data, insights: insightsRaw } : data,
+          simulated: false,
+        };
       }
     } catch (err) {
-      this.logger.warn({ err: err.message, externalPostId }, "Failed to fetch live Meta metrics");
-      return { unavailable: true, reason: metricsUnavailableReason(err.graphError, err.message) };
+      this.logger.warn({ err: err.message, externalPostId, platform: targetPlatform }, "Failed to fetch live Meta metrics");
+      return { unavailable: true, reason: metricsUnavailableReason(err.graphError, err.message, targetPlatform) };
     }
 
     return { unavailable: true, reason: `Metrics aren't supported for ${targetPlatform} yet.` };

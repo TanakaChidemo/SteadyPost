@@ -330,6 +330,10 @@ export function ContentStudio() {
     )
   );
   const hasGbpSelected = selectedPlatforms.includes("gbp");
+  const hasInstagramSelected = selectedPlatforms.includes("instagram");
+  const hasLiveInstagramSelected = selectedAccountIds
+    .map((id) => socialAccounts.find((a) => a.id === id))
+    .some((a) => normalizePlatformId(a?.platform) === "instagram" && Boolean(a?.isLive));
 
   // Check if any selected GBP account is unverified (#13 verification guardrail)
   const unverifiedGbpAccount = selectedAccountIds
@@ -686,6 +690,18 @@ export function ContentStudio() {
       );
     }
 
+    if (hasInstagramSelected) {
+      if (mediaUrls.length === 0) {
+        return addToast("error", "Instagram posts require at least one photo. Add an image before publishing.");
+      }
+      if (hasLiveInstagramSelected && mediaUrls.some((u) => String(u).trim().startsWith("data:"))) {
+        return addToast(
+          "error",
+          "Instagram cannot publish inline image data. Re-upload your photo so it has a public HTTPS URL."
+        );
+      }
+    }
+
     if (hasGbpSelected && gbpTopicType === "EVENT") {
       if (!gbpStartDate || !gbpEndDate) {
         return addToast("error", "Google Business Profile EVENT posts require both a start date and an end date.");
@@ -840,6 +856,9 @@ export function ContentStudio() {
     if (!hasContent) return addToast("error", "Add some text or a photo or video first");
     if (!revisingPost && selectedAccountIds.length === 0) {
       return addToast("error", "Choose at least one account to post to");
+    }
+    if (hasInstagramSelected && mediaUrls.length === 0) {
+      return addToast("error", "Instagram posts require at least one photo. Add an image before submitting.");
     }
     if (hasGbpSelected && gbpTopicType === "EVENT") {
       if (!gbpStartDate || !gbpEndDate) {
@@ -1003,14 +1022,12 @@ export function ContentStudio() {
 
     setUploading(true);
     try {
-      const formData = new FormData();
-      filesToUpload.forEach((file) => formData.append("files", file));
-      const res = await api.content.uploadMedia(formData);
+      const res = await api.content.uploadMediaFiles(filesToUpload);
       setMediaUrls((prev) => [...prev, ...(res.mediaUrls || [])]);
       setGuardrailAudit(null);
       setPredictionResult(null);
     } catch (err) {
-      addToast("error", err.response?.data?.error || "Upload failed");
+      addToast("error", err.response?.data?.error || err.message || "Upload failed");
     } finally {
       setUploading(false);
     }
@@ -1482,7 +1499,7 @@ export function ContentStudio() {
                   <span className="text-xs font-semibold">
                     {uploading ? "Uploading..." : mediaUrls.length > 0 ? "Add another image or video" : "Click to upload an image or video"}
                   </span>
-                  <span className="text-[10px] text-subtle">JPG, PNG, MP4 up to 25MB each, {MAX_MEDIA} max</span>
+                  <span className="text-[10px] text-subtle">JPG, PNG, WebP up to 10MB (MP4 up to 25MB), {MAX_MEDIA} max</span>
                   <input
                     type="file"
                     accept="image/*,video/*"
@@ -1494,6 +1511,17 @@ export function ContentStudio() {
                 </label>
               ) : (
                 <p className="text-[10px] text-subtle text-center py-1">Maximum of {MAX_MEDIA} files reached</p>
+              )}
+
+              {hasInstagramSelected && mediaUrls.length === 0 && (
+                <p className="mt-1.5 text-[11px] text-amber-700 dark:text-amber-300">
+                  Instagram requires at least one photo before publishing.
+                </p>
+              )}
+              {hasInstagramSelected && mediaUrls.length >= 2 && (
+                <p className="mt-1.5 text-[11px] text-subtle">
+                  {mediaUrls.length} photos attached — will publish as an Instagram carousel.
+                </p>
               )}
 
               {/* F18: AI images, just under the upload box. */}

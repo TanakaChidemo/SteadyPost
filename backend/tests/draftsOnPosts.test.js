@@ -106,7 +106,13 @@ describe("Drafts on posts (F10)", () => {
     const second = await request(app)
       .post("/api/v1/posts")
       .set(as(people.editor))
-      .send({ title: "Weekend", body: "Cakes all weekend", channel: "instagram", socialAccountId: instagram.id });
+      .send({
+        title: "Weekend",
+        body: "Cakes all weekend",
+        channel: "instagram",
+        socialAccountId: instagram.id,
+        mediaUrls: ["https://storage.googleapis.com/test-bucket/cakes.jpg"],
+      });
     expect(second.status).toBe(201);
 
     for (const post of [first.body, second.body]) {

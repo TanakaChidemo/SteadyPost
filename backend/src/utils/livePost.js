@@ -23,4 +23,14 @@ function isFacebookPermalink(url) {
   }
 }
 
-module.exports = { isSimulatedPublish, isFacebookPermalink };
+/** A safe Instagram permalink: https on instagram.com only. */
+function isInstagramPermalink(url) {
+  try {
+    const { protocol, hostname } = new URL(url);
+    return protocol === "https:" && (hostname === "instagram.com" || hostname.endsWith(".instagram.com"));
+  } catch {
+    return false;
+  }
+}
+
+module.exports = { isSimulatedPublish, isFacebookPermalink, isInstagramPermalink };

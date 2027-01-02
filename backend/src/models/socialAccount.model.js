@@ -74,9 +74,62 @@ async function create({
   return formatAccount(doc.toObject());
 }
 
+async function upsertByExternalId({
+  workspaceId,
+  ownerId,
+  platform,
+  externalAccountId,
+  displayName,
+  accessToken,
+  verificationState,
+  verified,
+  isVerified,
+  linkedBy,
+}) {
+  const resolved = resolveAccountVerification(
+    platform,
+    verificationState,
+    typeof verified === "boolean" ? verified : isVerified
+  );
+
+  const filter = {
+    workspaceId: workspaceId || null,
+    platform,
+    externalAccountId,
+  };
+
+  const existing = await SocialAccount.findOne(filter);
+  if (existing) {
+    existing.displayName = displayName || existing.displayName;
+    if (accessToken !== undefined) existing.accessToken = accessToken || null;
+    if (ownerId && !existing.ownerId) existing.ownerId = ownerId;
+    if (linkedBy) existing.linkedBy = linkedBy;
+    existing.linkedAt = new Date();
+    if (verificationState !== undefined || verified !== undefined || isVerified !== undefined) {
+      existing.verificationState = resolved.verificationState;
+      existing.verified = resolved.verified;
+    }
+    await existing.save();
+    return formatAccount(existing.toObject());
+  }
+
+  return create({
+    workspaceId,
+    ownerId,
+    platform,
+    externalAccountId,
+    displayName,
+    accessToken,
+    verificationState,
+    verified,
+    isVerified,
+    linkedBy,
+  });
+}
+
 async function deleteOne(filter) {
   const result = await SocialAccount.deleteOne(filter);
   return { deletedCount: result.deletedCount };
 }
 
-module.exports = { SocialAccount, list, findById, create, deleteOne };
+module.exports = { SocialAccount, list, findById, create, upsertByExternalId, deleteOne };

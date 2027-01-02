@@ -67,6 +67,17 @@ try {
 // Short smart-link redirect (F25): tracks click and redirects to the post landing page.
 app.get("/l/:slug", publicClickLimiter, smartLinkController.redirectShortLink);
 
+// Local media fallback serving (when GCS_MEDIA_BUCKET is unset in dev/test).
+const localMediaDir = path.resolve(process.env.LOCAL_MEDIA_DIR || path.join(__dirname, "../uploads"), "media");
+app.use(
+  "/media",
+  (req, res, next) => {
+    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    next();
+  },
+  express.static(localMediaDir, { maxAge: "1d" })
+);
+
 app.use("/api/v1", routes);
 
 app.use(notFoundHandler);

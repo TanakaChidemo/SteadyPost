@@ -118,6 +118,8 @@ jobs:
             REDIS_URL=${{ secrets.REDIS_URL }}
             POLLINATIONS_API_KEY=${{ secrets.POLLINATIONS_API_KEY }}
             POLLINATIONS_MODEL=${{ vars.POLLINATIONS_MODEL || 'flux' }}
+            GCS_MEDIA_BUCKET=${{ vars.GCS_MEDIA_BUCKET }}
+            GCS_PUBLIC_BASE_URL=${{ vars.GCS_PUBLIC_BASE_URL }}
             BACKEND_URL=${{ env.BACKEND_URL }}
             TELEGRAM_BOT_TOKEN=${{ secrets.TELEGRAM_BOT_TOKEN }}
             TELEGRAM_WEBHOOK_SECRET=${{ secrets.TELEGRAM_WEBHOOK_SECRET }}

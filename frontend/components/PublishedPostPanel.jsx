@@ -33,10 +33,10 @@ function Metrics({ latestMetrics, metricsError }) {
   return (
     <div className="space-y-1">
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-fg font-mono">
-        <span>👁️ Reach <strong className="text-fg">{metrics.reach ?? 0}</strong></span>
-        <span>❤️ Likes <strong className="text-fg">{metrics.likes ?? 0}</strong></span>
-        <span>💬 Comments <strong className="text-fg">{metrics.comments ?? 0}</strong></span>
-        <span>🔁 Shares <strong className="text-fg">{metrics.shares ?? 0}</strong></span>
+        <span>👁️ Reach <strong className="text-fg">{metrics.reach == null ? "—" : metrics.reach}</strong></span>
+        <span>❤️ Likes <strong className="text-fg">{metrics.likes == null ? "—" : metrics.likes}</strong></span>
+        <span>💬 Comments <strong className="text-fg">{metrics.comments == null ? "—" : metrics.comments}</strong></span>
+        <span>🔁 Shares <strong className="text-fg">{metrics.shares == null ? "—" : metrics.shares}</strong></span>
       </div>
       <span className="block text-[10px] text-subtle">
         {view.kind === "simulated" ? "Sandbox numbers, not from the platform · " : ""}

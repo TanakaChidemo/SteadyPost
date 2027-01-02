@@ -3,6 +3,7 @@ const guardrailsService = require("../guardrails/guardrailsService");
 const generatedImageModel = require("../../models/generatedImage.model");
 const { imageProviderRegistry } = require("./imageProviderRegistry");
 const { sizeForAspectRatio, MAX_PROMPT_LENGTH } = require("./imagePrompt");
+const { getMediaStore } = require("../media/mediaStoreRegistry");
 
 const MIN_PROMPT_LENGTH = 3;
 
@@ -77,7 +78,19 @@ async function generateImageVariant({
     seed: effectiveSeed,
   });
 
-  const url = `data:${mimeType};base64,${buffer.toString("base64")}`;
+  const mediaStore = getMediaStore();
+  let url;
+  if (mediaStore.isCloudConfigured() && workspaceId) {
+    const uploaded = await mediaStore.uploadBuffer({
+      workspaceId,
+      buffer,
+      contentType: mimeType,
+      filename: `ai-${effectiveSeed}`,
+    });
+    url = uploaded.publicUrl;
+  } else {
+    url = `data:${mimeType};base64,${buffer.toString("base64")}`;
+  }
   const guardrails = {
     evaluatedAt: new Date().toISOString(),
     passed: audit.passed,

@@ -32,7 +32,7 @@ generatedImageSchema.index({ workspaceId: 1, hash: 1 });
 const GeneratedImage =
   mongoose.models.GeneratedImage || mongoose.model("GeneratedImage", generatedImageSchema);
 
-/** The key a generated image is stored under: a SHA-256 of its data URL. */
+/** The key a generated image is stored under: a SHA-256 of its media URL. */
 function hashMediaUrl(url) {
   return crypto.createHash("sha256").update(String(url)).digest("hex");
 }
@@ -51,7 +51,7 @@ async function findForMediaUrls(workspaceId, mediaUrls = []) {
   if (!workspaceId) return [];
   const candidates = (mediaUrls || [])
     .map((url, mediaIndex) => ({ url, mediaIndex }))
-    .filter(({ url }) => typeof url === "string" && url.startsWith("data:image/"))
+    .filter(({ url }) => typeof url === "string" && url.trim().length > 0)
     .map(({ url, mediaIndex }) => ({ hash: hashMediaUrl(url), mediaIndex }));
   if (candidates.length === 0) return [];
   const docs = await GeneratedImage.find({

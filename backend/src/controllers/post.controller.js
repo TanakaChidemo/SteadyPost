@@ -17,6 +17,7 @@ const opportunityFeedback = require("../services/opportunities/feedback");
 const userModel = require("../models/user.model");
 const { validateAccountWorkspaceOwnership } = require("../utils/workspaceValidation");
 const { isGbpAccount, isGbpListingVerified, getGbpUnverifiedError, validateGbpOptions } = require("../utils/gbpValidation");
+const { isInstagramPlatform, validateInstagramPost } = require("../utils/instagramValidation");
 const { isSimulatedPublish, isFacebookPermalink } = require("../utils/livePost");
 const { recordMetrics } = require("../services/metricsRecorder");
 const smartLinkModel = require("../models/smartLink.model");
@@ -380,9 +381,10 @@ async function publishNow(req, res) {
     return res.status(400).json({ error: gbpErr });
   }
 
+  let validatedAcc = null;
   if (effectiveAccountId) {
     try {
-      const validatedAcc = await validateAccountWorkspaceOwnership({
+      validatedAcc = await validateAccountWorkspaceOwnership({
         socialAccountId: effectiveAccountId,
         workspaceId: req.workspaceId,
         userId: req.user.id,
@@ -392,6 +394,16 @@ async function publishNow(req, res) {
       }
     } catch (err) {
       return res.status(err.status || 403).json({ error: err.message });
+    }
+  }
+
+  if (isInstagramPlatform(validatedAcc || post.channel)) {
+    const igErr = validateInstagramPost({
+      mediaUrls: post.content?.mediaUrls || [],
+      isLive: Boolean(validatedAcc?.accessToken),
+    });
+    if (igErr) {
+      return res.status(400).json({ error: igErr, code: "INSTAGRAM_MEDIA_REQUIRED" });
     }
   }
 
@@ -490,9 +502,10 @@ async function publishApproved(req, res) {
   const queuedItems = [];
 
   for (const post of postsToPublish) {
+    let validatedAcc = null;
     if (post.socialAccountId) {
       try {
-        const validatedAcc = await validateAccountWorkspaceOwnership({
+        validatedAcc = await validateAccountWorkspaceOwnership({
           socialAccountId: post.socialAccountId,
           workspaceId: req.workspaceId,
           userId: req.user.id,
@@ -504,6 +517,16 @@ async function publishApproved(req, res) {
         return res.status(err.status || 403).json({
           error: `Post ${post.id}: ${err.message}`,
         });
+      }
+    }
+
+    if (isInstagramPlatform(validatedAcc || post.channel)) {
+      const igErr = validateInstagramPost({
+        mediaUrls: post.content?.mediaUrls || [],
+        isLive: Boolean(validatedAcc?.accessToken),
+      });
+      if (igErr) {
+        return res.status(400).json({ error: `Post ${post.id}: ${igErr}`, code: "INSTAGRAM_MEDIA_REQUIRED" });
       }
     }
 
