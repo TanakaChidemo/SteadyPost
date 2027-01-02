@@ -1,6 +1,10 @@
 const BaseLlmAdapter = require("../src/services/llm/BaseLlmAdapter");
 const { llmAdapterRegistry } = require("../src/services/llm/llmAdapterRegistry");
 const monthlyPlannerService = require("../src/services/monthlyPlanner.service");
+const { pinDate } = require("./pinDate");
+
+// The months below are hard-coded, so "today" has to stay before them.
+pinDate("2026-12-15T10:00:00.000Z");
 
 describe("Monthly Content Planner Service (#16)", () => {
   afterEach(() => {
