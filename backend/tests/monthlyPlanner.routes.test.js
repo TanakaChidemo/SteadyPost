@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const request = require("supertest");
 const app = require("../src/app");
 const { setupTestDB, teardownTestDB, createToken } = require("./testHelpers");
+const { pinDate } = require("./pinDate");
 const userModel = require("../src/models/user.model");
 const workspaceModel = require("../src/models/workspace.model");
 const membershipModel = require("../src/models/membership.model");
@@ -25,6 +26,9 @@ class FastMonthlyFallbackAdapter extends BaseLlmAdapter {
 }
 
 jest.setTimeout(60000);
+
+// The months below are hard-coded, so "today" has to stay before them.
+pinDate("2026-12-15T10:00:00.000Z");
 
 describe("Monthly Content Planner API (#16)", () => {
   let ownerA, editorA, viewerA, workspaceA;
