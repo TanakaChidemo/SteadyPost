@@ -467,7 +467,7 @@ async function connectMetaPage(req, res) {
       });
     }
 
-    await socialAccountModel.create({
+    await socialAccountModel.upsertByExternalId({
       workspaceId: targetWorkspaceId,
       ownerId: req.user.id,
       platform: "facebook",
@@ -487,7 +487,7 @@ async function connectMetaPage(req, res) {
 
     const igAccount = page.instagram_business_account;
     if (igAccount) {
-      await socialAccountModel.create({
+      await socialAccountModel.upsertByExternalId({
         workspaceId: targetWorkspaceId,
         ownerId: req.user.id,
         platform: "instagram",

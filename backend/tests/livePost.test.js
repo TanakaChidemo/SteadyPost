@@ -100,12 +100,22 @@ describe("MetaAdapter.getPermalink (#29)", () => {
     expect(global.fetch.mock.calls[1][0]).toContain("fields=link");
   });
 
-  it("returns null without calling Facebook for sandbox accounts or Instagram", async () => {
+  it("returns the Instagram post's permalink", async () => {
+    const igPermalink = "https://www.instagram.com/p/C9abc123/";
+    global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ permalink: igPermalink }) }));
+    const adapter = new MetaAdapter("instagram");
+    await expect(
+      adapter.getPermalink({ externalPostId: "17890001", account: liveAccount, platform: "instagram" })
+    ).resolves.toBe(igPermalink);
+    expect(global.fetch.mock.calls[0][0]).toContain("fields=permalink");
+  });
+
+  it("returns null without calling Meta for sandbox accounts or unsupported platforms", async () => {
     global.fetch = jest.fn();
     const adapter = new MetaAdapter("facebook");
     await expect(adapter.getPermalink({ externalPostId: "1", account: { isMock: true } })).resolves.toBeNull();
     await expect(
-      adapter.getPermalink({ externalPostId: "1", account: liveAccount, platform: "instagram" })
+      adapter.getPermalink({ externalPostId: "1", account: liveAccount, platform: "twitter" })
     ).resolves.toBeNull();
     expect(global.fetch).not.toHaveBeenCalled();
   });

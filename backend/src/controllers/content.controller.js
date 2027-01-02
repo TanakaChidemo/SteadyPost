@@ -3,6 +3,37 @@ const ContentDraft = require("../models/contentDraft.model");
 const postModel = require("../models/post.model");
 const guardrailsService = require("../services/guardrails/guardrailsService");
 const { z } = require("zod");
+const { getMediaStore } = require("../services/media/mediaStoreRegistry");
+const {
+  MediaValidationError,
+  MAX_FILES_PER_REQUEST,
+  normalizeContentType,
+} = require("../services/media/BaseMediaStore");
+const LocalMediaStore = require("../services/media/LocalMediaStore");
+
+const uploadUrlRequestSchema = z.object({
+  files: z
+    .array(
+      z.object({
+        filename: z.string().min(1).max(255).optional(),
+        contentType: z.string().min(1).max(128),
+        size: z.number().finite().positive(),
+      })
+    )
+    .min(1, "At least one file descriptor is required")
+    .max(MAX_FILES_PER_REQUEST, `At most ${MAX_FILES_PER_REQUEST} files can be uploaded at once`),
+});
+
+function resolveRequestBaseUrl(req) {
+  if (process.env.BACKEND_URL) {
+    return process.env.BACKEND_URL.replace(/\/+$/, "");
+  }
+  const host = req.get("host");
+  if (host) {
+    return `${req.protocol}://${host}`;
+  }
+  return "http://localhost:4000";
+}
 
 const draftSchema = z.object({
   title: z.string().min(1, "Title is required"),
@@ -141,17 +172,114 @@ async function listVersions(req, res) {
   return res.json({ versions: draft.versions || [] });
 }
 
+async function createMediaUploadUrls(req, res) {
+  const parsed = uploadUrlRequestSchema.safeParse(req.body || {});
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: parsed.error.issues[0]?.message || "Invalid upload request",
+      details: parsed.error.issues,
+    });
+  }
+
+  const mediaStore = getMediaStore();
+  const baseUrl = resolveRequestBaseUrl(req);
+
+  try {
+    const uploads = await Promise.all(
+      parsed.data.files.map((file) =>
+        mediaStore.createSignedUploadUrl({
+          workspaceId: req.workspaceId,
+          filename: file.filename,
+          contentType: file.contentType,
+          size: file.size,
+          baseUrl,
+        })
+      )
+    );
+
+    return res.status(200).json({
+      provider: mediaStore.provider,
+      uploads,
+    });
+  } catch (err) {
+    if (err instanceof MediaValidationError) {
+      return res.status(err.status).json({ error: err.message, code: err.code });
+    }
+    throw err;
+  }
+}
+
+async function handleLocalMediaUpload(req, res) {
+  const mediaStore = getMediaStore();
+  const localStore = mediaStore instanceof LocalMediaStore ? mediaStore : new LocalMediaStore();
+
+  try {
+    const payload = localStore.verifyUploadToken(req.query.token);
+    const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || "");
+    if (buffer.length === 0) {
+      return res.status(400).json({ error: "Empty upload body", code: "EMPTY_BODY" });
+    }
+    if (buffer.length > payload.maxSize) {
+      return res.status(413).json({ error: "Uploaded file exceeds allowed size", code: "FILE_TOO_LARGE" });
+    }
+
+    const incomingType = normalizeContentType(req.get("content-type"));
+    if (incomingType && incomingType !== payload.contentType) {
+      return res.status(400).json({
+        error: `Content-Type mismatch: expected ${payload.contentType}`,
+        code: "CONTENT_TYPE_MISMATCH",
+      });
+    }
+
+    await localStore.saveLocalObject(payload.key, buffer);
+    return res.status(200).json({ key: payload.key });
+  } catch (err) {
+    if (err instanceof MediaValidationError) {
+      return res.status(err.status).json({ error: err.message, code: err.code });
+    }
+    throw err;
+  }
+}
+
 async function uploadMedia(req, res) {
   const files = req.files || [];
   if (files.length === 0) {
     return res.status(400).json({ error: "At least one image or video file is required" });
   }
 
-  // No object storage in this scaffold — files are converted to base64 data
-  // URLs and held in memory for the life of the request/session.
-  const mediaUrls = files.map((file) => `data:${file.mimetype};base64,${file.buffer.toString("base64")}`);
+  const mediaStore = getMediaStore();
+  const baseUrl = resolveRequestBaseUrl(req);
 
-  return res.status(200).json({ mediaUrls, count: mediaUrls.length });
+  try {
+    const uploaded = await Promise.all(
+      files.map((file) =>
+        mediaStore.uploadBuffer({
+          workspaceId: req.workspaceId,
+          buffer: file.buffer,
+          contentType: file.mimetype,
+          filename: file.originalname,
+          baseUrl,
+        })
+      )
+    );
+    const mediaUrls = uploaded.map((item) => item.publicUrl);
+    return res.status(200).json({ mediaUrls, count: mediaUrls.length, provider: mediaStore.provider });
+  } catch (err) {
+    if (err instanceof MediaValidationError) {
+      return res.status(err.status).json({ error: err.message, code: err.code });
+    }
+    throw err;
+  }
 }
 
-module.exports = { list, create, getById, update, remove, listVersions, uploadMedia };
+module.exports = {
+  list,
+  create,
+  getById,
+  update,
+  remove,
+  listVersions,
+  createMediaUploadUrls,
+  handleLocalMediaUpload,
+  uploadMedia,
+};

@@ -152,6 +152,40 @@ export const api = {
     create: (data) => apiClient.post("/content", data).then((r) => r.data),
     update: (id, data) => apiClient.put(`/content/${id}`, data).then((r) => r.data),
     delete: (id) => apiClient.delete(`/content/${id}`),
+    createMediaUploadUrls: (files) =>
+      apiClient
+        .post("/content/media/upload-url", { files })
+        .then((r) => r.data),
+    uploadMediaFiles: async (files) => {
+      const descriptors = files.map((file) => ({
+        filename: file.name || "upload",
+        contentType: file.type || "application/octet-stream",
+        size: file.size,
+      }));
+      const { uploads = [], provider } = await apiClient
+        .post("/content/media/upload-url", { files: descriptors })
+        .then((r) => r.data);
+
+      await Promise.all(
+        uploads.map(async (upload, idx) => {
+          const file = files[idx];
+          const putRes = await fetch(upload.uploadUrl, {
+            method: "PUT",
+            headers: upload.headers || { "Content-Type": upload.contentType },
+            body: file,
+          });
+          if (!putRes.ok) {
+            throw new Error(`Direct media upload failed (${putRes.status})`);
+          }
+        })
+      );
+
+      return {
+        mediaUrls: uploads.map((u) => u.publicUrl),
+        count: uploads.length,
+        provider,
+      };
+    },
     uploadMedia: (formData) =>
       apiClient.post("/content/media", formData, {
         headers: { "Content-Type": "multipart/form-data" },

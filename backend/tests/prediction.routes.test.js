@@ -269,7 +269,10 @@ describe("F06 Prediction Routes, Persistence, Reconciliation & Tenant Isolation"
       workspaceId: wsA.id,
       authorId: ownerA.id,
       channel: "instagram",
-      content: { body: "Approved post 1" },
+      content: {
+        body: "Approved post 1",
+        mediaUrls: ["https://storage.googleapis.com/test-bucket/approved1.jpg"],
+      },
       status: "approved",
       scheduledAt: new Date(Date.now() + 3600 * 1000),
     });

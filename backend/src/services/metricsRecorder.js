@@ -76,11 +76,11 @@ async function recordMetrics(postId, metrics) {
 
   const snapshot = await postMetricsModel.create({
     postId,
-    reach: metrics.reach || 0,
-    likes: metrics.likes || 0,
-    comments: metrics.comments || 0,
-    shares: metrics.shares || 0,
-    clicks: metrics.clicks || 0,
+    reach: metrics.reach === null ? null : metrics.reach || 0,
+    likes: metrics.likes === null ? null : metrics.likes || 0,
+    comments: metrics.comments === null ? null : metrics.comments || 0,
+    shares: metrics.shares === null ? null : metrics.shares || 0,
+    clicks: metrics.clicks === null ? null : metrics.clicks || 0,
     simulated: Boolean(metrics.simulated),
     captureTime: new Date(),
   });

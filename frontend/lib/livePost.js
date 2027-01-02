@@ -10,6 +10,16 @@ export function isFacebookUrl(url) {
   }
 }
 
+/** An Instagram address we may link to: https on instagram.com only. */
+export function isInstagramUrl(url) {
+  try {
+    const { protocol, hostname } = new URL(url);
+    return protocol === "https:" && (hostname === "instagram.com" || hostname.endsWith(".instagram.com"));
+  } catch {
+    return false;
+  }
+}
+
 /** Facebook's embedded-post frame for a permalink, or null if it isn't a Facebook address. */
 export function facebookEmbedSrc(permalinkUrl, width = 500) {
   if (!isFacebookUrl(permalinkUrl)) return null;
@@ -55,6 +65,9 @@ export function livePostLink(live) {
   const channel = String(live.channel || "").toLowerCase();
   if (channel === "facebook") {
     return isFacebookUrl(live.permalinkUrl) ? { href: live.permalinkUrl, label: "Open on Facebook" } : null;
+  }
+  if (channel === "instagram") {
+    return isInstagramUrl(live.permalinkUrl) ? { href: live.permalinkUrl, label: "Open on Instagram" } : null;
   }
   try {
     return new URL(live.permalinkUrl).protocol === "https:" ? { href: live.permalinkUrl, label: "Open post" } : null;

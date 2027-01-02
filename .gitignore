@@ -36,4 +36,7 @@ Thumbs.db
 cloudbuild.*.tmp.yaml
 *.tmp.yaml
 
+# Local media uploads (dev/test fallback when GCS_MEDIA_BUCKET is unset)
+backend/uploads/
+
 # Docker volumes are managed by Compose, nothing local to ignore here

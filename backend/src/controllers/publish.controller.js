@@ -5,6 +5,7 @@ const postModel = require("../models/post.model");
 const scheduledPostModel = require("../models/scheduledPost.model");
 const { validateAccountWorkspaceOwnership } = require("../utils/workspaceValidation");
 const { isGbpAccount, isGbpListingVerified, getGbpUnverifiedError } = require("../utils/gbpValidation");
+const { isInstagramPlatform, validateInstagramPost } = require("../utils/instagramValidation");
 
 const publishNowSchema = z.object({
   contentDraftId: z.string().min(1, "contentDraftId is required"),
@@ -138,6 +139,19 @@ async function publishNow(req, res) {
     const end = sch.endDate || ev.endDate;
     if (!start || !end) {
       return res.status(400).json({ error: "Google Business Profile EVENT posts require start date and end date" });
+    }
+  }
+
+  for (const target of publishTargets) {
+    if (isInstagramPlatform(target.platform)) {
+      const matchedAccount = validatedAccounts.find((a) => (a.id || a._id) === target.socialAccountId);
+      const igErr = validateInstagramPost({
+        mediaUrls: draft.mediaUrls || [],
+        isLive: Boolean(matchedAccount?.accessToken),
+      });
+      if (igErr) {
+        return res.status(400).json({ error: igErr, code: "INSTAGRAM_MEDIA_REQUIRED" });
+      }
     }
   }
 

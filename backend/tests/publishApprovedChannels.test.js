@@ -100,7 +100,11 @@ describe("Omnichannel Approved Post Publishing & Handoff Tests (#10 & F27)", () 
         authorId: user.id,
         channel: "instagram",
         socialAccountId: igAccount.id,
-        content: { title: "Omnichannel Launch IG", body: "Check our new product!" },
+        content: {
+          title: "Omnichannel Launch IG",
+          body: "Check our new product!",
+          mediaUrls: ["https://storage.googleapis.com/test-bucket/product.jpg"],
+        },
         status: "approved",
       });
 
@@ -205,6 +209,7 @@ describe("Omnichannel Approved Post Publishing & Handoff Tests (#10 & F27)", () 
         title: "3-Channel Release",
         body: "Live across Facebook, Instagram, and Google Business Profile!",
         platforms: ["facebook", "instagram", "gbp"],
+        mediaUrls: ["https://storage.googleapis.com/test-bucket/release.jpg"],
       });
 
       const futureIso = new Date(Date.now() + 15 * 60 * 1000).toISOString();

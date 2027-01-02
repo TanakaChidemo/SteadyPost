@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { canEmbed, facebookEmbedSrc, isFacebookUrl, livePostLink, livePostMode, publishPhase } from "./livePost.js";
+import { canEmbed, facebookEmbedSrc, isFacebookUrl, isInstagramUrl, livePostLink, livePostMode, publishPhase } from "./livePost.js";
 
 const PERMALINK = "https://www.facebook.com/123456/posts/789";
 const LIVE = { channel: "facebook", simulated: false, embeddable: true, permalinkUrl: PERMALINK };
@@ -88,6 +88,20 @@ describe("livePostMode", () => {
 describe("livePostLink", () => {
   it("links real Facebook posts", () => {
     assert.deepEqual(livePostLink(LIVE), { href: PERMALINK, label: "Open on Facebook" });
+  });
+
+  it("links real Instagram posts and rejects non-instagram URLs", () => {
+    const igUrl = "https://www.instagram.com/p/C9abc123/";
+    assert.equal(isInstagramUrl(igUrl), true);
+    assert.equal(isInstagramUrl("https://instagram.com.evil.example/p/1"), false);
+    assert.deepEqual(livePostLink({ channel: "instagram", simulated: false, permalinkUrl: igUrl }), {
+      href: igUrl,
+      label: "Open on Instagram",
+    });
+    assert.equal(
+      livePostLink({ channel: "instagram", simulated: false, permalinkUrl: "https://example.com/p/1" }),
+      null
+    );
   });
 
   it("has no link for simulated posts or missing or unsafe addresses", () => {
